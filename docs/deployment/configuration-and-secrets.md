@@ -17,6 +17,7 @@ The API and worker share the ConfigMap `<fullname>-api`, rendered from `values.y
 | `PLM_TALAAN_CA_FILE` | Set to `/etc/plm/talaan/ca.crt` when `talaan.caConfigMap` is set |
 | `PLM_OUTBOX_WEBHOOK_URLS` | `outbox.webhookUrls`, comma-separated |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `otel.endpoint`, when set |
+| `OTEL_EXPORTER_OTLP_CERTIFICATE` | `/etc/plm/otel/ca.crt`, when `otel.caConfigMap` is set |
 | `OTEL_SERVICE_NAME` | Set in the Deployment: `plm-api` or `plm-worker` |
 
 The web ConfigMap sets `PLM_API_URL`, `AUTH_URL` (when `web.publicUrl` is set), `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID`.

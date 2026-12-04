@@ -19,6 +19,9 @@ PLM_OUTBOX_WEBHOOK_URLS: {{ join "," .Values.outbox.webhookUrls | quote }}
 {{- with .Values.otel.endpoint }}
 OTEL_EXPORTER_OTLP_ENDPOINT: {{ . | quote }}
 {{- end }}
+{{- if .Values.otel.caConfigMap }}
+OTEL_EXPORTER_OTLP_CERTIFICATE: "/etc/plm/otel/ca.crt"
+{{- end }}
 {{- end -}}
 
 {{- define "plm.webConfig" -}}

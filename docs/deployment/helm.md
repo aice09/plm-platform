@@ -1,6 +1,6 @@
 # Helm chart
 
-The chart is in `deploy/helm/plm`. It is named `plm`, version `0.1.1`, with application version `0.1.1`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
+The chart is in `deploy/helm/plm`. It is named `plm`, version `0.1.2`, with application version `0.1.2`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
 
 ## Files
 
@@ -29,6 +29,7 @@ The chart is in `deploy/helm/plm`. It is named `plm`, version `0.1.1`, with appl
 | `talaan.caConfigMap` | empty | When set, the ConfigMap is mounted at `/etc/plm/talaan` and `PLM_TALAAN_CA_FILE` is set to `/etc/plm/talaan/ca.crt` |
 | `outbox.webhookUrls` | `[]` | Joined with commas into `PLM_OUTBOX_WEBHOOK_URLS` |
 | `otel.endpoint` | empty | Rendered as `OTEL_EXPORTER_OTLP_ENDPOINT` when set |
+| `otel.caConfigMap` | empty | ConfigMap with the collector CA under `ca.crt`; mounted at `/etc/plm/otel` and rendered as `OTEL_EXPORTER_OTLP_CERTIFICATE`. Needed for an `https` collector |
 | `secrets.api.existingSecret`, `secrets.api.keys.*` | `plm-api-secrets`; `database-url`, `outbox-signing-secret`, `talaan-password` | Secret name and keys for the API, worker and migration |
 | `secrets.web.existingSecret`, `secrets.web.keys.*` | `plm-web-secrets`; `auth-secret`, `keycloak-secret` | Secret name and keys for web |
 | `api.image`, `worker.image`, `web.image` | repository and `tag` or `digest` | Image reference. A `digest` overrides `tag`. The tag defaults to the chart's `appVersion`. `latest` is rejected at render time. |

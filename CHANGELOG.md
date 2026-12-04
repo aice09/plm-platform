@@ -3,6 +3,13 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/). The chart version always equals the app version.
 
+## [0.1.2] - 2026-12-05
+
+### Added
+
+- Helm chart: `otel.caConfigMap` mounts the collector's CA and sets `OTEL_EXPORTER_OTLP_CERTIFICATE`, so
+  traces can go to a collector that only accepts TLS. Before, such a collector reset every export.
+
 ## [0.1.1] - 2026-12-05
 
 ### Fixed
