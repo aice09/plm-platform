@@ -162,7 +162,9 @@ export type ApprovalKind =
   | "project.primary_department"
   | "project.classification"
   | "project.unfreeze"
-  | "membership.external_access";
+  | "membership.external_access"
+  | "finance.budget_change"
+  | "finance.cost_allocation";
 
 export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXECUTED";
 
@@ -262,6 +264,44 @@ export interface StateAtResponse {
   timestamp: string;
   project: ProjectState;
   members: Membership[] | null;
+}
+
+/** finance/domain BudgetVersion. amount_minor is an int64 in minor units (never a float). */
+export interface BudgetVersion {
+  budget_id: ID;
+  version_no: number;
+  kind: "ORIGINAL" | "REVISED";
+  amount_minor: number;
+  currency: string;
+  effective_from: string;
+  approval_ref: ID;
+  reason: string;
+  impact_assessment: string;
+  created_at: string;
+}
+
+/** GET /v1/projects/{ref}/budgets. current and currency are absent when the project has no budget. */
+export interface BudgetView {
+  project_id: ID;
+  as_of: string;
+  budget_id?: ID;
+  currency?: string;
+  current?: BudgetVersion;
+  versions: BudgetVersion[] | null;
+}
+
+/** One allocation line; basis_points is 1 to 10000 (10000 = 100%). */
+export interface CostAllocation {
+  plan_id: ID;
+  cost_center: string;
+  organization_id: ID;
+  department_id: ID;
+  basis_points: number;
+  valid_from: string;
+  valid_until?: string;
+  approval_ref: ID;
+  set_by: ExternalRef;
+  reason: string;
 }
 
 export interface ApiErrorBody {
