@@ -347,6 +347,9 @@
         "endpoint": {
           "type": "string",
           "pattern": "^(https?://[^\\s]+)?$"
+        },
+        "caConfigMap": {
+          "type": "string"
         }
       }
     },

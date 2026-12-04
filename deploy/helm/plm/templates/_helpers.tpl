@@ -114,11 +114,16 @@ capabilities:
 {{- end }}
 {{- end -}}
 
-{{/* Talaan CA volume + mount, only when talaan.caConfigMap is set. */}}
+{{/* CA volumes + mounts: Talaan (talaan.caConfigMap) and the OTLP collector (otel.caConfigMap), each only when set. */}}
 {{- define "plm.caVolumeMount" -}}
 {{- if include "plm.talaanCAEnabled" . }}
 - name: talaan-ca
   mountPath: /etc/plm/talaan
+  readOnly: true
+{{- end }}
+{{- if .Values.otel.caConfigMap }}
+- name: otel-ca
+  mountPath: /etc/plm/otel
   readOnly: true
 {{- end }}
 {{- end -}}
@@ -128,6 +133,14 @@ capabilities:
 - name: talaan-ca
   configMap:
     name: {{ .Values.talaan.caConfigMap | quote }}
+    items:
+      - key: ca.crt
+        path: ca.crt
+{{- end }}
+{{- with .Values.otel.caConfigMap }}
+- name: otel-ca
+  configMap:
+    name: {{ . | quote }}
     items:
       - key: ca.crt
         path: ca.crt

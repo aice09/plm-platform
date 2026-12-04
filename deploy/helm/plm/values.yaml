@@ -52,6 +52,9 @@ outbox:
 otel:
   # OTLP HTTP endpoint. Empty = exporter disabled/default.
   endpoint: ""
+  # Optional ConfigMap holding the collector's CA under key ca.crt (for an https endpoint).
+  # Mounted and wired as OTEL_EXPORTER_OTLP_CERTIFICATE.
+  caConfigMap: ""
 
 # Secrets are referenced, never created, by this chart.
 # Each Secret must already exist in the release namespace (ESO, sealed secrets, or manual).

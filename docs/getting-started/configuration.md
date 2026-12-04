@@ -25,6 +25,7 @@ PLM reads all configuration from environment variables in `services/api/internal
 | `PLM_OUTBOX_SIGNING_SECRET` | none | `worker` | HMAC key for webhook signatures. Must be at least 32 bytes when webhook URLs are set. |
 | `PLM_PROJECT_CODE_PREFIX` | `PRJ` | `serve` | Prefix of generated project codes. The resulting code must match `PREFIX-YYYY-NNNN`, so the prefix must start with an uppercase letter and be 2 to 10 characters long. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | all | When set, traces are exported over OTLP/HTTP. When empty, tracing is a no-op. |
+| `OTEL_EXPORTER_OTLP_CERTIFICATE` | empty | all | CA file for an `https` collector (standard OpenTelemetry variable). |
 
 The following variables are set by the Helm chart or by test tooling, not by PLM code:
 
