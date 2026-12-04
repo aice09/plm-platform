@@ -54,16 +54,23 @@ type ListFilter struct {
 	Limit          int
 }
 
+// Participations is the view of department participation a primary-department change needs.
+type Participations interface {
+	// Overlaps reports whether dept takes part in the project in any period overlapping [from, until).
+	Overlaps(ctx context.Context, projectID kernel.ID, dept kernel.ExternalRef, from time.Time, until *time.Time) (bool, error)
+}
+
 type Service struct {
-	UoW        kernel.UnitOfWork
-	Repo       Repository
-	Events     EventLog
-	Codes      CodeAllocator
-	Directory  organization.Directory
-	Authz      *authz.Authorizer
-	Approvals  ApprovalRequester
-	Clock      kernel.Clock
-	CodePrefix string
+	UoW            kernel.UnitOfWork
+	Repo           Repository
+	Events         EventLog
+	Codes          CodeAllocator
+	Directory      organization.Directory
+	Authz          *authz.Authorizer
+	Approvals      ApprovalRequester
+	Participations Participations
+	Clock          kernel.Clock
+	CodePrefix     string
 }
 
 // View is a project with what the caller may do with it.
@@ -397,6 +404,14 @@ func (s *Service) apply(ctx context.Context, p *domain.Project, kind gdomain.Kin
 		d, err := s.Directory.Department(ctx, kernel.ExternalRef(str("department_id")))
 		if err != nil {
 			return err
+		}
+		// Checked here so both the request precheck and the approval execution refuse it.
+		participating, err := s.Participations.Overlaps(ctx, p.ID(), d.ID, m.Now, nil)
+		if err != nil {
+			return err
+		}
+		if participating {
+			return kernel.Errf(kernel.CodeConflict, "department %s participates in this project; it cannot become the primary department", d.ID)
 		}
 		return p.ChangePrimaryDepartment(d.ID, d.OrgID, m)
 	}

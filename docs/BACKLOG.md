@@ -32,7 +32,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | MEM-2 | External collaborators: sponsor, expiry, approval, expiry events | MEM-1, GOV-1 | tested | AC 14 |
 | GOV-1 | Approvals with separation of duties; governed changes executed atomically | PRJ-1 | tested | AC 2, 8 (rejected changes leave no mutation) |
 | DEP-1 | Participating departments, primary department invariant | PRJ-1 | tested | AC 3 (`tests/participation_test.go`) |
-| DEP-2 | Refuse a participating department as the new primary department | DEP-1 | todo | Integration test |
+| DEP-2 | Refuse a participating department as the new primary department | DEP-1 | tested | `tests/participation_test.go` (TestParticipatingDepartmentCannotBecomePrimary) |
 | DEP-3 | Refuse a second pending cross-organization request for the same department | DEP-1 | todo | Integration test |
 | GOV-5 | Withdrawn or returned proposals cancel their pending project approval (today only the requester can cancel it) | GOV-1 | todo (verify first) | Integration test |
 | WEB-2 | Live login check: chunked session cookies, concurrent token refresh against the realm's refresh-token rotation, deep-link `callbackUrl` (same-origin only) | WEB-1, OPS-3 | todo | Manual login on n1, then a Playwright test |
