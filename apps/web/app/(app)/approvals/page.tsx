@@ -67,7 +67,7 @@ export default async function ApprovalsPage({
         <CardContent>
           {!page.ok ? (
             <ErrorState error={page.error} />
-          ) : (page.data.items ?? []).length === 0 ? (
+          ) : (page.data.items ?? []).length === 0 && !page.data.next_cursor ? (
             <p className="text-sm text-muted-foreground">No requests match this filter.</p>
           ) : (
             <>

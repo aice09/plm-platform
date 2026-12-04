@@ -56,6 +56,9 @@ type Repository interface {
 	RecordDrift(ctx context.Context, projectID kernel.ID, found []domain.Drift, m kernel.Meta) (int, error)
 	// OpenDrift records findings without resolving anything (used for conflicts).
 	OpenDrift(ctx context.Context, found []domain.Drift, m kernel.Meta) (int, error)
+	// ResolveConflict closes the open project_conflict finding of rmsResourceID on projectID and journals the
+	// resolution with the reason in m. It is NotFound when that finding is not open.
+	ResolveConflict(ctx context.Context, projectID kernel.ID, rmsResourceID string, m kernel.Meta) error
 	// MeasureStaleRunning counts requests RUNNING since before cutoff and exports the count.
 	MeasureStaleRunning(ctx context.Context, cutoff time.Time) (int, error)
 }

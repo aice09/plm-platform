@@ -60,6 +60,7 @@ Tables marked "No code yet" exist so later work can build on them. They carry no
 | Only one pending approval per project and kind | Partial unique index on `approvals` |
 | Role keys have a safe format | Check constraint on `project_roles.key` |
 | Classification values are fixed | Check constraint on `projects.classification` |
+| A budget version has its budget's currency | Composite foreign key `(budget_id, currency)` on `project_budget_versions`, unique `(id, currency)` on `project_budgets` (migration 0008, FIN-4) |
 
 Consistency is also checked in application code. For example, the primary department must belong to the owner organization (`project/domain`), and external memberships need a sponsor, expiry and approval reference (`membership/domain`).
 

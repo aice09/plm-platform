@@ -65,7 +65,7 @@ List endpoints return `{"items": [...], "next_cursor": "..."}`. Pass `next_curso
 | Endpoint | Default limit | Maximum | Cursor |
 |---|---|---|---|
 | `GET /v1/projects` | 50 | 200 | project code of the last item |
-| `GET /v1/approvals` | 50 | 200 | approval ID of the last item |
+| `GET /v1/approvals` | 50 | 200 | approval ID of the last row scanned. A request scans at most 10 times `limit` rows, so a page can be short or empty while `next_cursor` is set |
 | `GET /v1/projects/{ref}/history` | 100 | 500 | sequence number of the last event |
 
 ## Dates
@@ -101,6 +101,7 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `POST /v1/projects/{ref}/resource-requests` | Request resources: body `resource_type`, `quantity` (required), optional `region`, `purpose`. Only for an active project. Returns `202`; RMS processes it asynchronously. |
 | `GET /v1/projects/{ref}/resource-requests/{id}` | One resource request of the project |
 | `GET /v1/projects/{ref}/resources` | Resources RMS reports for the project (projection) |
+| `POST /v1/projects/{ref}/resource-conflicts/{rms_resource_id}/resolve` | Closes a `project_conflict` finding. Body `{"reason"}` (required). Only `plm-admin`; journalled as `resource_drift_resolved`. `503` while RMS is disabled. |
 | `GET /v1/projects/{ref}/history` | Journal events, oldest first. Query: `cursor`, `limit`. |
 | `GET /v1/projects/{ref}/history/at` | Project state and members at `timestamp` (required, RFC 3339) |
 | `GET /v1/projects/{ref}/integrity` | Hash-chain check of the journal. Auditors and admins only. |

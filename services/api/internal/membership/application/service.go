@@ -199,6 +199,10 @@ func (s *Service) ExecuteApproval(ctx context.Context, a *gdomain.Approval, m ke
 	}
 	// The grant is re-checked against the requester's permissions now: they may have changed since the request.
 	requester, err := s.Directory.User(ctx, a.RequestedBy)
+	if kernel.CodeOf(err) == kernel.CodeNotFound {
+		// A 404 here would read as the approval missing. The approval stays pending until it is cancelled.
+		return kernel.Errf(kernel.CodeConflict, "the requester is no longer in the directory, so the grant cannot be checked; cancel the approval and submit the request again")
+	}
 	if err != nil {
 		return err
 	}

@@ -309,13 +309,18 @@ func (s *Service) List(ctx context.Context, sub identity.Subject, f ListFilter) 
 	return s.visible(ctx, sub, f)
 }
 
-// projectFilterAllowed lets a project filter through to the rows, which are then filtered again by canSee. An
-// active INTERNAL platform-role holder may filter by any project; anyone else needs to read it as a member.
+// projectFilterAllowed lets a project filter through to the rows, which canSee filters again. The platform view
+// (an active INTERNAL approver or auditor, as in authz.PlatformView) sees any project's queue. Everyone else,
+// including a step-role holder such as plm-security, must read the project as a member. A project that does not
+// exist and one the caller cannot read both return false, so the caller gets the same not found.
 func (s *Service) projectFilterAllowed(ctx context.Context, sub identity.Subject, projectID kernel.ID) (bool, error) {
-	if sub.Active && sub.Relationship == identity.Internal && len(sub.PlatformRoles) > 0 {
+	if sub.Active && sub.Relationship == identity.Internal && (sub.HasRole(identity.RoleApprover) || sub.HasRole(identity.RoleAuditor)) {
 		return true, nil
 	}
 	p, err := s.Projects.State(ctx, projectID)
+	if kernel.CodeOf(err) == kernel.CodeNotFound {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
@@ -326,11 +331,18 @@ func (s *Service) projectFilterAllowed(ctx context.Context, sub identity.Subject
 	return perms[authz.ProjectRead], nil
 }
 
-// visible pages through the queue and keeps the rows the caller may see. The cursor is the last returned row,
-// so hidden rows are scanned again on the next page instead of being skipped.
+// scanFactor caps the rows one request scans, as a multiple of the page size (SEC-31). Hidden rows cost a scan
+// but never a result, so an unbounded scan would hold a request for as long as the queue is long.
+const scanFactor = 10
+
+// visible pages through the queue and keeps the rows the caller may see. When the scan cap is reached it returns
+// what it has, and the cursor is the last scanned row, so a page can be short or empty and still have a cursor.
+// Otherwise the cursor is the last returned row, and hidden rows after it are scanned again on the next page.
 func (s *Service) visible(ctx context.Context, sub identity.Subject, f ListFilter) (kernel.Page[domain.Approval], error) {
 	out := kernel.Page[domain.Approval]{Items: []domain.Approval{}}
 	readableByProject := map[kernel.ID]bool{}
+	maxScan, scanned := scanFactor*f.Limit, 0
+	var lastScanned kernel.ID
 	for {
 		page, err := s.Repo.List(ctx, f)
 		if err != nil {
@@ -338,6 +350,12 @@ func (s *Service) visible(ctx context.Context, sub identity.Subject, f ListFilte
 		}
 		for i := range page.Items {
 			a := &page.Items[i]
+			if scanned == maxScan { // more rows follow the last scanned one
+				out.NextCursor = lastScanned.String()
+				return out, nil
+			}
+			scanned++
+			lastScanned = a.ID
 			ok, err := s.canSee(ctx, sub, a, readableByProject)
 			if err != nil {
 				return out, err

@@ -222,3 +222,22 @@ func TestSubjectOfAChangeCannotDecideIt(t *testing.T) {
 		t.Fatalf("the subject's refused decision must leave the approval pending, got %v", st)
 	}
 }
+
+// SEC-32: when the requester has left the directory, approving an external access is a 409 conflict, not a 404,
+// and the approval stays pending.
+func TestApprovalWhoseRequesterLeftIsConflictAndStaysPending(t *testing.T) {
+	e := setup(t)
+	alice, carol := e.token("alice", nil), e.token("carol", nil)
+	approver := e.token("approver", []string{"plm-approver"})
+	project := newProject(e, alice)
+	aid := requestExternal(e, carol, project, "ext")
+	delete(e.dir.Users, "u-carol")
+
+	r := e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", approveBody)
+	if r.status != 409 || errCode(r) != "conflict" {
+		t.Fatalf("want 409 conflict when the requester left the directory, got %d %v", r.status, r.body)
+	}
+	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "PENDING" {
+		t.Fatalf("the refused decision must leave the approval pending, got %v", st)
+	}
+}

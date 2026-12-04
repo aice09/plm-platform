@@ -64,7 +64,12 @@ that project is skipped and keeps its open findings; the others are still checke
 
 A resource that RMS reports under a different project is never moved. It is recorded as a
 `project_conflict` finding and the owner keeps its projection. Reconciliation never resolves a
-`project_conflict` finding, so it stays open. No endpoint closes it yet; that is a known gap.
+`project_conflict` finding, so it stays open.
+
+A platform administrator (`plm-admin`) closes it with `POST /v1/projects/{ref}/resource-conflicts/{rms_resource_id}/resolve`
+and a required `reason` (RMS-3). The reason is written to the journal as `resource_drift_resolved`. The project
+owner cannot resolve it: a projection belongs to a project, not to a person, so the model has no resource owner.
+Both the feature gate (503 without RMS) and the admin check apply.
 
 Requests that stay `RUNNING` are polled until RMS finishes them. The gauge `plm_rms_requests_running_stale`
 counts those accepted more than 24 hours ago; see [Monitoring](../operations/monitoring-and-alerting.md).

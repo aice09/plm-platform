@@ -56,10 +56,10 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | FIN-1 | Budgets: original/revised versions, change requests with approval | GOV-1 | tested |
 | FIN-2 | Effective-dated cost allocations by cost center; historical attribution after transfer | FIN-1 | tested |
 | FIN-3 | Actuals, commitments, forecasts import (source system to be chosen by the owner) | FIN-1 | todo |
-| FIN-4 | Database backstop: a budget version's currency must equal its budget's (composite FK on `(budget_id, currency)`); the domain already enforces it | FIN-1 | todo |
+| FIN-4 | Database backstop: a budget version's currency must equal its budget's (composite FK on `(budget_id, currency)`); the domain already enforces it | FIN-1 | tested (`TestBudgetVersionCurrencyBackstop`, migration 0008) |
 | RMS-1 | RMS port, contract, mock; project-linked resource requests | GOV-1 | tested | `services/api/tests/rms_test.go` (requests, authorization, quota refusal, inactive project, 503 without RMS); contract in `architecture/integrations.md`; ADR-0016 |
 | RMS-2 | Asynchronous operation tracking, resource projections, reconciliation | RMS-1 | tested | `services/api/tests/rms_test.go` (lifecycle to SUCCEEDED and FAILED, idempotent retry, lost response, drift); `internal/rms/domain` unit tests |
-| RMS-3 | An endpoint (admin or resource owner) to resolve a `project_conflict` drift finding with a reason; today only the database can close one | RMS-2 | todo |
+| RMS-3 | An endpoint (admin or resource owner) to resolve a `project_conflict` drift finding with a reason; today only the database can close one | RMS-2 | tested (`TestAdministratorResolvesProjectConflict`; admin only, no resource owner in the model) |
 | TRF-1 | Project Transfer Request: impact assessment, approval matrix, disposition plan (TRANSFER/RETAIN/DECOMMISSION) | GOV-2, RMS-1, FIN-2 | todo |
 | TRF-2 | Durable transfer execution: steps, retries, compensation, manual recovery, reconciliation | TRF-1, SEC-2 to SEC-10 | todo |
 | SHR-1 | Data Sharing port, external grant revalidation on transfer and expiry | MEM-2 | todo |
@@ -82,9 +82,9 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-8 | Access audit for sensitive reads and exports (spec §20.11) | — | todo |
 | SEC-9 | Cross-organization participation and transfer need the receiving organization's owner | SEC-3 | todo |
 | SEC-10 | RMS identity scoped to ownership change; per-step idempotency; reconcile before COMPLETED | RMS-2 | todo |
-| SEC-11 | Decider-role allowlist for approval policy steps; refuse `plm-auditor` and `plm-admin` | GOV-2 | todo |
+| SEC-11 | Decider-role allowlist for approval policy steps; refuse `plm-auditor` and `plm-admin` | GOV-2 | tested (`TestApprovalPolicyDefaultsAndValidation`, `tests/approval_matrix_test.go`) |
 | SEC-12 | Dual control for approval policy changes; hash-chain `admin_audit` (with AUD-2) | GOV-2 | todo |
-| SEC-13 | Permission allowlist for external-allowed custom roles | GOV-3 | todo |
+| SEC-13 | Permission allowlist for external-allowed custom roles | GOV-3 | tested (`TestRoleAdministration`, `tests/admin_catalog_test.go`) |
 | SEC-14 | Identity mapping: no username lookup after first link; platform-role allowlist; trusted-claim lock | — | todo |
 | SEC-15 | Rate limits in nginx and the API | — | todo |
 | SEC-16 | `web.lan.allowFrom` required when LAN is enabled; NetworkPolicy for the migration Job | — | todo |
@@ -101,6 +101,6 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-27 | CI hygiene: `id-token` scope; read-only export token | — | todo |
 | SEC-28 | A role flipped from external-allowed to internal-only while external people hold it: refuse with 422, or document that their memberships stop being effective; test either way | GOV-3 | todo |
 | SEC-29 | Journal `seq` drawn under the per-project lock, so concurrent writers can't break the chain order | SEC-6 | tested (`TestJournalSeqFollowsLock`, migration 0007) |
-| SEC-30 | Approval queue `?project=` filter: an INTERNAL holder of any `plm-*` role gets 404 or 200, so a `plm-security`-only holder can tell which RESTRICTED project codes exist. Limit the filter to roles that may see the project, or return an empty page | SEC-3 | todo |
-| SEC-31 | Approval queue paging scans hidden rows with no cap per request; cap the rows scanned and return a cursor | SEC-3 | todo |
-| SEC-32 | `ExecuteApproval` returns 404 when the requester has left the directory; return 409 or 422 with a clear reason | SEC-2 | todo |
+| SEC-30 | Approval queue `?project=` filter: an INTERNAL holder of any `plm-*` role gets 404 or 200, so a `plm-security`-only holder can tell which RESTRICTED project codes exist. Limit the filter to roles that may see the project, or return an empty page | SEC-3 | tested (`TestQueueFilterRevealsNoProjectExistence`, `tests/approval_queue_test.go`) |
+| SEC-31 | Approval queue paging scans hidden rows with no cap per request; cap the rows scanned and return a cursor | SEC-3 | tested (`TestQueueScanIsCappedPerRequest`, `tests/approval_queue_test.go`) |
+| SEC-32 | `ExecuteApproval` returns 404 when the requester has left the directory; return 409 or 422 with a clear reason | SEC-2 | tested (`TestApprovalWhoseRequesterLeftIsConflictAndStaysPending`, `tests/authz_sec_test.go`) |
