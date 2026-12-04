@@ -1,6 +1,10 @@
 package tests
 
-import "testing"
+import (
+	"testing"
+
+	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
+)
 
 // GOV-2: approval policies are ordered steps with quorums (spec §11.6). These tests cover the
 // step order, quorum counting, separation of duties at every step, rejection, the execution
@@ -151,7 +155,7 @@ func TestApprovalPolicyDefaultsAndValidation(t *testing.T) {
 
 	// nothing stored: every kind is the single-step default, so current behaviour is unchanged
 	items := e.must(e.do(admin, "GET", "/v1/admin/approval-policies", nil), 200).body["items"].([]any)
-	if len(items) != 9 {
+	if len(items) != len(gdomain.Kinds) {
 		t.Fatalf("want one policy per approval kind, got %d", len(items))
 	}
 	for _, it := range items {
