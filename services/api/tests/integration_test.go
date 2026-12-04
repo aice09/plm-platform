@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -57,7 +58,10 @@ type env struct {
 
 // freshDB creates a throwaway database for one test and migrates it twice
 // (the second run must be a no-op).
-func freshDB(t *testing.T) *database.DB {
+func freshDB(t *testing.T) *database.DB { return freshDBFrom(t, migrations.FS) }
+
+// freshDBFrom is freshDB with a chosen migration set, for upgrade tests.
+func freshDBFrom(t *testing.T, files fs.FS) *database.DB {
 	base := os.Getenv("PLM_TEST_DATABASE_URL")
 	if base == "" {
 		t.Skip("PLM_TEST_DATABASE_URL not set")
@@ -78,10 +82,10 @@ func freshDB(t *testing.T) *database.DB {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if n, err := database.Migrate(ctx, db, migrations.FS, log); err != nil || n == 0 {
+	if n, err := database.Migrate(ctx, db, files, log); err != nil || n == 0 {
 		t.Fatalf("migrate: %d %v", n, err)
 	}
-	if n, err := database.Migrate(ctx, db, migrations.FS, log); err != nil || n != 0 {
+	if n, err := database.Migrate(ctx, db, files, log); err != nil || n != 0 {
 		t.Fatalf("second migrate must be a no-op: %d %v", n, err)
 	}
 	t.Cleanup(func() {
@@ -92,8 +96,9 @@ func freshDB(t *testing.T) *database.DB {
 	return db
 }
 
-func setup(t *testing.T) *env {
-	db := freshDB(t)
+func setup(t *testing.T) *env { return setupOn(t, freshDB(t)) }
+
+func setupOn(t *testing.T, db *database.DB) *env {
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)
 	dir := mock.New()
 	add := func(u organization.User) { dir.Users[u.ID] = u }

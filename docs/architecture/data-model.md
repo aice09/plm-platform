@@ -53,7 +53,7 @@ Tables marked "No code yet" exist so later work can build on them. They carry no
 | Project code and ID are immutable | `BEFORE UPDATE` trigger on `projects` |
 | Provenance is immutable except the first approval | `BEFORE UPDATE` trigger on `project_origins` |
 | Journal rows are never updated, deleted or truncated | Triggers on `project_events` |
-| Journal rows form a hash chain per project | Insert trigger computes `hash` over the row and the previous hash, under a per-project advisory lock |
+| Journal rows form a hash chain per project | Insert trigger computes `hash` with `plm_event_hash` over the previous hash and every column, under a per-project advisory lock. `VerifyChain` calls the same function. New rows use `hash_version` 2, a `jsonb_build_array` encoding. Rows from before migration 0007 keep version 1, the older `concat_ws('\|')` encoding over fewer columns. Versions never go back down a chain (SEC-6) |
 | One role per person per project at any instant | Exclusion constraint on `project_members` |
 | One open owner period per project | Partial unique index on `project_ownership_history` |
 | No self-approval at the database level | Check constraint on `approvals` |

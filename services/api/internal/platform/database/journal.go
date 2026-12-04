@@ -128,14 +128,15 @@ func (d *DB) Event(ctx context.Context, id kernel.ID) (kernel.Event, error) {
 	return ev, MapError(err, "event")
 }
 
-// VerifyChain recomputes a project's hash chain; it returns the first broken event id, if any.
+// VerifyChain recomputes a project's hash chain with the same SQL function the insert trigger
+// uses (plm_event_hash, migration 0007); it returns the first broken event id, if any. A version-1
+// event after a version-2 one counts as broken: hash versions only move forward.
 func (d *DB) VerifyChain(ctx context.Context, projectID kernel.ID) (broken *kernel.ID, checked int, err error) {
 	rows, err := d.Q(ctx).Query(ctx, `SELECT e.id,
-		e.hash = sha256(convert_to(concat_ws('|', encode(e.prev_hash,'hex'), e.id::text, e.project_id::text, e.aggregate_type,
-			e.aggregate_id::text, e.type, e.actor::text, to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US'),
-			e.reason, e.approval_ref, e.payload::text),'UTF8'))
-		AND e.prev_hash IS NOT DISTINCT FROM lag(e.hash) OVER (ORDER BY e.seq)
-		FROM project_events e WHERE e.project_id=$1 ORDER BY e.seq`, projectID)
+		e.hash = plm_event_hash(e)
+		AND e.prev_hash IS NOT DISTINCT FROM lag(e.hash) OVER w
+		AND e.hash_version >= coalesce(max(e.hash_version) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 1)
+		FROM project_events e WHERE e.project_id=$1 WINDOW w AS (ORDER BY e.seq) ORDER BY e.seq`, projectID)
 	if err != nil {
 		return nil, 0, err
 	}
