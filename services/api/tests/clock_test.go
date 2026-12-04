@@ -59,3 +59,25 @@ func TestExpiryFollowsInjectedClock(t *testing.T) {
 		t.Fatalf("expired participation must not be reconciled: %+v %v", n, err)
 	}
 }
+
+// List binds the clock only when a clause that uses it is present: an auditor
+// listing with no filters, and a combined visibility and department filter.
+func TestListBindsOnlyUsedParameters(t *testing.T) {
+	e := setup(t)
+	alice := e.token("alice", nil)
+	carol := e.token("carol", nil)
+	id := newProject(e, alice)
+	until := e.clock.Now().Add(time.Hour).Format(time.RFC3339Nano)
+	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/members", map[string]any{"user_id": "u-erin", "role": "contributor",
+		"valid_until": until}), 201)
+	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/departments", map[string]any{"department_id": "dept-a2",
+		"purpose": "build", "valid_until": until}), 201)
+
+	auditor := e.token("auditor", []string{"plm-auditor"})
+	e.must(e.do(auditor, "GET", "/v1/projects", nil), 200)
+	erin := e.token("erin", nil)
+	items := e.must(e.do(erin, "GET", "/v1/projects?department_id=dept-a2", nil), 200).body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("visibility and department filters combined: want 1, got %d", len(items))
+	}
+}

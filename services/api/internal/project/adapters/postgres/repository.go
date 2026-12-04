@@ -161,17 +161,23 @@ func (r *Repository) GetByCode(ctx context.Context, code string) (*domain.Projec
 // List pages projects by code (keyset). VisibleTo restricts to projects where
 // the user holds an effective membership or a direct responsibility.
 func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel.Page[domain.State], error) {
-	// $3 is the business "now" from the injected clock (not the database clock).
-	args := []any{f.Cursor, f.Limit + 1, r.Clock.Now()}
+	args := []any{f.Cursor, f.Limit + 1}
 	where := "p.code > $1"
+	// ph binds v and returns its placeholder. Only clauses that are added bind a
+	// value, so the parameter count always matches the SQL.
+	ph := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
 	add := func(cond string, v any) {
 		args = append(args, v)
 		where += fmt.Sprintf(" AND "+cond, len(args))
 	}
 	if f.VisibleTo != "" {
-		add(`(p.sponsor_id=$%[1]d OR p.manager_id=$%[1]d OR p.technical_lead_id=$%[1]d OR EXISTS (
-			SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$%[1]d AND m.status='ACTIVE'
-			AND m.valid_from <= $3 AND (m.valid_until IS NULL OR m.valid_until > $3)))`, string(f.VisibleTo))
+		u, now := ph(string(f.VisibleTo)), ph(r.Clock.Now()) // business "now" from the injected clock
+		where += fmt.Sprintf(` AND (p.sponsor_id=%[1]s OR p.manager_id=%[1]s OR p.technical_lead_id=%[1]s OR EXISTS (
+			SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=%[1]s AND m.status='ACTIVE'
+			AND m.valid_from <= %[2]s AND (m.valid_until IS NULL OR m.valid_until > %[2]s)))`, u, now)
 	}
 	if f.Status != "" {
 		add("p.status=$%d", f.Status)
@@ -180,8 +186,9 @@ func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel
 		add("p.owner_organization_id=$%d", f.OwnerOrgID)
 	}
 	if f.DepartmentID != "" {
-		add(`(p.primary_department_id=$%[1]d OR EXISTS (SELECT 1 FROM project_department_participation d
-			WHERE d.project_id=p.id AND d.department_id=$%[1]d AND (d.valid_until IS NULL OR d.valid_until > $3)))`, f.DepartmentID)
+		dept, now := ph(f.DepartmentID), ph(r.Clock.Now())
+		where += fmt.Sprintf(` AND (p.primary_department_id=%[1]s OR EXISTS (SELECT 1 FROM project_department_participation d
+			WHERE d.project_id=p.id AND d.department_id=%[1]s AND (d.valid_until IS NULL OR d.valid_until > %[2]s)))`, dept, now)
 	}
 	if f.Classification != "" {
 		add("p.classification=$%d", f.Classification)
