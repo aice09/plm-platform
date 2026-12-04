@@ -113,13 +113,21 @@ func TestResourceRequestLifecycleToSucceeded(t *testing.T) {
 	if m.SubmitCalls() != 0 {
 		t.Fatal("recording a request must not call RMS")
 	}
+	// the same Idempotency-Key sent again before dispatch replays the stored response
+	again := e.must(e.do(carol, "POST", requestPath(id), gpuRequest(), "Idempotency-Key", "req-life-1"), 202)
+	if again.body["id"] != reqID || count(t, e, `SELECT count(*) FROM rms_resource_requests WHERE project_id=$1`, id) != 1 {
+		t.Fatalf("a repeated key must not create a second request: %v", again.body)
+	}
 
 	// a request is only visible under its own project
 	e.must(e.do(carol, "GET", requestPath(draft)+"/"+reqID, nil), 404)
 
-	// submission: RMS accepts and returns an operation
+	// submission: RMS accepts and returns an operation, once, for the repeated key too
 	if dispatch(t, e) != 1 {
 		t.Fatal("first dispatch should submit the request")
+	}
+	if m.SubmitCalls() != 1 || m.Operations() != 1 {
+		t.Fatalf("one RMS call and one operation expected, got %d and %d", m.SubmitCalls(), m.Operations())
 	}
 	if st := status(t, e, carol, id, reqID); st["status"] != "RUNNING" || st["rms_operation_id"] == "" {
 		t.Fatalf("after submission: %v", st)
@@ -195,9 +203,10 @@ func TestResourceRequestLifecycleToFailed(t *testing.T) {
 	}
 }
 
-// Acceptance 21 for RMS: the same Idempotency-Key gives one request and one RMS
-// operation, and retries after transient errors reuse the key.
-func TestIdempotentRetryMakesOneRMSCall(t *testing.T) {
+// Acceptance 21 for RMS: a repeated Idempotency-Key gives one request, and
+// retries after transient errors reuse the key. The count is calls, not operations:
+// three submit calls (two failed) still produce exactly one RMS operation.
+func TestRetriesReuseTheIdempotencyKey(t *testing.T) {
 	e, m := setupRMS(t)
 	id := activeProject(t, e)
 	grant(t, m, id, 10)

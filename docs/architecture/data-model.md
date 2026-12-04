@@ -1,6 +1,6 @@
 # Data model
 
-The schema lives in `services/api/migrations/` as forward-only SQL files. The current files are `0001_core.sql`, `0002_directory_drift.sql`, `0003_participation_cross_org.sql`, `0004_finance.sql` and `0005_governance_matrix.sql`. The migration process is described at the end of this page.
+The schema lives in `services/api/migrations/` as forward-only SQL files. The current files are `0001_core.sql`, `0002_directory_drift.sql`, `0003_participation_cross_org.sql`, `0004_finance.sql` `0005_governance_matrix.sql` and `0006_rms.sql`. The migration process is described at the end of this page.
 
 ## Entity overview
 
@@ -43,6 +43,9 @@ erDiagram
 | `inbox` | Declared for consumer-side deduplication of inbound messages. | No code yet | No code yet |
 | `project_code_counters` | Counter per prefix and year for `PREFIX-YYYY-NNNN` codes. | Code allocator | Code allocator |
 | `directory_drift` | Open and resolved drift findings. Unique per kind, department and project while open. | Reconciliation store | Not exposed by the API |
+| `rms_resource_requests` | Resource requests with their RMS operation status, idempotency key (the id), and dispatch columns (`attempts`, `next_attempt_at`, `last_error`). Never deleted. | RMS repository | Resource request endpoints, worker dispatch |
+| `rms_resources` | Read model of the resources RMS reports for a project. Written only from a succeeded operation or by reconciliation. | RMS repository | Projection endpoint, reconciliation |
+| `rms_drift` | Open and resolved RMS reconciliation findings (`missing_in_rms`, `unknown_to_plm`, `state_mismatch`). | Reconciliation store | Not exposed by the API |
 
 Tables marked "No code yet" exist so later work can build on them. They carry no behaviour today. see BACKLOG
 

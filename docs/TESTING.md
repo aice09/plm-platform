@@ -6,7 +6,7 @@ layers exist and what has actually been run.
 | Layer | Where | What it proves |
 |---|---|---|
 | Domain unit tests | `services/api/internal/*/domain/*_test.go` | Lifecycle transitions, invariants, membership and participation rules |
-| Integration tests | `services/api/tests/*_test.go` against PostgreSQL 17 | Acceptance criteria end to end through HTTP: lifecycle, approvals and SoD, membership, participation, idempotency, ETags, history, journal integrity, reconciliation |
+| Integration tests | `services/api/tests/*_test.go` against PostgreSQL 17 | Acceptance criteria end to end through HTTP: lifecycle, approvals and SoD, membership, participation, idempotency, ETags, history, journal integrity, reconciliation, resource requests and RMS drift (RMS mock) |
 | Architecture test | `services/api/tests/architecture_test.go` | Inner layers never import adapters, transport, SQL, HTTP or telemetry |
 | OpenAPI contract | `services/api/tests/openapi_test.go`, Redocly lint | Every route is documented; schema keys match Go JSON tags; error codes and statuses match |
 | Talaan contract | `services/api/tests/talaan_contract_test.go` (opt-in) | The real adapter against a live Talaan |

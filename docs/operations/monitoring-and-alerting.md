@@ -34,6 +34,7 @@ The `jobLabel` is `app.kubernetes.io/component`, so the job label is `api` or `w
 | `plm_outbox_delivered_total` | counter | none | Worker | Outbox rows marked delivered |
 | `plm_outbox_delivery_failures_total` | counter | none | Worker | Failed webhook attempts (one per failed URL call) |
 | `plm_reconciliation_drift_total` | counter | none | Worker | New drift findings recorded by reconciliation. Already-open findings are not counted again. |
+| `plm_rms_drift_total` | counter | none | Worker | New RMS reconciliation findings. Only when `PLM_RMS_MODE` is set to an adapter. |
 
 The Prometheus client library also exposes the standard Go runtime and process metrics on the same endpoint.
 
@@ -110,7 +111,7 @@ Logs are JSON lines on standard output. Every line from the process includes `cm
 
 Request lines (`msg` = `http`) carry `method`, `route`, `status`, `duration_ms` and `correlation_id`. Failed requests with an unclassified error log `request failed` with `err` and `path`. A panic logs `panic`.
 
-Worker lines include `worker task failed` with `task` (`outbox`, `outbox-metrics`, `membership-expiry` or `directory-reconciliation`) and `err`. Reconciliation logs `directory drift` at warning level with `unknown_references` and `projects_affected`. Outbox delivery failures log `outbox delivery failed` with `event_id`, `attempt` and `err`.
+Worker lines include `worker task failed` with `task` (`outbox`, `outbox-metrics`, `membership-expiry`, `directory-reconciliation`, `rms-dispatch` or `rms-reconciliation`) and `err`. Reconciliation logs `directory drift` at warning level with `unknown_references` and `projects_affected`. Outbox delivery failures log `outbox delivery failed` with `event_id`, `attempt` and `err`.
 
 Set `PLM_LOG_LEVEL` to `debug` for more detail. Logs must not contain tokens or secrets; keep it that way when adding log lines.
 
