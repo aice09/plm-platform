@@ -30,7 +30,8 @@ finance API has no quota fields. Actual spend, commitments and forecasts are not
 
 - A cost allocation plan splits the project's cost across cost centers, departments and
   organizations. Shares are basis points (1 to 10000, where 10000 is 100%). A plan's lines must total
-  exactly 10000. The database checks the total when the transaction commits.
+  exactly 10000. The database checks the total when the transaction commits. A plan has 1 to 50 lines (a
+  conservative cap, ADR-0014), also checked at commit.
 - Plans are requested with `POST /v1/projects/{ref}/cost-allocation-requests` (`202`, governed by a
   `finance.cost_allocation` approval). A new plan replaces the whole previous plan from the moment it
   is approved. It is never backdated.

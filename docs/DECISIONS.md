@@ -239,7 +239,8 @@ append-only in the database. Changes are governed by the `finance.budget_change`
 - Assumption: money is an integer count of minor units with an ISO 4217 code. Only the code's shape
   (`^[A-Z]{3}$`) is checked. The code is not checked against the ISO list, and the minor-unit exponent is
   not checked.
-- Assumption: one budget per project. Its currency is fixed. No exchange rates.
+- Assumption: one budget per project. Its currency is fixed, and the database refuses to change the currency or the
+  project of an existing budget. No exchange rates.
 - Assumption: the original budget is approved through the same path as a revision. A change with
   `base_version` 0 creates version 1 when the project has no budget. A stale `base_version` is refused,
   both when requested and when executed. A revision must change the amount. Amounts must be positive.
@@ -249,8 +250,10 @@ append-only in the database. Changes are governed by the `finance.budget_change`
 - Assumption: at most one pending budget change and one pending cost allocation change per project. This
   follows the existing governance rule (`approvals_one_pending`); no migration exemption was added.
 - Assumption: allocations are percentages only, in basis points (1 to 10000). Every plan's lines total
-  exactly 10000, checked by the domain and by a deferred database trigger. Allocation by amount is not
-  supported.
+  exactly 10000, checked by the domain and by deferred database triggers on the plan and on each line. Allocation
+  by amount is not supported.
+- Assumption: a plan has at most 50 lines (1 to 50). The 50-line cap is a conservative guess, not a spec number.
+  The domain refuses more, and a deferred database trigger refuses more too. The owner can raise it.
 - Assumption: a plan replaces the previous plan in full from its approval time. It is never backdated, and
   the previous plan is closed at that instant.
 - Assumption: each line records the organization and department that were current when the plan was

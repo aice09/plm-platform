@@ -1,6 +1,6 @@
 # Data model
 
-The schema lives in `services/api/migrations/` as forward-only SQL files. The current files are `0001_core.sql`, `0002_directory_drift.sql` and `0003_participation_cross_org.sql`. The migration process is described at the end of this page.
+The schema lives in `services/api/migrations/` as forward-only SQL files. The current files are `0001_core.sql`, `0002_directory_drift.sql`, `0003_participation_cross_org.sql` and `0004_finance.sql`. The migration process is described at the end of this page.
 
 ## Entity overview
 

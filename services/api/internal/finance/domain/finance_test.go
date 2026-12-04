@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -159,5 +161,24 @@ func TestNewPlan(t *testing.T) {
 				t.Fatalf("want one event, got %d", len(p.PendingEvents()))
 			}
 		})
+	}
+}
+
+func TestNewPlanLineCap(t *testing.T) {
+	// n lines whose shares total 10000; any remainder goes on the first line.
+	lines := func(n int) []Line {
+		out := make([]Line, n)
+		for i := range out {
+			out[i] = line(fmt.Sprintf("CC-%d", i), "dept-a1", 10000/n)
+		}
+		out[0].BasisPoints += 10000 - (10000/n)*n
+		return out
+	}
+	if _, err := NewPlan(kernel.NewID(), lines(MaxLinesPerPlan), meta(t0, "appr-1")); err != nil {
+		t.Fatalf("%d lines must be allowed: %v", MaxLinesPerPlan, err)
+	}
+	_, err := NewPlan(kernel.NewID(), lines(MaxLinesPerPlan+1), meta(t0, "appr-1"))
+	if kernel.CodeOf(err) != kernel.CodeValidation || !strings.Contains(err.Error(), "at most 50 lines") {
+		t.Fatalf("%d lines must be refused by the cap, got %v", MaxLinesPerPlan+1, err)
 	}
 }

@@ -12,6 +12,17 @@ CREATE TABLE project_budgets (
     created_at timestamptz NOT NULL
 );
 CREATE TRIGGER project_budgets_no_delete BEFORE DELETE ON project_budgets FOR EACH ROW EXECUTE FUNCTION plm_forbid_delete();
+-- The budget's currency and project are fixed; only its version moves.
+CREATE FUNCTION plm_budget_identity_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.currency IS DISTINCT FROM OLD.currency OR NEW.project_id IS DISTINCT FROM OLD.project_id THEN
+    RAISE EXCEPTION 'the currency and project of a budget cannot change'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'project_budgets_identity_fixed';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER project_budgets_identity_fixed BEFORE UPDATE ON project_budgets FOR EACH ROW
+    EXECUTE FUNCTION plm_budget_identity_fixed();
 
 CREATE TABLE project_budget_versions (
     budget_id         uuid NOT NULL REFERENCES project_budgets (id),
@@ -71,15 +82,35 @@ CREATE TABLE project_cost_allocations (
 CREATE TRIGGER project_cost_allocations_append_only BEFORE UPDATE OR DELETE ON project_cost_allocations
     FOR EACH ROW EXECUTE FUNCTION plm_append_only();
 
--- A plan's lines total exactly 100% (10000 basis points), checked at commit.
-CREATE FUNCTION plm_plan_totals_whole() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE total integer;
+-- A plan has between 1 and 50 lines, and its lines total exactly 100% (10000
+-- basis points). Checked at commit, for the plan row and for each line, so an
+-- empty plan is refused too. shortcut: the 50-line cap is a conservative guess (ADR-0014), raise it with the owner's decision.
+CREATE FUNCTION plm_plan_lines_whole(p_plan uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  n integer;
+  total integer;
 BEGIN
-  SELECT COALESCE(SUM(basis_points), 0) INTO total FROM project_cost_allocations WHERE plan_id = NEW.plan_id;
-  IF total <> 10000 THEN
-    RAISE EXCEPTION 'cost allocation lines must total 10000 basis points (got %)', total;
+  SELECT COUNT(*), COALESCE(SUM(basis_points), 0) INTO n, total FROM project_cost_allocations WHERE plan_id = p_plan;
+  IF n < 1 OR n > 50 THEN
+    RAISE EXCEPTION 'a cost allocation plan needs 1 to 50 lines (got %)', n
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'project_cost_allocations_lines';
   END IF;
+  IF total <> 10000 THEN
+    RAISE EXCEPTION 'cost allocation lines must total 10000 basis points (got %)', total
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'project_cost_allocations_total';
+  END IF;
+END $$;
+CREATE FUNCTION plm_plan_totals_whole() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM plm_plan_lines_whole(NEW.plan_id);
   RETURN NULL;
 END $$;
 CREATE CONSTRAINT TRIGGER project_cost_allocations_total AFTER INSERT ON project_cost_allocations
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION plm_plan_totals_whole();
+CREATE FUNCTION plm_plan_row_totals_whole() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM plm_plan_lines_whole(NEW.id);
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER project_cost_allocation_plans_totals AFTER INSERT ON project_cost_allocation_plans
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION plm_plan_row_totals_whole();

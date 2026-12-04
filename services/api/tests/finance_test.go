@@ -2,9 +2,12 @@ package tests
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
 )
 
@@ -317,13 +320,20 @@ func TestFinanceDatabaseRules(t *testing.T) {
 		t.Fatal("a plan totalling 9999 basis points must not commit")
 	}
 
-	if _, err := e.db.Pool.Exec(ctx, `INSERT INTO project_cost_allocation_plans (id, project_id, valid_from, approval_ref, set_by, reason, created_at)
+	tx, err = e.db.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO project_cost_allocation_plans (id, project_id, valid_from, approval_ref, set_by, reason, created_at)
 		VALUES ($1,$2,$3,'appr','u-carol','x',$3)`, plan, id, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.db.Pool.Exec(ctx, `INSERT INTO project_cost_allocations (id, plan_id, cost_center, organization_id, department_id, basis_points)
+	if _, err := tx.Exec(ctx, `INSERT INTO project_cost_allocations (id, plan_id, cost_center, organization_id, department_id, basis_points)
 		VALUES ($1,$2,'CC-1','org-a','dept-a1',10000)`, line, plan); err != nil {
 		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("a plan totalling 10000 must commit: %v", err)
 	}
 	if _, err := e.db.Pool.Exec(ctx, `UPDATE project_cost_allocations SET basis_points=1 WHERE id=$1`, line); err == nil {
 		t.Fatal("a recorded allocation line must be immutable")
@@ -336,5 +346,82 @@ func TestFinanceDatabaseRules(t *testing.T) {
 	}
 	if _, err := e.db.Pool.Exec(ctx, `UPDATE project_cost_allocation_plans SET valid_until=$2 WHERE id=$1`, plan, now.Add(time.Hour)); err == nil {
 		t.Fatal("a plan's end can be recorded only once")
+	}
+}
+
+// TestFinanceDatabaseBackstops covers the commit-time rules: a plan needs 1 to 50 lines
+// totalling 10000 basis points, and a budget's currency and project never change.
+func TestFinanceDatabaseBackstops(t *testing.T) {
+	e := setup(t)
+	id := newProject(e, e.token("alice", nil))
+	ctx := context.Background()
+	now := e.clock.Now()
+
+	// commitPlan inserts one plan with one line per share, as ReplacePlan does, and returns the commit error.
+	commitPlan := func(shares []int) error {
+		return e.db.Do(ctx, func(ctx context.Context) error {
+			q := e.db.Q(ctx)
+			plan := kernel.NewID()
+			if _, err := q.Exec(ctx, `INSERT INTO project_cost_allocation_plans (id, project_id, valid_from, approval_ref, set_by, reason, created_at)
+				VALUES ($1,$2,$3,'appr','u-carol','x',$3)`, plan, id, now); err != nil {
+				return err
+			}
+			for i, bp := range shares {
+				if _, err := q.Exec(ctx, `INSERT INTO project_cost_allocations (id, plan_id, cost_center, organization_id, department_id, basis_points)
+					VALUES ($1,$2,$3,'org-a','dept-a1',$4)`, kernel.NewID(), plan, fmt.Sprintf("CC-%d", i), bp); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	fiftyOne := make([]int, 51) // 50 x 196 + 200 = 10000, so only the line count is wrong
+	for i := range fiftyOne {
+		fiftyOne[i] = 196
+	}
+	fiftyOne[0] = 200
+
+	cases := []struct {
+		name       string
+		shares     []int
+		constraint string
+	}{
+		{"empty plan", nil, "project_cost_allocations_lines"},
+		{"51 lines", fiftyOne, "project_cost_allocations_lines"},
+		{"total 9999", []int{9999}, "project_cost_allocations_total"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := commitPlan(tc.shares)
+			if got := kernel.CodeOf(err); got != kernel.CodeValidation {
+				t.Fatalf("code = %q, want %q (err %v)", got, kernel.CodeValidation, err)
+			}
+			if !strings.Contains(err.Error(), tc.constraint) {
+				t.Fatalf("error %q should name constraint %s", err, tc.constraint)
+			}
+		})
+	}
+	fifty := make([]int, 50)
+	for i := range fifty {
+		fifty[i] = 200
+	}
+	if err := commitPlan(fifty); err != nil {
+		t.Fatalf("a plan with 50 lines totalling 10000 must commit: %v", err)
+	}
+
+	budget := kernel.NewID()
+	other := newProject(e, e.token("alice", nil))
+	if _, err := e.db.Pool.Exec(ctx, `INSERT INTO project_budgets (id, project_id, currency, version, created_at)
+		VALUES ($1,$2,'EUR',1,$3)`, budget, id, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Pool.Exec(ctx, `UPDATE project_budgets SET currency='USD' WHERE id=$1`, budget); err == nil {
+		t.Fatal("a budget's currency must be immutable")
+	}
+	if _, err := e.db.Pool.Exec(ctx, `UPDATE project_budgets SET project_id=$2 WHERE id=$1`, budget, other); err == nil {
+		t.Fatal("a budget's project must be immutable")
+	}
+	if _, err := e.db.Pool.Exec(ctx, `UPDATE project_budgets SET version=2 WHERE id=$1`, budget); err != nil {
+		t.Fatalf("updating the version must be allowed: %v", err)
 	}
 }

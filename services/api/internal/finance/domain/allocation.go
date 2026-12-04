@@ -12,6 +12,9 @@ const WholeBasisPoints = 10000
 
 const maxCostCenter = 64
 
+// MaxLinesPerPlan caps a plan's lines. ADR-0014 records it as a conservative assumption; the database enforces the same cap.
+const MaxLinesPerPlan = 50
+
 // Line allocates a share of the project's cost to one cost center and department.
 // The organization is recorded from the directory when the plan is approved.
 type Line struct {
@@ -59,6 +62,8 @@ func NewPlan(projectID kernel.ID, lines []Line, m kernel.Meta) (*Plan, error) {
 	switch {
 	case len(lines) == 0:
 		return nil, kernel.Errf(kernel.CodeValidation, "a cost allocation needs at least one line")
+	case len(lines) > MaxLinesPerPlan:
+		return nil, kernel.Errf(kernel.CodeValidation, "a cost allocation plan allows at most %d lines", MaxLinesPerPlan)
 	case strings.TrimSpace(m.Reason) == "":
 		return nil, kernel.Errf(kernel.CodeValidation, "a reason is required")
 	case m.ApprovalRef == "":
