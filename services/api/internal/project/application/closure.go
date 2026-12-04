@@ -33,10 +33,14 @@ type ClosureChecklist struct {
 	Items     []domain.ChecklistItem `json:"items"`
 }
 
-// ClosureChecklist evaluates the closure checklist for a project the caller can read.
+// ClosureChecklist evaluates the closure checklist. Only people who can request a close may read it,
+// because its counts (grants, resources, pending approvals) are not for every project reader.
 func (s *Service) ClosureChecklist(ctx context.Context, sub identity.Subject, ref string) (ClosureChecklist, error) {
 	p, err := s.readableProject(ctx, sub, ref)
 	if err != nil {
+		return ClosureChecklist{}, err
+	}
+	if err := s.Authz.Require(ctx, sub, authz.GovernanceRequest, p.State()); err != nil {
 		return ClosureChecklist{}, err
 	}
 	items, blocking, err := s.evaluateClosure(ctx, p, kernel.ID{})
@@ -67,6 +71,11 @@ func (s *Service) refuseClosure(ctx context.Context, sub identity.Subject, ref, 
 	}
 	if err := s.Authz.Require(ctx, sub, authz.GovernanceRequest, p.State()); err != nil {
 		return err
+	}
+	// Only a CLOSING, unfrozen project reaches the checklist; other states keep their own errors
+	// (invalid_transition, governance_frozen) from the precheck, and those are not refusals.
+	if st := p.State(); st.Status != domain.Closing || st.GovernanceFrozen {
+		return nil
 	}
 	items, blocking, err := s.evaluateClosure(ctx, p, kernel.ID{})
 	if err != nil || len(blocking) == 0 {

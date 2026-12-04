@@ -30,8 +30,7 @@ type ClosureFacts struct {
 	ResourcesChecked          bool // false when RMS is not configured in this environment
 	OpenResourceRequests      int  // resource requests that are PENDING or RUNNING
 	ProjectedResources        int  // resources RMS reports for the project (no disposition is modelled)
-	ActiveMemberships         int  // memberships effective now
-	ActiveExternalMemberships int  // the subset held by people outside the organization
+	ActiveExternalMemberships int  // external collaborators and researchers whose membership is effective now
 	PendingApprovals          int  // open approvals on the project, not counting the one being decided
 }
 
@@ -58,11 +57,11 @@ func EvaluateClosure(f ClosureFacts) []ChecklistItem {
 	}
 
 	access := ChecklistItem{Key: "access_and_grants", Source: "spec 13.1 access and external grant review", Blocking: true,
-		Status: CheckPass, Reason: "no active memberships or external grants"}
-	if f.ActiveMemberships > 0 {
+		Status: CheckPass, Reason: "no active external grants"}
+	// Only external grants block; internal members keep their access to the closed project's history.
+	if f.ActiveExternalMemberships > 0 {
 		access.Status = CheckFail
-		access.Reason = plural(f.ActiveMemberships, "active membership") + ", " +
-			plural(f.ActiveExternalMemberships, "external grant") + "; end them before closing"
+		access.Reason = plural(f.ActiveExternalMemberships, "active external grant") + "; end them before closing"
 	}
 
 	approvals := ChecklistItem{Key: "pending_approvals", Source: "spec 11 and 13.1 final approvals", Blocking: true,

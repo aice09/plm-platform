@@ -134,7 +134,6 @@ func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now
 		return f, err
 	}
 	for _, m := range ms {
-		f.ActiveMemberships++
 		if m.Relationship != string(identity.Internal) {
 			f.ActiveExternalMemberships++
 		}

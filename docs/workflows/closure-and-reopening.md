@@ -51,12 +51,12 @@ sequenceDiagram
 
 ## Closure checklist
 
-`GET /v1/projects/{ref}/closure-checklist` evaluates the checklist of specification section 13.1 now. Nothing is stored. Anyone who can read the project can read the checklist. The response has `closable`, the keys of the `blocking` items that fail, and one entry per item with `key`, `source`, `blocking`, `status` and `reason`.
+`GET /v1/projects/{ref}/closure-checklist` evaluates the checklist of specification section 13.1 now. Nothing is stored. It needs `governance.request` on the project, the right to request a close (sponsor, owner, manager). Readers without it get `403`; non-readers get `404`. The response has `closable`, the keys of the `blocking` items that fail, and one entry per item with `key`, `source`, `blocking`, `status` and `reason`.
 
 | Key | Spec 13.1 item | Blocking | Status logic |
 |---|---|---|---|
 | `resources` | Resource inventory and disposition | yes | `fail` when any resource request is `PENDING` or `RUNNING`, or when RMS reports any allocated resource for the project (no disposition is recorded for it yet). `not_checked` when RMS is disabled (`PLM_RMS_MODE=disabled`). Not `pass`. |
-| `access_and_grants` | Access and external grant review | yes | `fail` when any membership is effective now (external collaborators included). `pass` otherwise. |
+| `access_and_grants` | Access and external grant review | yes | `fail` when an external grant is effective now (a membership of a person outside the organization, such as an external collaborator or researcher). Internal memberships do not block; they stay in the project history. `pass` otherwise. |
 | `pending_approvals` | Final approvals | yes | `fail` when another approval on the project is `PENDING`. The close approval being decided does not count. |
 | `deliverables` | Deliverable and acceptance status | no | `manual`. No deliverable model exists. |
 | `commitments` | Outstanding financial commitments | no | `manual`. Commitments are not modelled (FIN-3). |
