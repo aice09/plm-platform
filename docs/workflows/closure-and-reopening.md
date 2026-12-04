@@ -13,8 +13,8 @@ Existing memberships are not changed by suspension. The specification (section 1
 ## Closure
 
 1. `POST /v1/projects/{ref}/start_closure` with a reason. The project moves from `ACTIVE`, `ON_HOLD` or `SUSPENDED` to `CLOSING`. Editing details is blocked in `CLOSING`.
-2. The requester opens `POST /v1/projects/{ref}/change-requests` with `{"kind": "project.close", "reason": "..."}`.
-3. An approver decides the request. The project moves to `CLOSED`, and the closure time is recorded.
+2. The requester opens `POST /v1/projects/{ref}/change-requests` with `{"kind": "project.close", "reason": "..."}`. The closure checklist is evaluated first (see below). If a blocking item fails, the request is refused with `409` and the code `conflict`, and the refusal is journaled as `closure_refused`. No approval is opened.
+3. An approver decides the request. The checklist is evaluated again at execution. If a blocking item fails then, the decision is refused with `409`, the approval stays `PENDING`, and nothing is journaled for the refusal (the decision transaction is rolled back). When the checklist passes, the project moves to `CLOSED`, the evaluation is journaled as `closure_checklist_evaluated` in the same transaction, and the closure time is recorded.
 4. Calling `POST /v1/projects/{ref}/close` directly returns `409` with `approval_required`.
 5. A closed project is read-only. Its history and data remain. Nothing is deleted; the database refuses deletes on projects.
 6. `POST /v1/projects/{ref}/archive` moves a closed, rejected or cancelled project to `ARCHIVED`.
@@ -49,10 +49,28 @@ sequenceDiagram
     API-->>Mgr: 200 ARCHIVED
 ```
 
-## Not implemented yet
+## Closure checklist
 
-!!! warning "Not implemented yet"
-    The closure checklist in specification section 13.1 (deliverable acceptance, outstanding commitments, resource inventory and disposition, external grant review, retention and legal hold, backup requirements, final compliance approvals) is not enforced. Closure requires only the approval. Reopening checks in section 13.4 (funding, RMS quota, resource condition, membership validity) are not performed. see BACKLOG
+`GET /v1/projects/{ref}/closure-checklist` evaluates the checklist of specification section 13.1 now. Nothing is stored. It needs `governance.request` on the project, the right to request a close (sponsor, owner, manager). Readers without it get `403`; non-readers get `404`. The response has `closable`, the keys of the `blocking` items that fail, and one entry per item with `key`, `source`, `blocking`, `status` and `reason`.
+
+| Key | Spec 13.1 item | Blocking | Status logic |
+|---|---|---|---|
+| `resources` | Resource inventory and disposition | yes | `fail` when any resource request is `PENDING` or `RUNNING`, or when RMS reports any allocated resource for the project (no disposition is recorded for it yet). `not_checked` when RMS is disabled (`PLM_RMS_MODE=disabled`). Not `pass`. |
+| `access_and_grants` | Access and external grant review | yes | `fail` when an external grant has not ended (a membership of a person outside the organization, such as an external collaborator or researcher). A grant that starts later counts, because it will take effect on the project. Internal memberships do not block; they stay in the project history. `pass` otherwise. |
+| `pending_approvals` | Final approvals | yes | `fail` when another approval on the project is `PENDING`. The close approval being decided does not count. |
+| `deliverables` | Deliverable and acceptance status | no | `manual`. No deliverable model exists. |
+| `commitments` | Outstanding financial commitments | no | `manual`. Commitments are not modelled (FIN-3). |
+| `retention_legal_hold` | Data retention and legal hold | no | `manual`. No model exists (AUD-3). |
+| `backup_snapshot` | Backup and snapshot requirements | no | `manual`. Not modelled (OPS-2). |
+| `contractual_obligations` | Contractual and compliance obligations | no | `manual`. Not modelled. |
+
+Rules for reading the result:
+
+- Only a `fail` on a blocking item refuses the close. `not_checked` and `manual` never refuse it, so a `closable: true` answer does not mean that the manual items were confirmed. Confirm them outside PLM.
+- A `not_checked` resource item is reported, not counted as passed, when RMS is off.
+- Closure does not delete data or resources (spec 13.1). The checklist does not change them either.
+
+Reopening checks in section 13.4 (funding, RMS quota, resource condition, membership validity) are not performed. see BACKLOG
 
 ## Related
 

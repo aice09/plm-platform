@@ -17,6 +17,7 @@ import (
 	mdomain "github.com/aice09/plm-platform/services/api/internal/membership/domain"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
 	ptdomain "github.com/aice09/plm-platform/services/api/internal/participation/domain"
+	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
 	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
 	rmsdomain "github.com/aice09/plm-platform/services/api/internal/rms/domain"
 )
@@ -227,6 +228,8 @@ func TestOpenAPISchemasMatchWireFormat(t *testing.T) {
 		"CostAllocation":     reflect.TypeOf(fdomain.Allocation{}),
 		"ResourceRequest":    reflect.TypeOf(rmsdomain.Request{}),
 		"ResourceProjection": reflect.TypeOf(rmsdomain.Resource{}),
+		"ClosureChecklist":   reflect.TypeOf(papp.ClosureChecklist{}),
+		"ChecklistItem":      reflect.TypeOf(pdomain.ChecklistItem{}),
 	}
 	for name, typ := range cases {
 		props := schemas[name].(map[string]any)["properties"].(map[string]any)

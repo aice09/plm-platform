@@ -81,6 +81,7 @@ Notes that come from the code:
 - `mark_split` and `mark_merged` are refused by the domain outside the lineage workflow. The API can reach them only through the generic action route, which returns `409`.
 - An action that is invalid for the current state returns `409` with the code `invalid_transition` and lists the allowed actions in the message.
 - A governance freeze blocks every action except `hold` and `suspend`.
+- A `project.close` change request is refused with `409` and the code `conflict` while a blocking item of the closure checklist fails. `GET /v1/projects/{ref}/closure-checklist` shows the checklist. See [Closure and reopening](../workflows/closure-and-reopening.md#closure-checklist).
 
 ## Terminal and read-only rules
 

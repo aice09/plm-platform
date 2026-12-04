@@ -14,6 +14,8 @@ import (
 	fapp "github.com/aice09/plm-platform/services/api/internal/finance/application"
 	gpg "github.com/aice09/plm-platform/services/api/internal/governance/adapters/postgres"
 	gapp "github.com/aice09/plm-platform/services/api/internal/governance/application"
+	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
+	"github.com/aice09/plm-platform/services/api/internal/identity"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	mpg "github.com/aice09/plm-platform/services/api/internal/membership/adapters/postgres"
 	mapp "github.com/aice09/plm-platform/services/api/internal/membership/application"
@@ -73,14 +75,15 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	govRepo := &gpg.Repository{DB: db}
 	gov := &gapp.Service{UoW: db, Repo: govRepo, Policies: govRepo, Audit: db, Clock: clock, Authz: az}
 	partRepo := &ptpg.Repository{DB: db}
+	rms := &rmsapp.Service{UoW: db, Repo: &rmspg.Repository{DB: db}, Projects: projRepo, Authz: az, Clock: clock}
 	projects := &papp.Service{UoW: db, Repo: projRepo, Events: db, Codes: &ppg.Codes{DB: db}, Directory: dir,
 		Authz: az, Approvals: gov, Participations: partRepo, Catalog: &ppg.Catalog{DB: db}, Audit: db,
-		Clock: clock, CodePrefix: codePrefix}
+		Clock: clock, CodePrefix: codePrefix, Journal: db,
+		Closure: closureFacts{members: memRepo, rms: rms, rmsRepo: rms.Repo, gov: govRepo}}
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, RoleWrites: catalog, Audit: db,
 		Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	// The RMS port stays nil (requests answer 503) until ConnectRMS is called.
-	rms := &rmsapp.Service{UoW: db, Repo: &rmspg.Repository{DB: db}, Projects: projRepo, Authz: az, Clock: clock}
 	gov.Projects = projectFacts{repo: projRepo}
 	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts, "finance": fin}
@@ -114,6 +117,62 @@ func (f projectFacts) State(ctx context.Context, id kernel.ID) (pdomain.State, e
 		return pdomain.State{}, err
 	}
 	return p.State(), nil
+}
+
+// closureFacts gathers what the closure checklist counts, from the membership, RMS and governance stores.
+type closureFacts struct {
+	members *mpg.Repository
+	rms     *rmsapp.Service
+	rmsRepo rmsapp.Repository
+	gov     *gpg.Repository
+}
+
+func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now time.Time, exclude kernel.ID) (pdomain.ClosureFacts, error) {
+	var f pdomain.ClosureFacts
+	// Not bounded by valid_from: a future-dated external grant becomes effective on the closed project.
+	ms, err := c.members.List(ctx, projectID, nil, false) // status ACTIVE: not removed, not yet expired
+	if err != nil {
+		return f, err
+	}
+	for _, m := range ms {
+		ended := m.ValidUntil != nil && !m.ValidUntil.After(now)
+		if m.Relationship != string(identity.Internal) && !ended && m.RemovedAt == nil {
+			f.ActiveExternalMemberships++
+		}
+	}
+	f.ResourcesChecked = c.rms.Enabled()
+	if f.ResourcesChecked {
+		reqs, err := c.rmsRepo.List(ctx, projectID)
+		if err != nil {
+			return f, err
+		}
+		for _, r := range reqs {
+			if !r.Status.Terminal() {
+				f.OpenResourceRequests++
+			}
+		}
+		rs, err := c.rmsRepo.Resources(ctx, projectID)
+		if err != nil {
+			return f, err
+		}
+		f.ProjectedResources = len(rs)
+	}
+	lf := gapp.ListFilter{ProjectID: &projectID, Status: string(gdomain.Pending), Limit: 200}
+	for {
+		page, err := c.gov.List(ctx, lf)
+		if err != nil {
+			return f, err
+		}
+		for _, a := range page.Items {
+			if a.ID != exclude {
+				f.PendingApprovals++
+			}
+		}
+		if page.NextCursor == "" {
+			return f, nil
+		}
+		lf.Cursor = page.NextCursor
+	}
 }
 
 // HTTPHandler builds the API handler.

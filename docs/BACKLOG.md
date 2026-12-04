@@ -64,7 +64,12 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | TRF-2 | Durable transfer execution: steps, retries, compensation, manual recovery, reconciliation | TRF-1, SEC-2 to SEC-10 | todo |
 | SHR-1 | Data Sharing port, external grant revalidation on transfer and expiry | MEM-2 | todo |
 | LIN-1 | Split, merge, spin-off relationships with lineage graph | GOV-1 | todo |
-| CLS-1 | Closure checklist (deliverables, commitments, resources, grants, retention) before CLOSE | RMS-1 | todo |
+| CLS-1 | Closure checklist (deliverables, commitments, resources, grants, retention) before CLOSE | RMS-1 | tested | `services/api/tests/closure_checklist_test.go` (TestClosureChecklistShape, TestClosureChecklistNeedsCloseRight, TestClosureRefusedWhileBlockingItemFails, TestClosureRefusedWhenTheApprovalExecutes, TestClosureSucceedsWhenChecklistPasses, TestInternalMembershipDoesNotBlockClose, TestCloseOnActiveProjectIsNotARefusal, TestFutureDatedExternalGrantBlocksClose); `services/api/internal/project/domain/closure_test.go` (TestEvaluateClosureRules, TestNonBlockingStatusesNeverBlock, TestReasonsCountItems); spec 13.1; `GET /v1/projects/{ref}/closure-checklist` |
+| CLS-2 | Owner decision on the closure blocking policy: whether `manual` items and a `not_checked` resource item should block; whether active internal memberships should also block (today only external grants do); whether the checklist read (`governance.request` today) should also be open to `project.read` or need `resources.read` | CLS-1 | todo (owner) |
+| CLS-3 | Journal a closure refusal made at approval execution. The decision transaction rolls back with the refusal, so only request-time refusals are journaled today; governance would need to record the refused decision outside that transaction | CLS-1 | todo |
+| CLS-4 | Deliverable and acceptance model and outstanding commitments, so the `manual` checklist items can be computed (commitments follow FIN-3) | CLS-1, FIN-3 | todo |
+| CLS-5 | Resource disposition (transfer, retain or decommission) recorded per resource, so allocated resources can pass the `resources` item | CLS-1, TRF-1 | todo |
+| CLS-6 | `closure_refused` events have no dedup or rate limit: each refused `project.close` request writes a journal event and an outbox row. Limit or coalesce them (rate limit with the other abuse controls) | CLS-1, SEC-15 | todo |
 | AUD-2 | Anchor journal chain heads outside the database | AUD-1 | todo |
 | AUD-3 | Retention and legal-hold rules (owner decision), permission-controlled export | AUD-1 | todo |
 | ORG-3 | Event-driven directory sync when Talaan offers a scoped change feed | ORG-2 | todo |

@@ -24,6 +24,9 @@ type Service struct {
 	Clock    kernel.Clock
 }
 
+// Enabled reports whether an RMS adapter is configured.
+func (s *Service) Enabled() bool { return s.Port != nil }
+
 // Require refuses resource operations when no RMS adapter is configured.
 func (s *Service) Require() error {
 	if s.Port == nil {
