@@ -129,16 +129,18 @@ type closureFacts struct {
 
 func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now time.Time, exclude kernel.ID) (pdomain.ClosureFacts, error) {
 	var f pdomain.ClosureFacts
-	ms, err := c.members.List(ctx, projectID, &now, false)
+	// Not bounded by valid_from: a future-dated external grant becomes effective on the closed project.
+	ms, err := c.members.List(ctx, projectID, nil, false) // status ACTIVE: not removed, not yet expired
 	if err != nil {
 		return f, err
 	}
 	for _, m := range ms {
-		if m.Relationship != string(identity.Internal) {
+		ended := m.ValidUntil != nil && !m.ValidUntil.After(now)
+		if m.Relationship != string(identity.Internal) && !ended && m.RemovedAt == nil {
 			f.ActiveExternalMemberships++
 		}
 	}
-	f.ResourcesChecked = c.rms.Port != nil
+	f.ResourcesChecked = c.rms.Enabled()
 	if f.ResourcesChecked {
 		reqs, err := c.rmsRepo.List(ctx, projectID)
 		if err != nil {
