@@ -20,6 +20,7 @@ records are never rewritten. A superseding record links back.
 | [0012](#adr-0012-department-participation) | Department participation | Accepted |
 | [0013](#adr-0013-json-wire-format) | JSON wire format | Accepted |
 | [0014](#adr-0014-finance-budgets-and-cost-allocations) | Finance: budgets and cost allocations | Proposed |
+| [0016](#adr-0016-resource-requests-through-a-port-a-dispatched-request-queue-and-a-projection) | Resource requests through a port, a dispatched request queue and a projection | Accepted |
 
 ---
 
@@ -365,3 +366,76 @@ to AUD-2 (anchor chain heads outside the database). Until then this gap stays op
 
 **Recommendation.** Hold `plm-admin` and `plm-approver` with different people. The platform does not enforce this. It
 only forbids `plm-admin` as a step role, so one person holding both can edit a policy and then decide approvals.
+
+## ADR-0016: Resource requests through a port, a dispatched request queue and a projection
+
+**Context.** Specification sections 10 and 18.3 require project resource requests that RMS validates,
+provisions and reports asynchronously, with PLM holding only references and projections. RMS does not
+exist in the target environment, so ADR-0010 applies. The transactional outbox (ADR-0003) cannot hold
+RMS commands: its rows reference journal events, and its publisher marks rows delivered when no webhook
+subscriber is configured.
+
+**Decision.**
+
+- **Port.** `internal/rms/application.Port` has four operations: `Check` (quota and capacity), `Submit`,
+  `Operation` (status poll) and `Resources` (what RMS reports for a project). Its contract is written in
+  [integrations.md](architecture/integrations.md#resource-management-system-rms). The only adapter is
+  `internal/rms/adapters/mock`. `PLM_RMS_MODE` is `disabled` by default, and `mock` needs `PLM_ALLOW_MOCKS`.
+  While disabled, every resource endpoint answers `503` with `dependency_unavailable`.
+- **Request, then dispatch.** The create transaction writes the request row and its
+  `resource_requested` journal event, which also goes to the outbox for webhook subscribers. The worker
+  then submits it to RMS. The dispatch columns on the request row (`attempts`, `next_attempt_at`,
+  `last_error`) play the outbox's role. Rows are claimed with `FOR UPDATE SKIP LOCKED`, and backoff is the
+  outbox's (2^n seconds, capped at one hour). Business time comes from the injected clock.
+- **Idempotency.** The request id is the idempotency key sent to RMS on every submission. Retries after
+  a transient error reuse it, so RMS returns the same operation. The `Idempotency-Key` header replays a
+  repeated POST as for every other route.
+- **Status.** `PENDING` (recorded, not accepted by RMS), `RUNNING` (accepted, polled), `SUCCEEDED` (RMS
+  confirmed) and `FAILED`. Only an RMS-reported failure, a permanent refusal (`validation_failed` from
+  `Submit`) or ten failed submissions end a request as `FAILED`. A transient error never does.
+- **Projection.** A resource row is created only from a `SUCCEEDED` operation. The read model is
+  `rms_resources`.
+- **Reconciliation.** The worker compares every project with succeeded requests or projections against
+  RMS every 15 minutes. Each divergence is recorded in `rms_drift`: `missing_in_rms`, `unknown_to_plm` or
+  `state_mismatch`. A new finding writes one journal event. A mismatched projection takes the RMS
+  values, because RMS is authoritative. Missing and unknown resources are only recorded. Reconciliation
+  never creates or deletes projections. If RMS is unreachable, a pass records nothing.
+- **Permissions.** Existing permissions only: `resources.request` to create, `resources.read` to read.
+  `internal/authz` is unchanged.
+
+**Alternatives.**
+
+- *Reuse the webhook outbox as the command queue.* Rejected: its rows reference journal events, its
+  `delivered_at` semantics assume webhook delivery, and it would couple the publisher to RMS.
+- *Synchronous provisioning.* Rejected: the specification requires asynchronous operations with status.
+- *A Temporal-style workflow engine.* Rejected for now (ADR-0002): one submit-and-poll step does not
+  justify it.
+- *A governance approval kind for resource requests.* Deferred (see Assumption A3).
+
+**Consequences.** Creation depends on RMS answering the check, so an RMS outage refuses new requests
+(`503`) and never records one it cannot place. The mock keeps state in one process, so it only runs
+inside one process (the tests). Drift needs review; reconciliation resolves a finding only when the
+divergence disappears.
+
+**Assumptions.** Where the specification is silent, the conservative option was chosen.
+
+- **A1.** Only an `ACTIVE` project that is not governance-frozen can request resources. `ON_HOLD`,
+  `SUSPENDED` and other states are refused with `invalid_transition` (`409`).
+- **A2.** The requester needs `resources.request` on the project. The seeded roles with it are owner,
+  manager and technical lead. A sponsor and a project with no role cannot.
+- **A3.** There is no PLM approval step for resource requests. Specification section 10 shows one, but
+  no approval kind exists for it, and `internal/governance` is owned by another change. RMS policy and
+  quota are the gate for now. Adding the approval is a follow-up that needs an owner decision.
+- **A4.** Quota and capacity belong to RMS. PLM holds no quota figures. `Check` runs before a request is
+  recorded, `Submit` checks again, and a refusal records nothing. Quantities are units and never money,
+  so finance (`internal/finance`) is not touched.
+- **A5.** The request carries `resource_type`, `quantity`, `region` and `purpose`. The owner, cost
+  center, classification, start and end dates from section 10 are not sent or stored until the RMS
+  contract defines them.
+- **A6.** Ten submission attempts, a backoff of 2^n seconds capped at one hour, and a 30-second poll
+  interval. These mirror the outbox, except for the attempt limit, which the outbox does not have.
+- **A7.** RMS being unable to answer a check gives `503`. A refusal by RMS gives `422`.
+- **A8.** Reconciliation takes RMS values for a mismatched projection, and only records missing and
+  unknown resources (see Decision).
+- **A9.** The mock progresses each operation by one step per poll: `PENDING`, then `RUNNING`, then a
+  final state. It is not a model of RMS timing.

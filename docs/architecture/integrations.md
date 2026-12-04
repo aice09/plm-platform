@@ -86,7 +86,7 @@ Body (JSON envelope):
 
 ### Topics emitted today
 
-All journal events use the prefix `plm.project.` and the schema version 1. Examples of the event types in code: `created`, `details_updated`, `status_changed`, `responsibility_changed`, `primary_department_changed`, `classification_changed`, `governance_frozen`, `governance_unfrozen`, `approval_requested`, `approval_step_recorded` (an approve that does not finish the approval), `approval_decided`, `approval_cancelled`, `approval_executed`, `member_added`, `member_removed`, `member_expired`, and `directory_drift_detected`. The event type `owner_changed` is defined in the domain but only the unreachable transfer method emits it today.
+All journal events use the prefix `plm.project.` and the schema version 1. Examples of the event types in code: `created`, `details_updated`, `status_changed`, `responsibility_changed`, `primary_department_changed`, `classification_changed`, `governance_frozen`, `governance_unfrozen`, `approval_requested`, `approval_step_recorded` (an approve that does not finish the approval), `approval_decided`, `approval_cancelled`, `approval_executed`, `member_added`, `member_removed`, `member_expired`, and `directory_drift_detected`, `resource_requested`, `resource_request_status_changed` and `resource_drift_detected` (RMS, see above). The event type `owner_changed` is defined in the domain but only the unreachable transfer method emits it today.
 
 Because the topic prefix is the same for every event, subscribers filter on the suffix of `type` as well. The specification's list (section 18.5) uses different names, for example `plm.project.owner_changed.v1`. The names above are the ones the code emits.
 
@@ -98,9 +98,54 @@ Because the topic prefix is the same for every event, subscribers filter on the 
 - With no URLs configured, events are marked delivered without any request. Nothing is held back for a later subscriber.
 - The signature has no tolerance window in PLM. Subscribers choose the acceptable timestamp age.
 
-## RMS and Data Sharing
+## Resource Management System (RMS)
 
-No code calls RMS or Data Sharing. The chart has network policy placeholders for both (see [Helm chart](../deployment/helm.md)). The contracts in specification section 18.3 and 18.4 are not defined in the repository. see BACKLOG
+RMS provisions resources and owns quota, capacity and allocation status. PLM only requests resources and
+keeps references and a read-only projection (spec sections 10 and 18.3). Decision record: ADR-0016.
+
+**Status.** The port and an in-memory mock exist (`services/api/internal/rms/application/ports.go`,
+`services/api/internal/rms/adapters/mock`). There is no real adapter: RMS does not exist in the target
+environment. `PLM_RMS_MODE` selects the adapter. `disabled` (the default) answers every resource endpoint
+with `503 dependency_unavailable`. `mock` needs `PLM_ALLOW_MOCKS=true` and must not run in a deployed
+environment.
+
+### Port contract
+
+| Operation | Purpose | Success | Errors |
+|---|---|---|---|
+| `Check(request)` | Quota and capacity for a request, before it is recorded | A decision: allowed, or refused with a reason | `dependency_unavailable` when RMS cannot be asked (the request is refused) |
+| `Submit(request)` | Hand the request to RMS. The request id is the idempotency key: a repeated key returns the same operation id and creates nothing new | The RMS operation id | `validation_failed`: RMS refuses the request for good (PLM marks it `FAILED`). `dependency_unavailable` or any other error: transient, retried with the same key |
+| `Operation(id)` | Status of one operation | `PENDING`, `RUNNING`, `SUCCEEDED` (with the resources allocated) or `FAILED` (with the reason) | Any error: PLM keeps waiting and retries later |
+| `Resources(project)` | Resources RMS currently reports for a project | Resource list: `rms_resource_id`, `project_id`, `resource_type`, `quantity`, `region`, `status` | Any error: reconciliation records nothing |
+
+Retries use exponential backoff (2^n seconds, capped at one hour). After ten failed submissions the
+request ends `FAILED`. The worker drives `Submit` and `Operation` every worker interval. It runs
+`Resources` for every project with succeeded requests or projections every 15 minutes.
+
+### Contract not yet defined
+
+The RMS side of the contract does not yet define owner, cost center, classification, start and end
+dates, or the approval that authorized a request. PLM does not send or store these (ADR-0016, A5).
+
+### PLM endpoints
+
+| Method and path | Operation |
+|---|---|
+| `POST /v1/projects/{ref}/resource-requests` | Request resources (`202`; repeat with `Idempotency-Key`) |
+| `GET /v1/projects/{ref}/resource-requests` | List requests |
+| `GET /v1/projects/{ref}/resource-requests/{id}` | One request, with its operation status |
+| `GET /v1/projects/{ref}/resources` | Projection of the resources RMS reports |
+
+### Known limits
+
+- The mock keeps its state in one process. The API and the worker do not share it, so mock mode runs
+  inside one process, which is what the tests do.
+- Reconciliation finds drift and records it as `rms_drift` and as a journal event. A missing or unknown
+  resource needs a person to review it. The projection is never deleted or created by reconciliation.
+
+## Data Sharing
+
+No code calls Data Sharing. The chart has a network policy placeholder for it (see [Helm chart](../deployment/helm.md)). The contract in specification section 18.4 is not defined in the repository. see BACKLOG
 
 ## Database
 

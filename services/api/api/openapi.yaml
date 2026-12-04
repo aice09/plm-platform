@@ -36,6 +36,7 @@ tags:
   - name: Finance
   - name: Directory
   - name: Platform
+  - name: Resources
 paths:
   /v1/me:
     get:
@@ -719,6 +720,113 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         "423":
           $ref: '#/components/responses/Locked'
+  /v1/projects/{ref}/resource-requests:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Resources]
+      operationId: listResourceRequests
+      summary: Resource requests of a project, oldest first, with their RMS operation status. Answers 503 while RMS is not configured.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Resource requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRequestList'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+    post:
+      tags: [Resources]
+      operationId: createResourceRequest
+      summary: Request resources for an ACTIVE, not frozen project. RMS checks quota and capacity first; the request is then submitted to RMS asynchronously (202). Repeat with the same Idempotency-Key to retry safely.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceRequestInput'
+      responses:
+        "202":
+          description: Request recorded and accepted for processing by RMS.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/projects/{ref}/resource-requests/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+      - $ref: '#/components/parameters/ResourceRequestId'
+    get:
+      tags: [Resources]
+      operationId: getResourceRequest
+      summary: One resource request of the project. A request of another project is not found.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The resource request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/projects/{ref}/resources:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Resources]
+      operationId: listProjectResources
+      summary: Projection of the resources RMS reports for the project. RMS is authoritative; the projection only shows RMS-confirmed allocations.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Resource projections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceProjectionList'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "503":
+          $ref: '#/components/responses/Unavailable'
   /v1/projects/{ref}/history:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -1440,6 +1548,13 @@ components:
       schema:
         type: string
         format: uuid
+    ResourceRequestId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EventId:
       name: id
       in: path
@@ -2024,6 +2139,118 @@ components:
           $ref: '#/components/schemas/Membership'
         approval:
           $ref: '#/components/schemas/Approval'
+    ResourceRequest:
+      description: A project-linked resource request. Its status is the RMS operation status as PLM tracks it. A projection is only created from a SUCCEEDED operation (spec section 10, 18.3).
+      type: object
+      required: [id, project_id, resource_type, quantity, status, requested_by, attempts, version, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Also the idempotency key sent to RMS.
+        project_id:
+          type: string
+          format: uuid
+        resource_type:
+          type: string
+        quantity:
+          type: integer
+          format: int64
+          description: Units requested. Quantities are not money.
+        region:
+          type: string
+        purpose:
+          type: string
+        requested_by:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, RUNNING, SUCCEEDED, FAILED]
+        rms_operation_id:
+          type: string
+          description: Set once RMS accepted the request.
+        failure_reason:
+          type: string
+          description: Set when the status is FAILED.
+        attempts:
+          type: integer
+          description: Failed submission attempts so far.
+        last_error:
+          type: string
+        next_attempt_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ResourceRequestList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceRequest'
+    ResourceRequestInput:
+      type: object
+      required: [resource_type, quantity]
+      additionalProperties: false
+      properties:
+        resource_type:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,40}$'
+        quantity:
+          type: integer
+          format: int64
+          minimum: 1
+        region:
+          type: string
+          maxLength: 64
+        purpose:
+          type: string
+          maxLength: 500
+    ResourceProjection:
+      description: RMS-reported resource of a project, as last synchronised by PLM.
+      type: object
+      required: [rms_resource_id, project_id, resource_type, quantity, status, synced_at]
+      additionalProperties: false
+      properties:
+        rms_resource_id:
+          type: string
+        project_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        resource_type:
+          type: string
+        quantity:
+          type: integer
+          format: int64
+        region:
+          type: string
+        status:
+          type: string
+          description: The status RMS reports; PLM never sets it.
+        synced_at:
+          type: string
+          format: date-time
+    ResourceProjectionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceProjection'
     Participation:
       description: A department participating in a project for a purpose and an effective period (spec section 8).
       type: object

@@ -46,7 +46,7 @@ flowchart LR
 
 | Partner | Intended responsibility | Status |
 |---|---|---|
-| RMS | Resource requests, quota validation, allocation status | Not implemented. The chart has an egress placeholder for RMS, and the chart description mentions RMS. see BACKLOG |
+| RMS | Resource requests, quota validation, allocation status | Port and in-memory mock only; no real RMS adapter (ADR-0016). See [Resource management](rms.md). |
 | Data Sharing | Sharing grants, expiry and revocation | Not implemented. Membership expiry emits an event that a consumer could use. see BACKLOG |
 | MLP | Consumes approved projects and resources | Not implemented. see BACKLOG |
 

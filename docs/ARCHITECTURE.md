@@ -33,5 +33,6 @@ summarises the shape and points to the decisions behind it.
 | Keycloak | OIDC; API validates JWTs (issuer, audience `plm-api`) | ADR-0004 |
 | Talaan | Read-only HTTP search with a service account; polling reconciliation | ADR-0005 |
 | Downstream consumers | Signed CloudEvents webhooks from the outbox | ADR-0003 |
-| RMS, Data Sharing | Not present; ports added when their phases start | ADR-0010 |
+| RMS | Port and in-memory mock; no real adapter | ADR-0010, ADR-0016 |
+| Data Sharing | Not present; port added when its phase starts | ADR-0010 |
 | Temporal | Not present; PostgreSQL state machines | ADR-0002 |
