@@ -61,6 +61,7 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("POST /v1/projects/{ref}/budget-change-requests", a(h.requestBudgetChange))
 	mux.HandleFunc("GET /v1/projects/{ref}/cost-allocations", a(h.costAllocations))
 	mux.HandleFunc("POST /v1/projects/{ref}/cost-allocation-requests", a(h.requestCostAllocation))
+	mux.HandleFunc("GET /v1/projects/{ref}/closure-checklist", a(h.closureChecklist))
 	mux.HandleFunc("GET /v1/projects/{ref}/history", a(h.history))
 	mux.HandleFunc("GET /v1/projects/{ref}/history/at", a(h.historyAt))
 	mux.HandleFunc("GET /v1/projects/{ref}/integrity", a(h.integrity))
@@ -476,6 +477,15 @@ func (h *Handlers) leaveDepartment(w http.ResponseWriter, r *http.Request, sub i
 		return err
 	}
 	writeJSON(w, 200, p)
+	return nil
+}
+
+func (h *Handlers) closureChecklist(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	c, err := h.Projects.ClosureChecklist(r.Context(), sub, r.PathValue("ref"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, c)
 	return nil
 }
 

@@ -126,7 +126,7 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 
 `submit`, `withdraw`, `start_review`, `return`, `activate`, `hold`, `resume`, `suspend`, `start_closure`, `abort_closure`, `archive`, `cancel`.
 
-Actions that need an approval (`approve`, `reject`, `reinstate`, `close`, `reopen`) return `409` with `approval_required` when called here. Use the endpoints above. An unknown action returns `404`. Lifecycle rules are in [Lifecycle](../product/lifecycle.md).
+Actions that need an approval (`approve`, `reject`, `reinstate`, `close`, `reopen`) return `409` with `approval_required` when called here. Use the endpoints above. To check whether a project can be closed, read `GET /v1/projects/{ref}/closure-checklist`. An unknown action returns `404`. Lifecycle rules are in [Lifecycle](../product/lifecycle.md).
 
 ### Examples
 

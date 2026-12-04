@@ -75,6 +75,8 @@ type Service struct {
 	Audit          kernel.Auditor
 	Clock          kernel.Clock
 	CodePrefix     string
+	Closure        ClosureSources
+	Journal        Journal
 }
 
 // View is a project with what the caller may do with it.
@@ -362,6 +364,11 @@ func (s *Service) RequestChange(ctx context.Context, sub identity.Subject, ref s
 	if kind == gdomain.KindProjectApproval || kind == gdomain.KindExternalAccess {
 		return nil, kernel.Errf(kernel.CodeValidation, "%s approvals are opened by their own workflow", kind)
 	}
+	if kind == gdomain.KindClose {
+		if err := s.refuseClosure(ctx, sub, ref, reason); err != nil {
+			return nil, err
+		}
+	}
 	var out *gdomain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
 		p, err := s.load(ctx, ref)
@@ -399,6 +406,18 @@ func (s *Service) ExecuteApproval(ctx context.Context, a *gdomain.Approval, m ke
 	before := p.Version()
 	if m.Reason == "" {
 		m.Reason = a.Reason
+	}
+	if a.Kind == gdomain.KindClose {
+		// Checked again at execution: the state may have changed since the request. A refusal here
+		// rolls back the decision with the error, so it is not journaled (see refuseClosure).
+		items, blocking, err := s.evaluateClosure(ctx, p, a.ID)
+		if err != nil {
+			return err
+		}
+		if len(blocking) > 0 {
+			return kernel.Errf(kernel.CodeConflict, "closure checklist blocks the close: %s", strings.Join(blocking, ", "))
+		}
+		p.NoteEvent(domain.EvClosureChecklist, map[string]any{"items": items}, m)
 	}
 	if err := s.apply(ctx, p, a.Kind, a.Payload, m); err != nil {
 		return err

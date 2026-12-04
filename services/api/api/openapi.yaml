@@ -339,7 +339,7 @@ paths:
     post:
       tags: [Approvals]
       operationId: requestProjectChange
-      summary: Open an approval for a governed project change.
+      summary: Open an approval for a governed project change. A `project.close` request is refused with 409 `conflict` while a blocking closure checklist item fails (see closure-checklist); the refusal is journaled.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -885,6 +885,28 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         "503":
           $ref: '#/components/responses/Unavailable'
+  /v1/projects/{ref}/closure-checklist:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Projects]
+      operationId: getClosureChecklist
+      summary: Evaluate the closure checklist (spec 13.1). Nothing is stored; each item is computed now. A close request is refused while a blocking item fails. Requires governance.request on the project (whoever can request a close).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The checklist. `closable` is false while any blocking item fails.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureChecklist'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
   /v1/projects/{ref}/history:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -2278,6 +2300,48 @@ components:
         purpose:
           type: string
           maxLength: 500
+    ClosureChecklist:
+      description: The closure checklist of a project (spec 13.1), evaluated when read.
+      type: object
+      required: [project_id, code, status, closable, blocking, items]
+      additionalProperties: false
+      properties:
+        project_id:
+          type: string
+        code:
+          type: string
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        closable:
+          type: boolean
+          description: True when no blocking item fails. Not_checked and manual items never block.
+        blocking:
+          type: array
+          items:
+            type: string
+          description: Keys of the blocking items that fail.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChecklistItem'
+    ChecklistItem:
+      description: One closure check. A failure of a blocking item refuses the close. `not_checked` means the system could not look; `manual` means a person must confirm, because no model exists yet.
+      type: object
+      required: [key, source, blocking, status, reason]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          enum: [deliverables, commitments, resources, access_and_grants, pending_approvals, retention_legal_hold, backup_snapshot, contractual_obligations]
+        source:
+          type: string
+        blocking:
+          type: boolean
+        status:
+          type: string
+          enum: [pass, fail, not_checked, manual]
+        reason:
+          type: string
     ResourceProjection:
       description: RMS-reported resource of a project, as last synchronised by PLM.
       type: object
