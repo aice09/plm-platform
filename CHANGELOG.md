@@ -5,14 +5,45 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
 - API: project budgets with original and revised versions, and effective-dated cost allocations by cost center;
   every change goes through an approval and applies atomically (FIN-1, FIN-2, migration 0004, ADR-0014).
 - API: a database check that fails at commit (SQLSTATE 23514) returns 422 instead of 500.
+- API: multi-step approval matrix per kind: ordered steps, each with a decision role and a quorum. Separation
+  of duties applies at every step, one decision per person, and the change executes after the last step. Admin
+  API for approval policies (GOV-2, migration 0005, ADR-0015). Every existing kind defaults to today's single
+  `plm-approver` step.
+- API: admin API for project roles, classifications and project types, with an append-only `admin_audit`
+  table (GOV-3, ADR-0017). Only the four existing classifications are seeded (GOV-4 pending).
+- API: resource requests to RMS through a port: dispatched queue with retries and idempotency, operation
+  tracking, resource projections and reconciliation (RMS-1, RMS-2, migration 0006, ADR-0016). Disabled unless
+  `PLM_RMS_MODE` is set; only a mock adapter exists, so n1 keeps it off.
+- Web: budget and cost-allocation sections on the project page, with request forms; finance approvals are
+  readable in the approvals list.
+- Docs: threat model (SEC-1) with backlog items SEC-2 to SEC-29.
+
+### Fixed
+
+- API: cancelling a project, or any other move out of PROPOSED or UNDER_REVIEW except approval execution,
+  cancels its pending project approval (GOV-6).
+- API: RMS reconciliation no longer resolves `project_conflict` findings by itself.
 
 ### Security
 
+- API: approval policy steps accept only decision roles (`plm-approver`, `plm-security`); `plm-auditor` and
+  `plm-admin` are refused (SEC-11). External-allowed custom roles may carry only `project.read` and
+  `resources.read` (SEC-13).
+- Membership grants are capped (SEC-2, threat model F-1). A granter needs `members.manage`, can't grant to
+  themselves, can grant `owner` only while holding it, and can grant only permissions they hold. The rule is
+  checked again against the requester when an approved external access executes. Responsibility handover
+  follows the same rules, so naming yourself as the new holder is now refused.
+- Approval decisions are reserved for active INTERNAL holders of the step's role (SEC-3, threat model F-3).
+  Separation of duties also excludes the subject of the change. Internal approvers and auditors see the queue
+  without project membership. External identities see only approvals of projects they can read, never
+  RESTRICTED ones, and get 403 on decisions.
 - Journal hash version 2 (SEC-6, threat model F-2, migration 0007). The hash now covers every column, plus
   the hash version, in an unambiguous `jsonb_build_array` encoding. Version 1 joined fields with `|` and
   skipped NULLs, so text could move between `reason` and `approval_ref` unnoticed. Version 1 also didn't hash

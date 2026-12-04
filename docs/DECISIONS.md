@@ -20,7 +20,9 @@ records are never rewritten. A superseding record links back.
 | [0012](#adr-0012-department-participation) | Department participation | Accepted |
 | [0013](#adr-0013-json-wire-format) | JSON wire format | Accepted |
 | [0014](#adr-0014-finance-budgets-and-cost-allocations) | Finance: budgets and cost allocations | Proposed |
+| [0015](#adr-0015-approval-matrix-ordered-steps-with-quorum) | Approval matrix (ordered steps with quorum) | Accepted |
 | [0016](#adr-0016-resource-requests-through-a-port-a-dispatched-request-queue-and-a-projection) | Resource requests through a port, a dispatched request queue and a projection | Accepted |
+| [0017](#adr-0017-governance-catalogs-and-administrative-audit) | Governance catalogs and administrative audit | Proposed (GOV-4 taxonomy pending) |
 
 ---
 
