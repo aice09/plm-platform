@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions follow [Semantic Versioning](https://semver.org/). The chart version always equals the app version.
+
+## [0.1.1] - 2026-12-05
+
+### Fixed
+
+- Helm chart: the migration Job now honours `migration.nodeSelector`, `tolerations`, `affinity` and
+  `topologySpreadConstraints`, like the Deployments. Before, a cluster that pins PLM to certain nodes ran
+  migrations elsewhere.
+
+### Added
+
+- Manual workflow `Export release images`: copies released images, digests preserved, into OCI archives
+  for clusters that cannot pull from GHCR.
+
+### Changed
+
+- Release workflow: the reusable CI call gets the permissions it needs, and cosign logs in to GHCR
+  before signing the chart.
+
+## [0.1.0] - 2026-12-05
+
+First release, non-production.
+
+### Added
+
+- Project lifecycle with governed transitions, immutable provenance and ownership history.
+- Approvals with separation of duties, executed in the decision's transaction.
+- Membership with roles and effective dates; external collaborators with sponsor, expiry and approval.
+- Participating departments, with approval for other organizations.
+- Append-only, hash-chained journal, transactional outbox and signed webhooks.
+- Keycloak authentication mapped to Talaan identities; Talaan directory adapter and reconciliation.
+- REST API with ETags, idempotency keys and an OpenAPI 3.1 contract.
+- Web app (Next.js, Auth.js with Keycloak).
+- Helm chart, CI/CD with signed, digest-pinned images, MkDocs documentation site.
+
+### Security
+
+- The project list applies the same access rules as reading a project: external members never see
+  RESTRICTED projects listed.

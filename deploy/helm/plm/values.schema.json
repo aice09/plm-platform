@@ -625,6 +625,18 @@
         },
         "resources": {
           "$ref": "#/$defs/resources"
+        },
+        "nodeSelector": {
+          "$ref": "#/$defs/nodeSelector"
+        },
+        "tolerations": {
+          "$ref": "#/$defs/tolerations"
+        },
+        "affinity": {
+          "$ref": "#/$defs/affinity"
+        },
+        "topologySpreadConstraints": {
+          "$ref": "#/$defs/topologySpreadConstraints"
         }
       }
     },
