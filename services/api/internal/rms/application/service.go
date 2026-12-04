@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
 	"github.com/aice09/plm-platform/services/api/internal/identity"
@@ -126,6 +127,24 @@ func (s *Service) Resources(ctx context.Context, sub identity.Subject, projectID
 		return nil, err
 	}
 	return s.Repo.Resources(ctx, projectID)
+}
+
+// ResolveConflict closes a project_conflict finding with a reason. Only a platform administrator may: the model
+// has no resource owner (a projection belongs to a project, not a person), so the owner alternative in the backlog
+// is not modelled. The caller has already read the project. The resolution is journalled with the reason.
+func (s *Service) ResolveConflict(ctx context.Context, sub identity.Subject, projectID kernel.ID, rmsResourceID, reason string) error {
+	if err := s.Require(); err != nil {
+		return err
+	}
+	if err := authz.CanAdminister(sub); err != nil {
+		return err
+	}
+	if strings.TrimSpace(reason) == "" {
+		return kernel.Errf(kernel.CodeValidation, "a resolution needs a reason")
+	}
+	return s.UoW.Do(ctx, func(ctx context.Context) error {
+		return s.Repo.ResolveConflict(ctx, projectID, rmsResourceID, s.meta(ctx, sub, reason))
+	})
 }
 
 // Dispatch submits due requests to RMS and polls running operations. Each

@@ -240,6 +240,23 @@ func (r *Repository) OpenDrift(ctx context.Context, found []domain.Drift, m kern
 	return n, err
 }
 
+// ResolveConflict closes the one open project_conflict finding and journals it. Reconciliation never does this.
+func (r *Repository) ResolveConflict(ctx context.Context, projectID kernel.ID, rmsResourceID string, m kernel.Meta) error {
+	return r.DB.Do(ctx, func(ctx context.Context) error {
+		tag, err := r.DB.Q(ctx).Exec(ctx, `UPDATE rms_drift SET resolved_at=$4 WHERE kind=$1 AND project_id=$2
+			AND rms_resource_id=$3 AND resolved_at IS NULL`, domain.DriftProjectConflict, projectID, rmsResourceID, m.Now)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return kernel.Errf(kernel.CodeNotFound, "no open project conflict for this resource")
+		}
+		ev := m.NewEvent("resource_projection", projectID, projectID, domain.EvDriftResolved,
+			map[string]any{"kind": domain.DriftProjectConflict, "rms_resource_id": rmsResourceID})
+		return r.DB.Append(ctx, []kernel.Event{ev}, nil)
+	})
+}
+
 // openDrift stores each finding once while it is open and emits one journal event per new one.
 func (r *Repository) openDrift(ctx context.Context, found []domain.Drift, m kernel.Meta) (int, error) {
 	q := r.DB.Q(ctx)

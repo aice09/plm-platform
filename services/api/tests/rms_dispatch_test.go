@@ -228,3 +228,48 @@ func TestConflictStaysOpenAcrossReconcile(t *testing.T) {
 		t.Fatalf("conflict must stay open after reconcile, got %d open", n)
 	}
 }
+
+// RMS-3: a project_conflict is closed by a platform administrator with a reason, the closing is journalled with that
+// reason, and the same conflict cannot be closed twice. Without RMS the route answers 503.
+func TestAdministratorResolvesProjectConflict(t *testing.T) {
+	e, m := setupRMS(t)
+	owner := activeProject(t, e)
+	other := newProject(e, e.token("alice", nil))
+	grant(t, m, owner, 10)
+	carol := e.token("carol", nil) // manager of other: it may read the project, but may not resolve conflicts
+	e.must(e.do(carol, "POST", requestPath(owner), gpuRequest()), 202)
+	dispatch(t, e)
+	dispatch(t, e)
+	e.clock.Advance(rmsdomain.PollInterval)
+	dispatch(t, e)
+	rmsID := e.must(e.do(carol, "GET", "/v1/projects/"+owner+"/resources", nil), 200).body["items"].([]any)[0].(map[string]any)["rms_resource_id"].(string)
+
+	ctx := context.Background()
+	conflicts, err := e.app.RMS.Repo.UpsertResources(ctx, []rmsdomain.Resource{{RMSResourceID: rmsID,
+		ProjectID: mustID(t, other), ResourceType: "gpu_node", Quantity: 1, Status: "ALLOCATED", SyncedAt: e.clock.Now()}})
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("want one project_conflict, got %v %v", conflicts, err)
+	}
+	if _, err := e.app.RMS.Repo.OpenDrift(ctx, conflicts, kernel.Meta{Actor: kernel.Actor{Service: "test"}, Now: e.clock.Now()}); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/v1/projects/" + other + "/resource-conflicts/" + rmsID + "/resolve"
+	body := map[string]any{"reason": "owner confirmed the allocation"}
+	admin := e.token("bob", []string{"plm-admin"})
+	e.must(e.do(carol, "POST", path, body), 403)
+	e.must(e.do(admin, "POST", path, map[string]any{"reason": " "}), 422)
+	e.must(e.do(admin, "POST", path, body), 200)
+	if n := count(t, e, `SELECT count(*) FROM rms_drift WHERE kind='project_conflict' AND project_id=$1 AND resolved_at IS NULL`, other); n != 0 {
+		t.Fatalf("the resolved conflict must be closed, got %d open", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM project_events WHERE project_id=$1 AND type='resource_drift_resolved' AND reason=$2`,
+		other, body["reason"]); n != 1 {
+		t.Fatalf("the resolution must be journalled once with its reason, got %d", n)
+	}
+	e.must(e.do(admin, "POST", path, body), 404)
+
+	// Without RMS the route fails closed, as the other resource routes do.
+	e2 := setup(t)
+	e2.must(e2.do(e2.token("bob", []string{"plm-admin"}), "POST", path, body), 503)
+}

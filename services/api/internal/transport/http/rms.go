@@ -89,3 +89,28 @@ func (h *Handlers) listResources(w http.ResponseWriter, r *http.Request, sub ide
 	writeJSON(w, 200, map[string]any{"items": items})
 	return nil
 }
+
+// resolveResourceConflict closes a project_conflict finding (RMS-3). Administrators only; the reason is required
+// and is journalled with the resolution.
+func (h *Handlers) resolveResourceConflict(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	if err := h.RMS.Require(); err != nil {
+		return err
+	}
+	var b struct {
+		Reason string `json:"reason"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	id, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	resource := r.PathValue("rms_resource_id")
+	if err := h.RMS.ResolveConflict(r.Context(), sub, id, resource, b.Reason); err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"project_id": id, "rms_resource_id": resource,
+		"kind": rmsdomain.DriftProjectConflict, "status": "RESOLVED"})
+	return nil
+}

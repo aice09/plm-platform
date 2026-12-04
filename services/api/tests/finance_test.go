@@ -3,12 +3,16 @@ package tests
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
+	"github.com/aice09/plm-platform/services/api/internal/platform/database"
+	"github.com/aice09/plm-platform/services/api/migrations"
 )
 
 // financeCounts reports how many budget versions, finance journal events and
@@ -423,5 +427,45 @@ func TestFinanceDatabaseBackstops(t *testing.T) {
 	}
 	if _, err := e.db.Pool.Exec(ctx, `UPDATE project_budgets SET version=2 WHERE id=$1`, budget); err != nil {
 		t.Fatalf("updating the version must be allowed: %v", err)
+	}
+}
+
+// FIN-4: the database refuses a budget version whose currency differs from its budget's. The migration applies to
+// a database that already holds a budget and its versions, and a second apply is a no-op.
+func TestBudgetVersionCurrencyBackstop(t *testing.T) {
+	ctx := context.Background()
+	e := setupOn(t, freshDBFrom(t, migrationsBefore(t, "0008")))
+	projectID := newProject(e, e.token("alice", nil))
+	now := e.clock.Now()
+	budget := kernel.NewID()
+	insertVersion := func(no int, kind, currency string) error {
+		_, err := e.db.Pool.Exec(ctx, `INSERT INTO project_budget_versions (budget_id, version_no, kind, amount_minor,
+			currency, effective_from, approval_ref, reason, impact_assessment, created_at)
+			VALUES ($1,$2,$3,100,$4,$5,'appr','r','i',$5)`, budget, no, kind, currency, now)
+		return err
+	}
+	// rows written before the migration, which satisfy the rule
+	if _, err := e.db.Pool.Exec(ctx, `INSERT INTO project_budgets (id, project_id, currency, version, created_at)
+		VALUES ($1,$2,'EUR',1,$3)`, budget, projectID, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := insertVersion(1, "ORIGINAL", "EUR"); err != nil {
+		t.Fatal(err)
+	}
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if n, err := database.Migrate(ctx, e.db, migrations.FS, log); err != nil || n != 1 {
+		t.Fatalf("0008 must apply to existing budgets: %d %v", n, err)
+	}
+	if n, err := database.Migrate(ctx, e.db, migrations.FS, log); err != nil || n != 0 {
+		t.Fatalf("a second apply must be a no-op: %d %v", n, err)
+	}
+
+	err := insertVersion(2, "REVISED", "USD")
+	if err == nil || !strings.Contains(err.Error(), "project_budget_versions_budget_currency_fkey") {
+		t.Fatalf("a version in another currency than its budget must be refused by the database, got %v", err)
+	}
+	if err := insertVersion(2, "REVISED", "EUR"); err != nil {
+		t.Fatalf("a version in the budget's currency must be accepted: %v", err)
 	}
 }

@@ -69,6 +69,7 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("POST /v1/projects/{ref}/resource-requests", a(h.createResourceRequest))
 	mux.HandleFunc("GET /v1/projects/{ref}/resource-requests/{id}", a(h.getResourceRequest))
 	mux.HandleFunc("GET /v1/projects/{ref}/resources", a(h.listResources))
+	mux.HandleFunc("POST /v1/projects/{ref}/resource-conflicts/{rms_resource_id}/resolve", a(h.resolveResourceConflict))
 	mux.HandleFunc("GET /v1/events/{id}", a(h.event))
 	mux.HandleFunc("GET /v1/approvals", a(h.listApprovals))
 	mux.HandleFunc("GET /v1/approvals/{id}", a(h.getApproval))

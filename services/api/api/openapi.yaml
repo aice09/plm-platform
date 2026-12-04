@@ -827,6 +827,64 @@ paths:
           $ref: '#/components/responses/NotFound'
         "503":
           $ref: '#/components/responses/Unavailable'
+  /v1/projects/{ref}/resource-conflicts/{rms_resource_id}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+      - name: rms_resource_id
+        in: path
+        required: true
+        description: The RMS identifier of the resource in the open project_conflict finding.
+        schema:
+          type: string
+          minLength: 1
+    post:
+      tags: [Resources]
+      operationId: resolveResourceConflict
+      summary: Closes an open project_conflict finding (RMS-3) with a reason, journalled as resource_drift_resolved. Only a plm-admin may resolve it. The project's owner is not an allowed resolver because a resource belongs to a project, not to a person. Other drift kinds are closed by reconciliation, not here. Refused with 503 while RMS is not configured.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: The conflict is closed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project_id:
+                    type: string
+                    format: uuid
+                  rms_resource_id:
+                    type: string
+                  kind:
+                    type: string
+                    enum: [project_conflict]
+                  status:
+                    type: string
+                    enum: [RESOLVED]
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
   /v1/projects/{ref}/history:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -967,7 +1025,7 @@ paths:
     get:
       tags: [Approvals]
       operationId: listApprovals
-      summary: Approval queue. Active internal approvers and auditors see every project; external identities see only projects they can read as members. Others must filter by a project they can read.
+      summary: Approval queue. Active internal approvers and auditors see every project; external identities see only projects they can read as members. Others must filter by a project they can read. The queue scans at most 10 times the limit per request, so a page can be shorter than the limit or empty and still carry next_cursor, which resumes after the last scanned row.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - name: status
@@ -977,7 +1035,7 @@ paths:
             $ref: '#/components/schemas/ApprovalStatus'
         - name: project
           in: query
-          description: Project ID or code.
+          description: Project ID or code. Callers other than active internal approvers and auditors must be able to read the project. A project that does not exist and one the caller cannot read both return 404 with the same message.
           required: false
           schema:
             type: string
@@ -985,7 +1043,7 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         "200":
-          description: One page of approvals.
+          description: One page of approvals. Empty or short pages carry next_cursor when more rows may follow.
           content:
             application/json:
               schema:
@@ -1022,7 +1080,7 @@ paths:
     post:
       tags: [Approvals]
       operationId: decideApproval
-      summary: Approve or reject. Only an active internal decider holding the step's role, who is not the requester, initiator or subject, may decide (403 otherwise). Approval executes the change in the same transaction, exactly once; a grant that the requester may no longer make is refused with 403 and the approval stays pending.
+      summary: Approve or reject. Only an active internal decider holding the step's role, who is not the requester, initiator or subject, may decide (403 otherwise). Approval executes the change in the same transaction, exactly once; a grant that the requester may no longer make is refused with 403 and the approval stays pending. When the requester has left the directory, the grant cannot be checked, so the decision is refused with 409 and the approval stays pending until it is cancelled.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'

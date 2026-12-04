@@ -35,6 +35,9 @@ type Decision struct {
 // EvDriftDetected is the journal event for a new reconciliation finding.
 const EvDriftDetected = "resource_drift_detected"
 
+// EvDriftResolved is the journal event for a project_conflict an administrator closed, with its reason.
+const EvDriftResolved = "resource_drift_resolved"
+
 // Drift kinds recorded by reconciliation.
 const (
 	DriftMissingInRMS  = "missing_in_rms" // PLM has a projection that RMS no longer reports

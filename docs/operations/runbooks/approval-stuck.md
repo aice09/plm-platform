@@ -41,7 +41,7 @@ A multi-step approval (see [Approvals](../../workflows/approvals.md#policy)) wai
 1. Read the approval: `GET /v1/approvals/{id}` (auditor or step-role token). Note `current_step`, `required_role` and `steps`. The `steps` are the copied policy of this approval.
 2. Check the holders of that role. Find the approval's steps in `GET /v1/admin/approval-policies` (current policy, for comparison).
 3. Fix the policy, not the approval: `PUT /v1/admin/approval-policies/{kind}` with `plm-admin`, a reason, and steps whose roles have holders. This changes new approvals only.
-4. Unblock the pending approval: the requester cancels it (`POST /v1/approvals/{id}/cancel`) and submits again. An administrator cannot cancel another person's approval; there is no admin cancel endpoint yet. If the requester has left, escalate to the governance owner.
+4. Unblock the pending approval: the requester cancels it (`POST /v1/approvals/{id}/cancel`) and submits again. An administrator cannot cancel another person's approval; there is no admin cancel endpoint yet. If the requester has left the directory, the decision returns `409` `conflict` and the approval stays `PENDING`; the requester cannot be re-checked. Escalate to the governance owner.
 5. Record the policy change reason and the cancelled approval id in the incident notes.
 
 Verify: the new approval shows the corrected `steps`, and its `current_step` is decided by a holder of the step's role.
