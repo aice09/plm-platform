@@ -1,0 +1,29 @@
+{{- /*
+Grafana dashboard for the Grafana sidecar. The sidecar only reads namespaces it is configured for,
+so monitoring.dashboard.namespace may point outside the release namespace.
+*/ -}}
+{{- if .Values.monitoring.dashboard.enabled }}
+{{- $d := .Values.monitoring.dashboard }}
+{{- $slo := .Values.monitoring.slo }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "plm.fullname" . }}-dashboard
+  namespace: {{ $d.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "plm.labels" . | nindent 4 }}
+    {{- with $d.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with $d.folder }}
+  annotations:
+    grafana_folder: {{ . | quote }}
+  {{- end }}
+data:
+  plm.json: |-
+    {{- .Files.Get "dashboards/plm.json"
+        | replace "__AVAIL__" (toString $slo.availabilityTarget)
+        | replace "__LAT__" (toString $slo.latencyTarget)
+        | replace "__THRESH__" $slo.latencyThresholdSeconds
+        | nindent 4 }}
+{{- end }}

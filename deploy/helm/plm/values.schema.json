@@ -728,7 +728,9 @@
         "serviceMonitor",
         "prometheusRule",
         "labels",
-        "alerts"
+        "alerts",
+        "slo",
+        "dashboard"
       ],
       "properties": {
         "serviceMonitor": {
@@ -797,6 +799,73 @@
             "apiP95LatencySeconds": {
               "type": "number",
               "minimum": 0
+            }
+          }
+        },
+        "slo": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "availabilityTarget",
+            "latencyTarget",
+            "latencyThresholdSeconds"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "availabilityTarget": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "latencyTarget": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "latencyThresholdSeconds": {
+              "type": "string",
+              "enum": [
+                "0.005",
+                "0.01",
+                "0.025",
+                "0.05",
+                "0.1",
+                "0.25",
+                "0.5",
+                "1",
+                "2.5",
+                "5"
+              ]
+            }
+          }
+        },
+        "dashboard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "namespace",
+            "labels",
+            "folder"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "folder": {
+              "type": "string"
             }
           }
         }

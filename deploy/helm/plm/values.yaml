@@ -232,6 +232,19 @@ monitoring:
     outboxFailuresPer15m: 5
     apiErrorRatio: 0.05
     apiP95LatencySeconds: 0.5
+  # SLOs with multi-window burn-rate alerts (fast: 1h and 5m at 14.4x budget; slow: 6h and 30m at 6x).
+  slo:
+    enabled: true
+    availabilityTarget: 0.995       # share of API requests that are not 5xx, over 30 days
+    latencyTarget: 0.95             # share of GET requests faster than latencyThresholdSeconds
+    latencyThresholdSeconds: "0.25" # must equal a bucket of plm_http_request_duration_seconds
+  # Grafana dashboard ConfigMap for the Grafana sidecar.
+  dashboard:
+    enabled: true
+    namespace: ""                   # a namespace the sidecar watches; empty = release namespace
+    labels:
+      grafana_dashboard: "1"
+    folder: PLM                     # grafana_folder annotation
 
 # Emissary-ingress Mapping only. Disabled: initial deployment is cluster/LAN-only.
 # The Emissary Host (hostname, TLS, ACME) is managed outside this chart and is never templated here.

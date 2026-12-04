@@ -101,6 +101,11 @@ Direct Helm (for a non-GitOps lab only): `helm upgrade --install plm oci://ghcr.
 | `networkPolicy.egress.*.to` | `[]` | External destinations (the default blocks them) |
 | `monitoring.labels` | `release: kube-prometheus-stack` | Must match Prometheus selectors |
 | `monitoring.alerts.*` | see values | Alert thresholds |
+| `monitoring.slo.*` | 99.5 % availability, 95 % of reads under 0.25 s | SLO recording rules and burn-rate alerts |
+| `monitoring.dashboard.enabled` | `true` | Grafana dashboard ConfigMap |
+| `monitoring.dashboard.namespace` | release namespace | A namespace the Grafana sidecar watches |
+| `monitoring.dashboard.labels` | `grafana_dashboard: "1"` | Sidecar label |
+| `monitoring.dashboard.folder` | `PLM` | `grafana_folder` annotation |
 
 Assumed application contract (confirm with the application owner): `PLM_OUTBOX_WEBHOOK_URLS` is comma-separated, `PLM_TALAAN_CA_FILE` points to a PEM file, and the admin server serves `/livez`, `/readyz`, `/metrics` on the admin port.
 
