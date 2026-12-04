@@ -148,6 +148,21 @@ func (s *Service) Cancel(ctx context.Context, sub identity.Subject, id kernel.ID
 	return out, err
 }
 
+// CancelPending withdraws the open approval of kind on the project, if there is one.
+// Unlike Cancel it has no requester check: the project's own change (withdraw or
+// return) has made the request moot. It runs in the caller's unit of work.
+func (s *Service) CancelPending(ctx context.Context, projectID kernel.ID, kind domain.Kind, m kernel.Meta) error {
+	a, err := s.Repo.PendingFor(ctx, projectID, kind)
+	if err != nil || a == nil {
+		return err
+	}
+	before := a.Version
+	if err := a.Cancel(m); err != nil {
+		return err
+	}
+	return s.Repo.Save(ctx, a, before)
+}
+
 // Get returns an approval visible to the caller (approvers, or readers of its project).
 func (s *Service) Get(ctx context.Context, sub identity.Subject, id kernel.ID) (*domain.Approval, error) {
 	a, err := s.Repo.Get(ctx, id)
