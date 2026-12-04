@@ -75,6 +75,17 @@ Each kind has a policy: ordered steps, each with a `role` and a `quorum`. A kind
 | `GET /v1/admin/approval-policies/{kind}` | Policy of one kind |
 | `PUT /v1/admin/approval-policies/{kind}` | Body `{"steps": [{"role", "quorum"}], "reason"}`. Replaces the steps. |
 
+### Steps nobody can decide
+
+An approval waits forever when its current step has no decider. This happens when the step's role is held by nobody active, or when the step's quorum is higher than the number of active holders. The platform does not detect or report this.
+
+- Changing the policy fixes new approvals only. Pending approvals keep the steps they copied when they opened.
+- To unblock a pending approval, the requester cancels it (`POST /v1/approvals/{id}/cancel`) and submits the change again. For a proposal, `withdraw` also cancels the pending approval, then `submit` opens a new one under the current policy.
+- An administrator cannot cancel someone else's approval: there is no admin cancel endpoint yet. If the requester has left, escalate as described in the [approval-stuck runbook](../operations/runbooks/approval-stuck.md).
+- Before saving a policy, check that every step's role has active holders and that each quorum is at most their number.
+
+Policy administrators should not also hold `plm-approver`. See the recommendation in DECISIONS, ADR-0017.
+
 Policies are not seeded with the section 11.6 decision-makers. Those rows need the owner's decision on who holds each role (see the assumption in DECISIONS, ADR-0015).
 
 Visibility of the queue follows the steps: a holder of a platform role other than `plm-approver` or `plm-auditor` sees the pending approvals whose current step needs that role, without a project filter.

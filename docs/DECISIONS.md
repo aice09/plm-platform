@@ -304,11 +304,19 @@ quorum of 1 to 10 distinct approvers.
   `plm-admin` cannot be a step role, so the administrator who edits policies does not decide them.
 
 **Consequences.** Steps use platform roles, not project roles or scopes. The §11.6 rows are not seeded, because
-they name business decision-makers that the owner has not confirmed. Approvals opened before migration 0098 have one
-step and no recorded decisions. Their decided status is unchanged. Policy changes are not published as outbox
-events, because the outbox references project events (see ADR-0016).
+they name business decision-makers that the owner has not confirmed. Approvals opened before migration 0005 have one
+step and no recorded decisions. Their decided status is unchanged.
 
-## ADR-0016: Governance catalogs and administrative audit
+A step whose role nobody holds, or whose quorum is above the number of active holders, leaves its approvals
+`PENDING` with no decider. Changing the policy does not move those approvals: they keep the steps they copied. The
+requester cancels and resubmits (see the approval-stuck runbook). The platform does not detect this state.
+
+Policy changes of one kind are serialized by a transaction-scoped advisory lock, so each `admin_audit` row's before
+state is the previous change's after state. `TestConcurrentPolicyChangesAuditTheirPredecessor` fails without the lock.
+
+Policy changes are not published to the outbox (see ADR-0017).
+
+## ADR-0017: Governance catalogs and administrative audit
 
 **Context.** Roles, classifications and project types are fixed in code or in SQL CHECK constraints. Spec §11.6 and
 §20 (role escalation, classification changes) need them to be administered and reviewed. The owner's classification
@@ -336,7 +344,13 @@ four values and nothing else, so no business classification is invented. Adminis
 Until the owner confirms, the names and their order are provisional. When the owner confirms, add the agreed values
 and deactivate the ones that are not wanted. Do not rename `RESTRICTED`, which the access rules depend on.
 
-**Consequences.** Catalog changes are not project events. The journal and the outbox require a project, and their hash
-chain is per project. So catalog and policy changes are audited in `admin_audit` but not published to subscribers.
-This is a known gap; a coordinator decision is needed on an outbox for platform-level events. Role changes take
-effect in this instance at once and in other instances within the 30-second catalog cache TTL.
+**Decision on the outbox.** Administrative changes are not emitted to the outbox now. The `admin_audit` row, written in
+the same transaction as the change, is the audit record. A `plm.admin.<action>.v1` topic is added only when a consumer
+needs it. The outbox cannot carry these events without a project (`outbox.event_id` references `project_events`).
+Hash-chaining `admin_audit` is part of AUD-2.
+
+**Consequences.** Catalog changes are not project events, so they are not in the journal and are not published.
+Role changes take effect in this instance at once and in other instances within the 30-second catalog cache TTL.
+
+**Recommendation.** Hold `plm-admin` and `plm-approver` with different people. The platform does not enforce this. It
+only forbids `plm-admin` as a step role, so one person holding both can edit a policy and then decide approvals.

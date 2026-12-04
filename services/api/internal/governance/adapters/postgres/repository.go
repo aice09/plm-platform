@@ -210,3 +210,9 @@ func (r *Repository) Put(ctx context.Context, kind domain.Kind, steps []domain.S
 		kind, raw, m.Now.UTC().Truncate(time.Microsecond), m.Actor.UserID)
 	return database.MapError(err, "approval policy")
 }
+
+// Lock implements application.PolicyStore. An advisory transaction lock works for kinds without a row yet.
+func (r *Repository) Lock(ctx context.Context, kind domain.Kind) error {
+	_, err := r.DB.Q(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "approval_policy:"+string(kind))
+	return err
+}

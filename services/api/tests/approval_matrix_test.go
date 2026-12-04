@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"context"
+	"sync"
 	"testing"
 
 	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
@@ -197,4 +199,41 @@ func make6() []map[string]any {
 		out[i] = map[string]any{"role": "plm-approver", "quorum": 1}
 	}
 	return out
+}
+
+// Concurrent policy changes of one kind are serialized, so each audit row's before state is the
+// previous row's after state. Without the per-kind lock, two changes could both record the same "before".
+func TestConcurrentPolicyChangesAuditTheirPredecessor(t *testing.T) {
+	e := setup(t)
+	admin := e.token("bob", []string{"plm-admin"})
+	var wg sync.WaitGroup
+	statuses := make([]int, 8)
+	for i := range statuses {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			steps := []map[string]any{{"role": "plm-approver", "quorum": i%3 + 1}}
+			statuses[i] = e.do(admin, "PUT", "/v1/admin/approval-policies/project.close",
+				map[string]any{"steps": steps, "reason": "concurrent"}).status
+		}(i)
+	}
+	wg.Wait()
+	for i, s := range statuses {
+		if s != 200 {
+			t.Fatalf("change %d: want 200, got %d", i, s)
+		}
+	}
+	var broken int
+	if err := e.db.Pool.QueryRow(context.Background(), `SELECT count(*) FROM (
+		SELECT before_state, LAG(after_state) OVER (ORDER BY id) AS prev FROM admin_audit WHERE target='project.close') t
+		WHERE prev IS NOT NULL AND before_state->'steps' <> prev->'steps'`).Scan(&broken); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.db.Pool.QueryRow(context.Background(), `SELECT count(*) FROM admin_audit WHERE target='project.close'`).Scan(&n); err != nil || n != len(statuses) {
+		t.Fatalf("want %d audit rows, got %d (%v)", len(statuses), n, err)
+	}
+	if broken != 0 {
+		t.Fatalf("%d audit rows record a before state that is not the previous change's after state", broken)
+	}
 }

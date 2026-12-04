@@ -40,6 +40,8 @@ type PolicyStore interface {
 	// All returns every stored policy by kind.
 	All(ctx context.Context) (map[domain.Kind][]domain.Step, error)
 	Put(ctx context.Context, kind domain.Kind, steps []domain.Step, m kernel.Meta) error
+	// Lock serializes policy changes of one kind until the caller's transaction ends.
+	Lock(ctx context.Context, kind domain.Kind) error
 }
 
 // ProjectFacts gives governance what it needs about a project for SoD and visibility.
@@ -349,6 +351,10 @@ func (s *Service) SetPolicy(ctx context.Context, sub identity.Subject, kind doma
 	}
 	var out PolicyView
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
+		// Lock first, then read: `before` is the policy this change replaces, and the audit row must show it exactly.
+		if err := s.Policies.Lock(ctx, kind); err != nil {
+			return err
+		}
 		before, err := s.GetPolicy(ctx, sub, kind)
 		if err != nil {
 			return err

@@ -51,7 +51,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | ID | Item | Depends on | Status |
 |---|---|---|---|
 | GOV-2 | Multi-step approval matrix per kind (spec §11.6), with policy table and admin API | GOV-1 | tested | `tests/approval_matrix_test.go`; ADR-0015 |
-| GOV-3 | Admin API for roles, classifications, project types | GOV-1 | tested | `tests/admin_catalog_test.go`; ADR-0016 (neutral seed, GOV-4 pending) |
+| GOV-3 | Admin API for roles, classifications, project types | GOV-1 | tested | `tests/admin_catalog_test.go`; ADR-0017 (neutral seed, GOV-4 pending) |
 | GOV-4 | Owner confirms classification taxonomy | — | todo (owner) |
 | FIN-1 | Budgets: original/revised versions, change requests with approval | GOV-1 | tested |
 | FIN-2 | Effective-dated cost allocations by cost center; historical attribution after transfer | FIN-1 | tested |
