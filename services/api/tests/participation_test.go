@@ -144,7 +144,6 @@ func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
 	e := setup(t)
 	id := newProject(e, e.token("alice", nil))
 	carol := e.token("carol", nil)
-	approver := e.token("approver", []string{"plm-approver"})
 	joinPath := "/v1/projects/" + id + "/departments"
 	e.dir.PutDepartment(organization.Department{ID: "dept-a5", OrgID: "org-a", Name: "Ops", Active: true})
 	now := e.clock.Now()
@@ -165,7 +164,7 @@ func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
 	// cross-org request, then a freeze: the approval cannot execute and stays pending
 	req := e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "lab"}), 202)
 	aid := req.body["approval"].(map[string]any)["id"].(string)
-	approver = e.token("approver", []string{"plm-approver"})
+	approver := e.token("approver", []string{"plm-approver"})
 	e.must(e.do(approver, "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
 	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"})); code != "governance_frozen" {
 		t.Fatalf("approving into a frozen project: want governance_frozen, got %q", code)
