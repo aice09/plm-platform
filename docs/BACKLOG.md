@@ -60,7 +60,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | RMS-1 | RMS port, contract, mock; project-linked resource requests | GOV-1 | todo |
 | RMS-2 | Asynchronous operation tracking, resource projections, reconciliation | RMS-1 | todo |
 | TRF-1 | Project Transfer Request: impact assessment, approval matrix, disposition plan (TRANSFER/RETAIN/DECOMMISSION) | GOV-2, RMS-1, FIN-2 | todo |
-| TRF-2 | Durable transfer execution: steps, retries, compensation, manual recovery, reconciliation | TRF-1 | todo |
+| TRF-2 | Durable transfer execution: steps, retries, compensation, manual recovery, reconciliation | TRF-1, SEC-2 to SEC-10 | todo |
 | SHR-1 | Data Sharing port, external grant revalidation on transfer and expiry | MEM-2 | todo |
 | LIN-1 | Split, merge, spin-off relationships with lineage graph | GOV-1 | todo |
 | CLS-1 | Closure checklist (deliverables, commitments, resources, grants, retention) before CLOSE | RMS-1 | todo |
@@ -71,4 +71,31 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | OPS-4 | SLOs, Grafana dashboard, load test | OPS-3 | implemented (SLO rules, burn-rate alerts, dashboard; load test todo) |
 | OPS-5 | Public exposure via the tunnel (**owner decision**) | OPS-3 | todo (owner) |
 | DOC-2 | Documentation hosting decision (private repo: Pages unavailable on the plan; Backstage TechDocs?) | DOC-1 | todo (owner) |
-| SEC-1 | Threat model: transfer, ownership change, role escalation, cross-organization exposure | TRF-1 | todo |
+| SEC-1 | Threat model: transfer, ownership change, role escalation, cross-organization exposure | — | implemented ([threat model](architecture/threat-model.md)) |
+| SEC-2 | Membership role ceiling: grant only roles within your own permissions; only owners grant `owner`; no self-grant; checked at request and again when an approval executes the change (F-1) | — | todo |
+| SEC-3 | Approval eligibility: INTERNAL relationship and project readability, inside `CanDecideApproval` so every matrix step checks it, and the same filter in approval Get and List; SoD also excludes the change's subject (F-3) | GOV-2 | todo |
+| SEC-4 | Transfer executor verifies the approval aggregate (kind, status, project, payload, version, single use) and revalidates the receiving org and department | TRF-1 | todo |
+| SEC-5 | Transfer SoD: decisions by the current and the receiving organization's owners, requester excluded | TRF-1 | todo |
+| SEC-6 | Journal hash: canonical `jsonb_build_array` encoding over every column, `hash_version`, one shared SQL function for trigger and `VerifyChain`, tamper tests incl. separator shift (F-2) | — | todo |
+| SEC-7 | Database role split: migrator role for the Job only, app role without DDL, TRUNCATE or trigger rights, separate secrets | — | todo |
+| SEC-8 | Access audit for sensitive reads and exports (spec §20.11) | — | todo |
+| SEC-9 | Cross-organization participation and transfer need the receiving organization's owner | SEC-3 | todo |
+| SEC-10 | RMS identity scoped to ownership change; per-step idempotency; reconcile before COMPLETED | RMS-2 | todo |
+| SEC-11 | Decider-role allowlist for approval policy steps; refuse `plm-auditor` and `plm-admin` | GOV-2 | todo |
+| SEC-12 | Dual control for approval policy changes; hash-chain `admin_audit` (with AUD-2) | GOV-2 | todo |
+| SEC-13 | Permission allowlist for external-allowed custom roles | GOV-3 | todo |
+| SEC-14 | Identity mapping: no username lookup after first link; platform-role allowlist; trusted-claim lock | — | todo |
+| SEC-15 | Rate limits in nginx and the API | — | todo |
+| SEC-16 | `web.lan.allowFrom` required when LAN is enabled; NetworkPolicy for the migration Job | — | todo |
+| SEC-17 | Require `https://` for Talaan | — | todo |
+| SEC-18 | Directory hardening: minimum query length, size limit, no `mail` unless needed, audit; scope org and department lists | — | todo |
+| SEC-19 | Session: refresh-token rotation, cookie prefix and SameSite check, Keycloak `end_session` on sign-out | — | todo |
+| SEC-20 | Digest-only deploys, admission signature check, base images pinned by digest | — | todo |
+| SEC-21 | Webhook key id and dual-key rotation window | — | todo |
+| SEC-22 | Secret rotation: External Secrets, restart on checksum, runbooks | — | todo |
+| SEC-23 | Idempotency key cleanup on panic; `If-Match` required on governed writes | — | todo |
+| SEC-24 | Break-glass procedure (spec §20.16) | — | todo |
+| SEC-25 | Documentation corrections found by SEC-1 (`security.md`, ADR-0012 consequences) | — | todo |
+| SEC-26 | Token hygiene: `azp` check; audience mapper in the realm export | — | todo |
+| SEC-27 | CI hygiene: `id-token` scope; read-only export token | — | todo |
+| SEC-28 | A role flipped from external-allowed to internal-only while external people hold it: refuse with 422, or document that their memberships stop being effective; test either way | GOV-3 | todo |

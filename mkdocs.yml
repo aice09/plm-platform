@@ -43,6 +43,7 @@ nav:
       - Finance: architecture/finance.md
       - Integrations: architecture/integrations.md
       - Security: architecture/security.md
+      - Threat model: architecture/threat-model.md
       - Decisions: architecture/decisions/index.md
   - Workflows:
       - Project initiation: workflows/project-initiation.md
