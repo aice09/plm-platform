@@ -56,6 +56,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | FIN-1 | Budgets: original/revised versions, change requests with approval | GOV-1 | tested |
 | FIN-2 | Effective-dated cost allocations by cost center; historical attribution after transfer | FIN-1 | tested |
 | FIN-3 | Actuals, commitments, forecasts import (source system to be chosen by the owner) | FIN-1 | todo |
+| FIN-4 | Database backstop: a budget version's currency must equal its budget's (composite FK on `(budget_id, currency)`); the domain already enforces it | FIN-1 | todo |
 | RMS-1 | RMS port, contract, mock; project-linked resource requests | GOV-1 | todo |
 | RMS-2 | Asynchronous operation tracking, resource projections, reconciliation | RMS-1 | todo |
 | TRF-1 | Project Transfer Request: impact assessment, approval matrix, disposition plan (TRANSFER/RETAIN/DECOMMISSION) | GOV-2, RMS-1, FIN-2 | todo |

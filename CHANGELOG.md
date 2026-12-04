@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- API: project budgets with original and revised versions, and effective-dated cost allocations by cost center;
+  every change goes through an approval and applies atomically (FIN-1, FIN-2, migration 0004, ADR-0014).
+- API: a database check that fails at commit (SQLSTATE 23514) returns 422 instead of 500.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

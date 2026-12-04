@@ -267,6 +267,8 @@ append-only in the database. Changes are governed by the `finance.budget_change`
 - Assumption: frozen or non-editable projects refuse requests (423 or 409) and refuse execution, which then
   leaves the approval pending.
 - Assumption: approval payloads store integers as decimal strings, so no money passes through floats.
+- Assumption: API responses carry `amount_minor` as a JSON number. That is exact in JavaScript up to 2^53 − 1 minor
+  units (about 90 trillion in a two-decimal currency); larger budgets would need it as a string.
 - Assumption: RMS quota is not modelled here. Budget is never used as a quota.
 - Not decided: actuals, commitments, forecasts and remaining budget (FIN-3). No port or adapter exists.
 
