@@ -101,3 +101,6 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-27 | CI hygiene: `id-token` scope; read-only export token | — | todo |
 | SEC-28 | A role flipped from external-allowed to internal-only while external people hold it: refuse with 422, or document that their memberships stop being effective; test either way | GOV-3 | todo |
 | SEC-29 | Journal `seq` drawn under the per-project lock, so concurrent writers can't break the chain order | SEC-6 | tested (`TestJournalSeqFollowsLock`, migration 0007) |
+| SEC-30 | Approval queue `?project=` filter: an INTERNAL holder of any `plm-*` role gets 404 or 200, so a `plm-security`-only holder can tell which RESTRICTED project codes exist. Limit the filter to roles that may see the project, or return an empty page | SEC-3 | todo |
+| SEC-31 | Approval queue paging scans hidden rows with no cap per request; cap the rows scanned and return a cursor | SEC-3 | todo |
+| SEC-32 | `ExecuteApproval` returns 404 when the requester has left the directory; return 409 or 422 with a clear reason | SEC-2 | todo |

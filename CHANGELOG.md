@@ -34,6 +34,14 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 - API: approval policy steps accept only decision roles (`plm-approver`, `plm-security`); `plm-auditor` and
   `plm-admin` are refused (SEC-11). External-allowed custom roles may carry only `project.read` and
   `resources.read` (SEC-13).
+- Membership grants are capped (SEC-2, threat model F-1). A granter needs `members.manage`, can't grant to
+  themselves, can grant `owner` only while holding it, and can grant only permissions they hold. The rule is
+  checked again against the requester when an approved external access executes. Responsibility handover
+  follows the same rules, so naming yourself as the new holder is now refused.
+- Approval decisions are reserved for active INTERNAL holders of the step's role (SEC-3, threat model F-3).
+  Separation of duties also excludes the subject of the change. Internal approvers and auditors see the queue
+  without project membership. External identities see only approvals of projects they can read, never
+  RESTRICTED ones, and get 403 on decisions.
 - Journal hash version 2 (SEC-6, threat model F-2, migration 0007). The hash now covers every column, plus
   the hash version, in an unambiguous `jsonb_build_array` encoding. Version 1 joined fields with `|` and
   skipped NULLs, so text could move between `reason` and `approval_ref` unnoticed. Version 1 also didn't hash
