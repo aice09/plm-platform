@@ -10,6 +10,10 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 - Web image and CI run on Node 26 (was 22). pnpm is installed with npm, because Node 25+ images no longer ship
   corepack. Supersedes Dependabot PR #1.
 
+### Security
+
+- API: go-jose/v4 4.1.8 → 4.1.9. Supersedes Dependabot PR #2.
+
 ## [0.1.2] - 2026-12-05
 
 ### Added
