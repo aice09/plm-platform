@@ -267,6 +267,7 @@ func (s *Service) Transition(ctx context.Context, sub identity.Subject, ref stri
 		return s.reviewAction(ctx, sub, ref, version, a, reason)
 	}
 	return s.mutate(ctx, sub, ref, authz.ProjectLifecycle, version, func(ctx context.Context, p *domain.Project) error {
+		from := p.Status()
 		if err := p.Apply(a, s.meta(ctx, sub, reason)); err != nil {
 			return err
 		}
@@ -274,11 +275,19 @@ func (s *Service) Transition(ctx context.Context, sub identity.Subject, ref stri
 			_, err := s.Approvals.Open(ctx, p.ID(), gdomain.KindProjectApproval, nil, s.meta(ctx, sub, "project proposal submitted"))
 			return err
 		}
-		if a == domain.ActWithdraw { // a withdrawn proposal no longer waits for its decision
+		if leavesReview(from, p.Status()) { // a withdrawn or cancelled proposal no longer waits for its decision
 			return s.Approvals.CancelPending(ctx, p.ID(), gdomain.KindProjectApproval, s.meta(ctx, sub, reason))
 		}
 		return nil
 	})
+}
+
+// leavesReview reports whether a proposal left PROPOSED or UNDER_REVIEW for a state
+// other than review. Approval execution never reaches this check: its approval is
+// already decided, so there is no pending approval left to cancel.
+func leavesReview(from, to domain.Status) bool {
+	inReview := func(s domain.Status) bool { return s == domain.Proposed || s == domain.UnderReview }
+	return inReview(from) && !inReview(to)
 }
 
 // governedActions maps actions that need an approval to their approval kind.
