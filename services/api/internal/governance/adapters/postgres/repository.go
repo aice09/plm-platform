@@ -1,10 +1,14 @@
-// Package postgres implements the Governance repository.
+// Package postgres implements the Governance repository and the approval policy store.
 package postgres
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/aice09/plm-platform/services/api/internal/governance/application"
 	"github.com/aice09/plm-platform/services/api/internal/governance/domain"
@@ -14,16 +18,23 @@ import (
 
 type Repository struct{ DB *database.DB }
 
-var _ application.Repository = (*Repository)(nil)
+var (
+	_ application.Repository  = (*Repository)(nil)
+	_ application.PolicyStore = (*Repository)(nil)
+)
 
-const cols = `id, project_id, kind, status, payload, reason, required_role, requested_by, requested_at, decided_by,
-	decided_at, decision_reason, executed_at, version`
+const cols = `id, project_id, kind, status, payload, reason, required_role, steps, current_step, requested_by,
+	requested_at, decided_by, decided_at, decision_reason, executed_at, version`
 
 func scan(row interface{ Scan(...any) error }) (*domain.Approval, error) {
 	a := &domain.Approval{}
-	var payload []byte
-	if err := row.Scan(&a.ID, &a.ProjectID, &a.Kind, &a.Status, &payload, &a.Reason, &a.RequiredRole, &a.RequestedBy,
-		&a.RequestedAt, &a.DecidedBy, &a.DecidedAt, &a.DecisionReason, &a.ExecutedAt, &a.Version); err != nil {
+	var payload, steps []byte
+	if err := row.Scan(&a.ID, &a.ProjectID, &a.Kind, &a.Status, &payload, &a.Reason, &a.RequiredRole, &steps,
+		&a.CurrentStep, &a.RequestedBy, &a.RequestedAt, &a.DecidedBy, &a.DecidedAt, &a.DecisionReason, &a.ExecutedAt,
+		&a.Version); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(steps, &a.Steps); err != nil {
 		return nil, err
 	}
 	return a, json.Unmarshal(payload, &a.Payload)
@@ -32,9 +43,12 @@ func scan(row interface{ Scan(...any) error }) (*domain.Approval, error) {
 func (r *Repository) Create(ctx context.Context, a *domain.Approval) error {
 	return r.DB.Do(ctx, func(ctx context.Context) error {
 		payload, _ := json.Marshal(a.Payload)
-		if _, err := r.DB.Q(ctx).Exec(ctx, `INSERT INTO approvals (`+cols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-			a.ID, a.ProjectID, a.Kind, a.Status, payload, a.Reason, a.RequiredRole, a.RequestedBy, a.RequestedAt,
-			a.DecidedBy, a.DecidedAt, a.DecisionReason, a.ExecutedAt, a.Version); err != nil {
+		steps, _ := json.Marshal(a.Steps)
+		if _, err := r.DB.Q(ctx).Exec(ctx, `INSERT INTO approvals (id, project_id, kind, status, payload, reason,
+			required_role, steps, current_step, requested_by, requested_at, decided_by, decided_at, decision_reason,
+			executed_at, version) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+			a.ID, a.ProjectID, a.Kind, a.Status, payload, a.Reason, a.RequiredRole, steps, a.CurrentStep, a.RequestedBy,
+			a.RequestedAt, a.DecidedBy, a.DecidedAt, a.DecisionReason, a.ExecutedAt, a.Version); err != nil {
 			return database.MapError(err, "approval")
 		}
 		err := r.DB.Append(ctx, a.PendingEvents(), nil)
@@ -46,27 +60,53 @@ func (r *Repository) Create(ctx context.Context, a *domain.Approval) error {
 func (r *Repository) Save(ctx context.Context, a *domain.Approval, expectedVersion int64) error {
 	return r.DB.Do(ctx, func(ctx context.Context) error {
 		tag, err := r.DB.Q(ctx).Exec(ctx, `UPDATE approvals SET status=$3, decided_by=$4, decided_at=$5, decision_reason=$6,
-			executed_at=$7, version=$8 WHERE id=$1 AND version=$2`, a.ID, expectedVersion, a.Status, a.DecidedBy,
-			a.DecidedAt, a.DecisionReason, a.ExecutedAt, a.Version)
+			executed_at=$7, version=$8, current_step=$9, required_role=$10 WHERE id=$1 AND version=$2`, a.ID, expectedVersion,
+			a.Status, a.DecidedBy, a.DecidedAt, a.DecisionReason, a.ExecutedAt, a.Version, a.CurrentStep, a.RequiredRole)
 		if err != nil {
 			return database.MapError(err, "approval")
 		}
 		if tag.RowsAffected() != 1 {
 			return kernel.Errf(kernel.CodeVersionMismatch, "approval changed concurrently")
 		}
+		for _, d := range a.NewDecisions() {
+			if _, err := r.DB.Q(ctx).Exec(ctx, `INSERT INTO approval_decisions (approval_id, step, decided_by, decision,
+				reason, decided_at) VALUES ($1,$2,$3,$4,$5,$6)`, a.ID, d.Step, d.DecidedBy, d.Decision, d.Reason, d.DecidedAt); err != nil {
+				return database.MapError(err, "approval decision")
+			}
+		}
+		a.ClearDecisions()
 		err = r.DB.Append(ctx, a.PendingEvents(), nil)
 		a.ClearEvents()
 		return err
 	})
 }
 
+// Get returns the approval with its decisions, locked for update inside a unit of work.
 func (r *Repository) Get(ctx context.Context, id kernel.ID) (*domain.Approval, error) {
 	lock := ""
 	if r.DB.Q(ctx) != database.Querier(r.DB.Pool) {
 		lock = " FOR UPDATE"
 	}
 	a, err := scan(r.DB.Q(ctx).QueryRow(ctx, `SELECT `+cols+` FROM approvals WHERE id=$1`+lock, id))
-	return a, database.MapError(err, "approval")
+	if err != nil {
+		return nil, database.MapError(err, "approval")
+	}
+	rows, err := r.DB.Q(ctx).Query(ctx, `SELECT step, decided_by, decision, reason, decided_at FROM approval_decisions
+		WHERE approval_id=$1 ORDER BY decided_at, decided_by`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d domain.Decision
+		var by string
+		if err := rows.Scan(&d.Step, &by, &d.Decision, &d.Reason, &d.DecidedAt); err != nil {
+			return nil, err
+		}
+		d.DecidedBy = kernel.ExternalRef(by)
+		a.Decisions = append(a.Decisions, d)
+	}
+	return a, rows.Err()
 }
 
 func (r *Repository) PendingFor(ctx context.Context, projectID kernel.ID, kind domain.Kind) (*domain.Approval, error) {
@@ -81,7 +121,7 @@ func (r *Repository) PendingFor(ctx context.Context, projectID kernel.ID, kind d
 	return scan(rows)
 }
 
-// List pages by requested_at, id (keyset; cursor = id of the last row).
+// List pages by requested_at, id (keyset; cursor = id of the last row). Decisions are not loaded.
 func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel.Page[domain.Approval], error) {
 	args := []any{f.Limit + 1}
 	where := "TRUE"
@@ -91,6 +131,9 @@ func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel
 	}
 	if f.Status != "" {
 		add("status=$%d", f.Status)
+	}
+	if f.RequiredRoles != nil {
+		add("required_role = ANY($%d)", f.RequiredRoles)
 	}
 	if f.Cursor != "" {
 		id, err := kernel.ParseID(f.Cursor)
@@ -117,4 +160,53 @@ func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel
 		page.Items = append(page.Items, *a)
 	}
 	return page, rows.Err()
+}
+
+// Steps implements application.PolicyStore.
+func (r *Repository) Steps(ctx context.Context, kind domain.Kind) ([]domain.Step, bool, error) {
+	var raw []byte
+	err := r.DB.Q(ctx).QueryRow(ctx, `SELECT steps FROM approval_policies WHERE kind=$1`, kind).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var steps []domain.Step
+	return steps, true, json.Unmarshal(raw, &steps)
+}
+
+// All implements application.PolicyStore.
+func (r *Repository) All(ctx context.Context) (map[domain.Kind][]domain.Step, error) {
+	rows, err := r.DB.Q(ctx).Query(ctx, `SELECT kind, steps FROM approval_policies`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[domain.Kind][]domain.Step{}
+	for rows.Next() {
+		var k string
+		var raw []byte
+		if err := rows.Scan(&k, &raw); err != nil {
+			return nil, err
+		}
+		var steps []domain.Step
+		if err := json.Unmarshal(raw, &steps); err != nil {
+			return nil, err
+		}
+		out[domain.Kind(k)] = steps
+	}
+	return out, rows.Err()
+}
+
+// Put implements application.PolicyStore: an upsert of one kind's steps.
+func (r *Repository) Put(ctx context.Context, kind domain.Kind, steps []domain.Step, m kernel.Meta) error {
+	raw, err := json.Marshal(steps)
+	if err != nil {
+		return err
+	}
+	_, err = r.DB.Q(ctx).Exec(ctx, `INSERT INTO approval_policies (kind, steps, updated_at, updated_by) VALUES ($1,$2,$3,$4)
+		ON CONFLICT (kind) DO UPDATE SET steps=EXCLUDED.steps, updated_at=EXCLUDED.updated_at, updated_by=EXCLUDED.updated_by`,
+		kind, raw, m.Now.UTC().Truncate(time.Microsecond), m.Actor.UserID)
+	return database.MapError(err, "approval policy")
 }

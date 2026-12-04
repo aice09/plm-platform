@@ -279,3 +279,64 @@ owner decides how the two combine).
 **Consequences.** Adding a kind to the governance `Kinds` list also requires the OpenAPI `ApprovalKind`
 enum to list it (`TestOpenAPIEnumsMatchCode`). Schema changes for finance are forward-only in one
 migration file.
+## ADR-0015: Approval matrix (ordered steps with quorum)
+
+**Context.** Spec §11.6 names who must decide each change, sometimes more than one party in turn. Until now every
+kind had one step decided by `plm-approver` (BACKLOG GOV-2). The owner has not yet confirmed the §11.6 decision-makers.
+
+**Decision.** A policy is an ordered list of 1 to 5 steps per approval kind. Each step has a platform role and a
+quorum of 1 to 10 distinct approvers.
+
+- The policy is stored in `approval_policies`. A kind without a row uses the default: one step, `plm-approver`,
+  quorum 1. That default is the behaviour before this ADR, so current approvals are unchanged.
+- An approval copies its steps when it opens (`approvals.steps`) and keeps them. A later policy change never moves an
+  open approval to other steps.
+- An approve records a decision (`approval_decisions`, one per person per approval). When the quorum of the
+  current step is met, the next step opens and `required_role` becomes its role. The change executes, and the
+  approval becomes `EXECUTED`, only when the last step is met, in the same transaction as the last decision.
+- Separation of duties applies at every step: the requester and the project initiator never decide, and a person
+  who has already decided this approval cannot decide it again, even for another step. The database key on
+  `(approval_id, decided_by)` backs this rule.
+- A rejection at any step ends the approval and applies the reject effect.
+- The queue (`GET /v1/approvals`) shows a holder of a non-approver platform role the approvals whose current step
+  needs that role. `GET /v1/approvals/{id}` allows the current step's role.
+- Administrators read and replace policies through `/v1/admin/approval-policies`. A policy change is audited.
+  `plm-admin` cannot be a step role, so the administrator who edits policies does not decide them.
+
+**Consequences.** Steps use platform roles, not project roles or scopes. The §11.6 rows are not seeded, because
+they name business decision-makers that the owner has not confirmed. Approvals opened before migration 0098 have one
+step and no recorded decisions. Their decided status is unchanged. Policy changes are not published as outbox
+events, because the outbox references project events (see ADR-0016).
+
+## ADR-0016: Governance catalogs and administrative audit
+
+**Context.** Roles, classifications and project types are fixed in code or in SQL CHECK constraints. Spec §11.6 and
+§20 (role escalation, classification changes) need them to be administered and reviewed. The owner's classification
+taxonomy (GOV-4) has not been provided.
+
+**Decision.**
+
+- Project roles (`project_roles`) can be created, changed and deleted by administrators. System roles are the
+  platform's fixed definitions: they cannot be changed or deleted. A permission must be one of the authz
+  permissions. A role that a membership holds cannot be deleted (conflict). The role cache is dropped after each
+  committed change, so the next read sees it.
+- Classifications (`classifications`) replace the CHECK list on `projects.classification` (a foreign key now).
+  The four seeded values are system values: they keep their key, and cannot be deactivated. `RESTRICTED` drives
+  access control. The domain only checks the shape of a key. The application checks that the key is an active
+  catalog entry on create, on reclassification and at approval execution.
+- Project types (`project_types`) are checked on create and details update, normalized to upper case. `GENERAL` is
+  a system value. Project types already in the data that match the key format are seeded, so no current project
+  refers to an unknown type. Other types are refused on the next write that sets a type (422).
+- Every administrative change writes one row to `admin_audit` in the same transaction: actor, action, target,
+  reason, before and after state. The table is append-only.
+- All administration needs the `plm-admin` role (`authz.CanAdminister`).
+
+**Assumption (GOV-4 pending).** The owner has not confirmed the classification taxonomy. The seed is the existing
+four values and nothing else, so no business classification is invented. Administrators add values through the API.
+Until the owner confirms, the names and their order are provisional. When the owner confirms, add the agreed values
+and deactivate the ones that are not wanted. Do not rename `RESTRICTED`, which the access rules depend on.
+
+**Consequences.** Catalog changes are not project events. The journal and the outbox require a project, and their hash
+chain is per project. So catalog and policy changes are audited in `admin_audit` but not published to subscribers.
+This is a known gap; a coordinator decision is needed on an outbox for platform-level events. Role changes take
+effect in this instance at once and in other instances within the 30-second catalog cache TTL.

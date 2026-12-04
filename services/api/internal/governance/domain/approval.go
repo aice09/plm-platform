@@ -1,9 +1,11 @@
 // Package domain is the Governance and Approvals bounded context. Every
-// material change that needs a decision is an Approval: requested, decided by
-// an eligible approver (separation of duties), then executed exactly once.
+// material change that needs a decision is an Approval: requested, decided
+// step by step by eligible approvers (separation of duties), then executed
+// exactly once after its last step.
 package domain
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -14,13 +16,14 @@ import (
 const AggregateType = "approval"
 
 const (
-	EvRequested = "approval_requested"
-	EvDecided   = "approval_decided"
-	EvCancelled = "approval_cancelled"
-	EvExecuted  = "approval_executed"
+	EvRequested    = "approval_requested"
+	EvStepRecorded = "approval_step_recorded" // an approve that does not finish the approval
+	EvDecided      = "approval_decided"       // the final decision: approved or rejected
+	EvCancelled    = "approval_cancelled"
+	EvExecuted     = "approval_executed"
 )
 
-// Kind names the governed change. Policies (who decides) are keyed by kind.
+// Kind names the governed change. Policies (who decides, in which steps) are keyed by kind.
 type Kind string
 
 const (
@@ -40,6 +43,36 @@ const (
 var Kinds = []Kind{KindProjectApproval, KindReinstate, KindClose, KindReopen, KindPrimaryDepartment,
 	KindClassification, KindUnfreeze, KindExternalAccess, KindCrossOrgParticipation, KindBudgetChange, KindCostAllocation}
 
+// Limits of a policy. The steps of one approval are sequential.
+const (
+	MaxSteps  = 5
+	MaxQuorum = 10
+)
+
+var roleRE = regexp.MustCompile(`^plm-[a-z][a-z0-9-]{1,40}$`)
+
+// Step is one ordered decision of a policy: quorum distinct holders of Role must approve it.
+type Step struct {
+	Role   string `json:"role"`
+	Quorum int    `json:"quorum"`
+}
+
+// ValidateSteps checks the shape of a policy. Who may hold a role is decided by the application.
+func ValidateSteps(steps []Step) error {
+	if len(steps) < 1 || len(steps) > MaxSteps {
+		return kernel.Errf(kernel.CodeValidation, "a policy has 1 to %d steps", MaxSteps)
+	}
+	for i, s := range steps {
+		if !roleRE.MatchString(s.Role) {
+			return kernel.Errf(kernel.CodeValidation, "step %d: role must be a platform role like plm-approver", i+1)
+		}
+		if s.Quorum < 1 || s.Quorum > MaxQuorum {
+			return kernel.Errf(kernel.CodeValidation, "step %d: quorum must be between 1 and %d", i+1, MaxQuorum)
+		}
+	}
+	return nil
+}
+
 type Status string
 
 const (
@@ -50,6 +83,15 @@ const (
 	Executed  Status = "EXECUTED"
 )
 
+// Decision is one person's decision on one step of an approval.
+type Decision struct {
+	Step      int                `json:"step"`
+	DecidedBy kernel.ExternalRef `json:"decided_by"`
+	Decision  string             `json:"decision"` // APPROVE or REJECT
+	Reason    string             `json:"reason"`
+	DecidedAt time.Time          `json:"decided_at"`
+}
+
 type Approval struct {
 	ID             kernel.ID          `json:"id"`
 	ProjectID      kernel.ID          `json:"project_id"`
@@ -57,7 +99,9 @@ type Approval struct {
 	Status         Status             `json:"status"`
 	Payload        map[string]any     `json:"payload"`
 	Reason         string             `json:"reason"`
-	RequiredRole   string             `json:"required_role"`
+	RequiredRole   string             `json:"required_role"` // role of the current step
+	Steps          []Step             `json:"steps"`
+	CurrentStep    int                `json:"current_step"` // 1-based
 	RequestedBy    kernel.ExternalRef `json:"requested_by"`
 	RequestedAt    time.Time          `json:"requested_at"`
 	DecidedBy      kernel.ExternalRef `json:"decided_by,omitempty"`
@@ -65,12 +109,19 @@ type Approval struct {
 	DecisionReason string             `json:"decision_reason,omitempty"`
 	ExecutedAt     *time.Time         `json:"executed_at,omitempty"`
 	Version        int64              `json:"version"`
+	// Decisions is loaded for a single approval; list views leave it empty.
+	Decisions []Decision `json:"decisions,omitempty"`
 
-	pending []kernel.Event
+	pending    []kernel.Event
+	newDecided []Decision
 }
 
 func (a *Approval) PendingEvents() []kernel.Event { return a.pending }
 func (a *Approval) ClearEvents()                  { a.pending = nil }
+
+// NewDecisions returns the decisions made since the approval was loaded or last saved.
+func (a *Approval) NewDecisions() []Decision { return a.newDecided }
+func (a *Approval) ClearDecisions()          { a.newDecided = nil }
 
 func (a *Approval) record(m kernel.Meta, typ string, payload any) {
 	ev := m.NewEvent(AggregateType, a.ID, a.ProjectID, typ, payload)
@@ -78,25 +129,34 @@ func (a *Approval) record(m kernel.Meta, typ string, payload any) {
 	a.pending = append(a.pending, ev)
 }
 
-// Request opens a pending approval.
-func Request(projectID kernel.ID, kind Kind, payload map[string]any, requiredRole string, m kernel.Meta) (*Approval, error) {
+// Request opens a pending approval with the policy steps it is decided by.
+func Request(projectID kernel.ID, kind Kind, payload map[string]any, steps []Step, m kernel.Meta) (*Approval, error) {
 	if !slices.Contains(Kinds, kind) {
 		return nil, kernel.Errf(kernel.CodeValidation, "unknown approval kind %q", kind)
 	}
 	if strings.TrimSpace(m.Reason) == "" {
 		return nil, kernel.Errf(kernel.CodeValidation, "a request needs a reason")
 	}
+	if err := ValidateSteps(steps); err != nil {
+		return nil, err
+	}
 	if payload == nil {
 		payload = map[string]any{}
 	}
 	a := &Approval{ID: kernel.NewID(), ProjectID: projectID, Kind: kind, Status: Pending, Payload: payload,
-		Reason: m.Reason, RequiredRole: requiredRole, RequestedBy: m.Actor.UserID, RequestedAt: m.Now, Version: 1}
-	a.record(m, EvRequested, map[string]any{"kind": kind, "payload": payload, "required_role": requiredRole})
+		Reason: m.Reason, RequiredRole: steps[0].Role, Steps: slices.Clone(steps), CurrentStep: 1,
+		RequestedBy: m.Actor.UserID, RequestedAt: m.Now, Version: 1}
+	a.record(m, EvRequested, map[string]any{"kind": kind, "payload": payload, "required_role": a.RequiredRole,
+		"steps": steps})
 	return a, nil
 }
 
-// Decide records the decision. Eligibility (role, separation of duties) is
-// checked by the application layer before calling this.
+// Decide records a decision on the current step. Eligibility (role, separation of duties
+// against the requester and initiator) is checked by the application layer before calling this.
+//
+// A rejection ends the approval. An approval counts toward the quorum of the current step;
+// when the quorum is met the next step opens, and only when the last step is met does the
+// approval become Approved. The caller executes the change exactly when Status is Approved.
 func (a *Approval) Decide(approve bool, m kernel.Meta) error {
 	if a.Status != Pending {
 		return kernel.Errf(kernel.CodeInvalidTransition, "approval is already %s", a.Status)
@@ -104,15 +164,53 @@ func (a *Approval) Decide(approve bool, m kernel.Meta) error {
 	if !approve && strings.TrimSpace(m.Reason) == "" {
 		return kernel.Errf(kernel.CodeValidation, "a rejection needs a reason")
 	}
-	at := m.Now
-	a.Status = Rejected
-	if approve {
-		a.Status = Approved
+	for _, d := range a.Decisions {
+		if d.DecidedBy == m.Actor.UserID {
+			return kernel.Errf(kernel.CodeForbidden, "separation of duties: you already decided this approval")
+		}
 	}
-	a.DecidedBy, a.DecidedAt, a.DecisionReason = m.Actor.UserID, &at, m.Reason
+	at := m.Now
+	d := Decision{Step: a.CurrentStep, DecidedBy: m.Actor.UserID, Decision: "REJECT", Reason: m.Reason, DecidedAt: at}
+	if approve {
+		d.Decision = "APPROVE"
+	}
+	a.Decisions = append(a.Decisions, d)
+	a.newDecided = append(a.newDecided, d)
 	a.Version++
-	a.record(m, EvDecided, map[string]any{"decision": a.Status})
+
+	if !approve {
+		a.Status = Rejected
+		a.DecidedBy, a.DecidedAt, a.DecisionReason = m.Actor.UserID, &at, m.Reason
+		a.record(m, EvDecided, map[string]any{"decision": a.Status, "step": a.CurrentStep})
+		return nil
+	}
+	step, count := a.CurrentStep, a.approvalsOf(a.CurrentStep)
+	quorum := a.Steps[a.CurrentStep-1].Quorum
+	if count < quorum {
+		a.record(m, EvStepRecorded, map[string]any{"step": step, "approvals": count, "quorum": quorum})
+		return nil
+	}
+	if a.CurrentStep < len(a.Steps) {
+		a.CurrentStep++
+		a.RequiredRole = a.Steps[a.CurrentStep-1].Role
+		a.record(m, EvStepRecorded, map[string]any{"step": step, "approvals": count, "quorum": quorum,
+			"next_step": a.CurrentStep, "required_role": a.RequiredRole})
+		return nil
+	}
+	a.Status = Approved
+	a.DecidedBy, a.DecidedAt, a.DecisionReason = m.Actor.UserID, &at, m.Reason
+	a.record(m, EvDecided, map[string]any{"decision": a.Status, "step": step})
 	return nil
+}
+
+func (a *Approval) approvalsOf(step int) int {
+	n := 0
+	for _, d := range a.Decisions {
+		if d.Step == step && d.Decision == "APPROVE" {
+			n++
+		}
+	}
+	return n
 }
 
 // Cancel withdraws a pending request (by its requester).

@@ -3,8 +3,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
@@ -190,4 +193,49 @@ func (c *Catalog) Roles(ctx context.Context) (map[string]domain.Role, error) {
 	}
 	c.roles, c.loaded = roles, time.Now()
 	return roles, nil
+}
+
+var _ application.RoleStore = (*Catalog)(nil)
+
+// Insert implements application.RoleStore. System is never set by the API.
+func (c *Catalog) Insert(ctx context.Context, r domain.Role) error {
+	_, err := c.DB.Q(ctx).Exec(ctx, `INSERT INTO project_roles (key, name, permissions, external_allowed, system)
+		VALUES ($1,$2,$3,$4,false)`, r.Key, r.Name, r.Permissions, r.ExternalAllowed)
+	return database.MapError(err, "role")
+}
+
+// Update implements application.RoleStore; system roles are never matched.
+func (c *Catalog) Update(ctx context.Context, r domain.Role) error {
+	tag, err := c.DB.Q(ctx).Exec(ctx, `UPDATE project_roles SET name=$2, permissions=$3, external_allowed=$4
+		WHERE key=$1 AND NOT system`, r.Key, r.Name, r.Permissions, r.ExternalAllowed)
+	if err != nil {
+		return database.MapError(err, "role")
+	}
+	if tag.RowsAffected() == 0 {
+		return kernel.Errf(kernel.CodeNotFound, "role %s not found or is a system role", r.Key)
+	}
+	return nil
+}
+
+// Delete implements application.RoleStore; a role that memberships hold is a conflict.
+func (c *Catalog) Delete(ctx context.Context, key string) error {
+	tag, err := c.DB.Q(ctx).Exec(ctx, `DELETE FROM project_roles WHERE key=$1 AND NOT system`, key)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23503" {
+		return kernel.Errf(kernel.CodeConflict, "role %s is held by project members", key)
+	}
+	if err != nil {
+		return database.MapError(err, "role")
+	}
+	if tag.RowsAffected() == 0 {
+		return kernel.Errf(kernel.CodeNotFound, "role %s not found", key)
+	}
+	return nil
+}
+
+// Invalidate drops the cached catalog so the next read sees a committed change.
+func (c *Catalog) Invalidate() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.roles = nil
 }

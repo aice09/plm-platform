@@ -1,6 +1,9 @@
 package kernel
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // UnitOfWork runs fn atomically: every repository call made with the ctx passed
 // to fn joins one database transaction, including event and outbox writes.
@@ -22,3 +25,20 @@ func WithCorrelationID(ctx context.Context, id string) context.Context {
 }
 
 func CorrelationID(ctx context.Context) string { v, _ := ctx.Value(corrKey{}).(string); return v }
+
+// AuditEntry records an administrative change to governance configuration
+// (policies, roles, classifications, project types). It is not a project event.
+type AuditEntry struct {
+	OccurredAt    time.Time
+	Actor         Actor
+	Action        string
+	Target        string
+	Reason        string
+	Before, After any
+	CorrelationID string
+}
+
+// Auditor appends audit entries in the caller's unit of work.
+type Auditor interface {
+	Audit(ctx context.Context, e AuditEntry) error
+}
