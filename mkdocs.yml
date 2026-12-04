@@ -40,6 +40,7 @@ nav:
       - Bounded contexts: architecture/bounded-contexts.md
       - Context map: architecture/context-map.md
       - Data model: architecture/data-model.md
+      - Finance: architecture/finance.md
       - Integrations: architecture/integrations.md
       - Security: architecture/security.md
       - Decisions: architecture/decisions/index.md

@@ -15,7 +15,7 @@ PLM provides one trusted record for each project: its identity, provenance, curr
 | Organizations and departments | Partially implemented | Read-only directory endpoints for organizations, departments and users. No affected-project view. |
 | Membership and roles | Implemented | Add, list (including historical view), remove, role catalog. Member PATCH is not implemented. |
 | Departments and participation | Partially implemented | Join and leave, list. Cross-organization joins need a `participation.cross_org` approval. No budget or resource effects. see BACKLOG |
-| Finance | Not implemented yet | Only the original budget amount and currency are stored at initiation. see BACKLOG |
+| Finance | Partially implemented | Budgets with original and revised versions (governed change requests) and effective-dated cost allocations by cost center. Actuals, commitments and forecasts are not implemented (FIN-3). No web UI. see BACKLOG |
 | Resources | Not implemented yet | No RMS integration. see BACKLOG |
 | Governance | Partially implemented | Proposal approvals, change requests, responsibility handover, governance freeze. Transfer requests are not implemented. |
 | Audit and history | Implemented | Journal per project, event lookup, point-in-time state, integrity check. Export is not implemented. |

@@ -19,6 +19,7 @@ records are never rewritten. A superseding record links back.
 | [0011](#adr-0011-first-deployment-target) | First deployment target | Accepted |
 | [0012](#adr-0012-department-participation) | Department participation | Accepted |
 | [0013](#adr-0013-json-wire-format) | JSON wire format | Accepted |
+| [0014](#adr-0014-finance-budgets-and-cost-allocations) | Finance: budgets and cost allocations | Proposed |
 
 ---
 
@@ -220,3 +221,59 @@ an exclusion constraint against overlapping periods.
 explicit struct tags; Go field names never reach the wire. Journal events use `id`, `type`,
 `occurred_at`, … and omit empty optional strings. Set before the first release, so no client is broken.
 `services/api/tests/openapi_test.go` fails when the OpenAPI schemas and the Go tags drift.
+
+## ADR-0014: Finance: budgets and cost allocations
+
+**Status: Proposed.** The spec (§8, §9, Phase 5) does not decide the points below. Each one is an
+assumption, chosen as the most conservative option. The owner can change any of them; a change
+supersedes the matching bullet with a new record.
+
+**Context.** FIN-1 and FIN-2 need budgets with versions, governed changes and effective-dated cost
+allocations. Spec §9 says budgets are financial limits, not quotas, and that old values are never
+rewritten.
+
+**Decision.** `internal/finance` is its own bounded context. Budgets and allocation plans are
+append-only in the database. Changes are governed by the `finance.budget_change` and
+`finance.cost_allocation` approval kinds, which execute in the approval transaction (ADR-0007).
+
+- Assumption: money is an integer count of minor units with an ISO 4217 code. Only the code's shape
+  (`^[A-Z]{3}$`) is checked. The code is not checked against the ISO list, and the minor-unit exponent is
+  not checked.
+- Assumption: one budget per project. Its currency is fixed, and the database refuses to change the currency or the
+  project of an existing budget. No exchange rates.
+- Assumption: the original budget is approved through the same path as a revision. A change with
+  `base_version` 0 creates version 1 when the project has no budget. A stale `base_version` is refused,
+  both when requested and when executed. A revision must change the amount. Amounts must be positive.
+- Assumption: every budget change carries an impact assessment, which is free text written by the requester
+  (max 2000 characters). The approval payload also records the previous amount and the delta, computed when the
+  request is made. The platform does not assess the impact on other budgets or resources.
+- Assumption: at most one pending budget change and one pending cost allocation change per project. This
+  follows the existing governance rule (`approvals_one_pending`); no migration exemption was added.
+- Assumption: allocations are percentages only, in basis points (1 to 10000). Every plan's lines total
+  exactly 10000, checked by the domain and by deferred database triggers on the plan and on each line. Allocation
+  by amount is not supported.
+- Assumption: a plan has at most 50 lines (1 to 50). The 50-line cap is a conservative guess, not a spec number.
+  The domain refuses more, and a deferred database trigger refuses more too. The owner can raise it.
+- Assumption: a plan replaces the previous plan in full from its approval time. It is never backdated, and
+  the previous plan is closed at that instant.
+- Assumption: each line records the organization and department that were current when the plan was
+  approved, and the department must be active then. Attribution is never recomputed after a primary
+  department transfer.
+- Assumption: cost centers are opaque references of up to 64 characters. No source system exists to
+  validate them.
+- Assumption: finance requests use the existing `finance.request` permission (owner and manager); reads
+  use `finance.read`. No new roles are added. The approval decision keeps the platform approver role until
+  GOV-2 adds approval matrices.
+- Assumption: frozen or non-editable projects refuse requests (423 or 409) and refuse execution, which then
+  leaves the approval pending.
+- Assumption: approval payloads store integers as decimal strings, so no money passes through floats.
+- Assumption: RMS quota is not modelled here. Budget is never used as a quota.
+- Not decided: actuals, commitments, forecasts and remaining budget (FIN-3). No port or adapter exists.
+
+**Alternatives considered.** Direct writes to the budget by the project owner (rejected: spec §9 requires a
+formal change with approval). Amount-based allocations stored alongside percentages (deferred until the
+owner decides how the two combine).
+
+**Consequences.** Adding a kind to the governance `Kinds` list also requires the OpenAPI `ApprovalKind`
+enum to list it (`TestOpenAPIEnumsMatchCode`). Schema changes for finance are forward-only in one
+migration file.

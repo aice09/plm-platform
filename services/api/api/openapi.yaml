@@ -33,6 +33,7 @@ tags:
   - name: Departments
   - name: History
   - name: Approvals
+  - name: Finance
   - name: Directory
   - name: Platform
 paths:
@@ -574,6 +575,138 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Participation'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+  /v1/projects/{ref}/budgets:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Finance]
+      operationId: getProjectBudget
+      summary: The project's budget as of an instant (now by default). Shows the current approved version and the versions in effect. Budget is a financial limit, not an RMS quota.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: at
+          in: query
+          required: false
+          description: RFC 3339 instant for a point-in-time view.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: The budget.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{ref}/budget-change-requests:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    post:
+      tags: [Finance]
+      operationId: requestBudgetChange
+      summary: Request a new budget amount with an impact assessment. Applied atomically when an approver approves it; a rejected change leaves the budget unchanged. Requires finance.request.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetChangeRequest'
+      responses:
+        "202":
+          description: Accepted; the approval is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+  /v1/projects/{ref}/cost-allocations:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Finance]
+      operationId: listProjectCostAllocations
+      summary: Cost allocation lines in effect now, or at an instant (at). Each line keeps the organization and department it was allocated to, so history stays attributed after a primary department transfer.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: at
+          in: query
+          required: false
+          description: RFC 3339 instant for a point-in-time view.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Allocation lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostAllocationList'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{ref}/cost-allocation-requests:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    post:
+      tags: [Finance]
+      operationId: requestCostAllocation
+      summary: Request a complete replacement cost allocation. Lines total exactly 100% (10000 basis points). Accepted (202) and applied only when an approver approves it. Requires finance.request.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CostAllocationRequest'
+      responses:
+        "202":
+          description: Accepted; the approval is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
         "401":
           $ref: '#/components/responses/Unauthorized'
         "403":
@@ -1679,6 +1812,155 @@ components:
         reason:
           type: string
           minLength: 1
+    BudgetVersion:
+      type: object
+      required: [budget_id, version_no, kind, amount_minor, currency, effective_from, approval_ref, reason, impact_assessment, created_at]
+      additionalProperties: false
+      properties:
+        budget_id:
+          type: string
+          format: uuid
+        version_no:
+          type: integer
+          minimum: 1
+          description: 1 is the original approved budget; later versions are revisions. Never rewritten.
+        kind:
+          type: string
+          enum: [ORIGINAL, REVISED]
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Amount in minor units of the currency (for example cents). Never a float.
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 alphabetic code; fixed for the life of the budget.
+        effective_from:
+          type: string
+          format: date-time
+        approval_ref:
+          type: string
+          description: Approval that applied this version.
+        reason:
+          type: string
+        impact_assessment:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    BudgetView:
+      type: object
+      required: [project_id, as_of, versions]
+      additionalProperties: false
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        as_of:
+          type: string
+          format: date-time
+        budget_id:
+          type: string
+          format: uuid
+        currency:
+          type: string
+        current:
+          $ref: '#/components/schemas/BudgetVersion'
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetVersion'
+    BudgetChangeRequest:
+      type: object
+      required: [amount_minor, currency, base_version, impact_assessment, reason]
+      additionalProperties: false
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        base_version:
+          type: integer
+          minimum: 0
+          description: The current version the requester saw; 0 when the project has no budget yet.
+        impact_assessment:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        reason:
+          type: string
+          minLength: 1
+    CostAllocation:
+      type: object
+      required: [plan_id, cost_center, organization_id, department_id, basis_points, valid_from, approval_ref, set_by, reason]
+      additionalProperties: false
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+        cost_center:
+          type: string
+          maxLength: 64
+        organization_id:
+          type: string
+          description: Organization of the department when the plan was approved.
+        department_id:
+          type: string
+        basis_points:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+        approval_ref:
+          type: string
+        set_by:
+          type: string
+        reason:
+          type: string
+    CostAllocationList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostAllocation'
+    CostAllocationRequest:
+      type: object
+      required: [lines, reason]
+      additionalProperties: false
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [cost_center, department_id, basis_points]
+            additionalProperties: false
+            properties:
+              cost_center:
+                type: string
+                minLength: 1
+                maxLength: 64
+              department_id:
+                type: string
+              basis_points:
+                type: integer
+                minimum: 1
+                maximum: 10000
+        reason:
+          type: string
+          minLength: 1
     Approval:
       type: object
       required: [id, project_id, kind, status, payload, reason, required_role, requested_by, requested_at, version]
@@ -1730,6 +2012,8 @@ components:
         - project.unfreeze
         - membership.external_access
         - participation.cross_org
+        - finance.budget_change
+        - finance.cost_allocation
     ApprovalStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXECUTED]

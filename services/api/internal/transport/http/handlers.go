@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	fapp "github.com/aice09/plm-platform/services/api/internal/finance/application"
 	gapp "github.com/aice09/plm-platform/services/api/internal/governance/application"
 	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
 	"github.com/aice09/plm-platform/services/api/internal/identity"
@@ -29,6 +30,7 @@ type Handlers struct {
 	Projects    *papp.Service
 	Members     *mapp.Service
 	Department  *ptapp.Service
+	Finance     *fapp.Service
 	Governance  *gapp.Service
 	GovRepo     gapp.Repository
 	Directory   organization.Directory
@@ -53,6 +55,10 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("GET /v1/projects/{ref}/departments", a(h.listDepartments))
 	mux.HandleFunc("POST /v1/projects/{ref}/departments", a(h.joinDepartment))
 	mux.HandleFunc("POST /v1/projects/{ref}/departments/{department_id}/leave", a(h.leaveDepartment))
+	mux.HandleFunc("GET /v1/projects/{ref}/budgets", a(h.budgets))
+	mux.HandleFunc("POST /v1/projects/{ref}/budget-change-requests", a(h.requestBudgetChange))
+	mux.HandleFunc("GET /v1/projects/{ref}/cost-allocations", a(h.costAllocations))
+	mux.HandleFunc("POST /v1/projects/{ref}/cost-allocation-requests", a(h.requestCostAllocation))
 	mux.HandleFunc("GET /v1/projects/{ref}/history", a(h.history))
 	mux.HandleFunc("GET /v1/projects/{ref}/history/at", a(h.historyAt))
 	mux.HandleFunc("GET /v1/projects/{ref}/integrity", a(h.integrity))

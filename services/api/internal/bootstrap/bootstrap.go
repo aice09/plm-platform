@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
+	fpg "github.com/aice09/plm-platform/services/api/internal/finance/adapters/postgres"
+	fapp "github.com/aice09/plm-platform/services/api/internal/finance/application"
 	gpg "github.com/aice09/plm-platform/services/api/internal/governance/adapters/postgres"
 	gapp "github.com/aice09/plm-platform/services/api/internal/governance/application"
 	"github.com/aice09/plm-platform/services/api/internal/identity"
@@ -37,6 +39,7 @@ type App struct {
 	Projects   *papp.Service
 	Members    *mapp.Service
 	Department *ptapp.Service
+	Finance    *fapp.Service
 	Governance *gapp.Service
 	GovRepo    *gpg.Repository
 	ProjRepo   *ppg.Repository
@@ -72,8 +75,9 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 		Authz: az, Approvals: gov, Clock: clock}
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Projects = projectFacts{repo: projRepo, az: az}
-	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts}
-	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Governance: gov,
+	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
+	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts, "finance": fin}
+	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
 		GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
 
@@ -102,7 +106,7 @@ func (f projectFacts) CanRead(ctx context.Context, sub identity.Subject, id kern
 
 // HTTPHandler builds the API handler.
 func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator) http.Handler {
-	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Governance: a.Governance, GovRepo: a.GovRepo,
+	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Finance: a.Finance, Governance: a.Governance, GovRepo: a.GovRepo,
 		Directory: a.Directory, Chain: a.DB, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
 			"talaan": func(ctx context.Context) error {
