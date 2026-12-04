@@ -1,0 +1,159 @@
+# API overview
+
+The API is a versioned REST API under the `/v1` prefix, served by `plm serve` on `PLM_HTTP_ADDR` (default `:8080`). Every endpoint under `/v1` requires a bearer token. The formal contract is the OpenAPI document; see [OpenAPI contract](openapi.md). This page is the summary reference for the endpoints the server implements.
+
+Examples use `https://plm.example.org` as the base URL. The real base URL depends on how the service is exposed; see [Helm chart](../deployment/helm.md).
+
+## Authentication and headers
+
+| Header | Direction | Meaning |
+|---|---|---|
+| `Authorization: Bearer <token>` | request | Required. Access token from the OIDC issuer. |
+| `X-Correlation-ID` | both | Optional request ID (up to 64 characters). Generated when missing or too long. Always echoed in the response and included in errors and logs. |
+| `Idempotency-Key` | request, `POST` only | Optional. Up to 128 characters. See below. |
+| `If-Match` | request | Optional on project updates and lifecycle actions. The project version as an integer, quoted or unquoted. |
+| `ETag` | response | Project responses carry the version as a quoted integer. |
+| `Location` | response | On `201` for project creation. |
+| `Idempotent-Replayed: true` | response | Set when a stored response is replayed. |
+
+Requests are limited to 1 MiB. Request bodies must be JSON. Unknown fields are refused with `422`.
+
+## Errors
+
+Errors use one envelope:
+
+```json
+{
+  "error": {
+    "code": "invalid_transition",
+    "message": "cannot activate a project that is DRAFT (allowed: [submit cancel])",
+    "correlation_id": "6f1c2a1e-0000-4000-8000-000000000000"
+  }
+}
+```
+
+| HTTP status | Code | When |
+|---|---|---|
+| 401 | `unauthenticated` | Missing or invalid token |
+| 403 | `forbidden` | Authenticated, but not allowed (role, separation of duties, inactive subject, not in directory) |
+| 404 | `not_found` | Unknown resource, or a project the caller cannot read |
+| 409 | `conflict` | Duplicate or overlapping record, or an approval of the same kind is already pending |
+| 409 | `invalid_transition` | The lifecycle action is not allowed from the current state |
+| 409 | `approval_required` | The action needs an approval; use the change request endpoint |
+| 412 | `version_mismatch` | `If-Match` does not match the current version, or the project changed concurrently |
+| 422 | `validation_failed` | Invalid input, unknown field, or a rule was broken |
+| 404 | `not_found` | Also returned for an unknown lifecycle action name |
+| 423 | `governance_frozen` | The project is under a governance freeze |
+| 503 | `dependency_unavailable` | Talaan or another dependency cannot be reached |
+| 500 | `internal` | Unclassified failure. Quote the correlation ID when reporting it. |
+
+The `message` field is for people. Clients should branch on `code` and the HTTP status.
+
+## Idempotency
+
+A `POST` with an `Idempotency-Key` is recorded per authenticated user and key:
+
+- A repeat with the same key and the same method, path and body returns the stored response, including its status, with `Idempotent-Replayed: true`.
+- A repeat with the same key and a different body returns `422`.
+- A repeat while the first request is still running returns `409`.
+- If the first request failed with a server error (`5xx`), the key is released so the client can retry.
+
+## Pagination
+
+List endpoints return `{"items": [...], "next_cursor": "..."}`. Pass `next_cursor` back as `cursor` to get the next page. The field is absent on the last page.
+
+| Endpoint | Default limit | Maximum | Cursor |
+|---|---|---|---|
+| `GET /v1/projects` | 50 | 200 | project code of the last item |
+| `GET /v1/approvals` | 50 | 200 | approval ID of the last item |
+| `GET /v1/projects/{ref}/history` | 100 | 500 | sequence number of the last event |
+
+## Dates
+
+Timestamps are RFC 3339 (for example `2026-12-05T09:00:00Z`). Query parameters `at`, `timestamp`, and body fields `valid_from` and `valid_until` accept RFC 3339 values.
+
+## Project references
+
+Endpoints that take `{ref}` accept either the project UUID or the project code (for example `PRJ-2026-0001`). A reference the caller cannot read returns `404`.
+
+## Endpoints
+
+| Method and path | Purpose |
+|---|---|
+| `GET /v1/me` | Current subject: user ID, username, relationship, organization, department, active flag, platform roles |
+| `GET /v1/projects` | List visible projects. Filters: `status`, `owner_organization_id`, `department_id`, `classification`, `q` (name or code), `cursor`, `limit` |
+| `POST /v1/projects` | Create a project in `DRAFT` (`201`) |
+| `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller |
+| `PATCH /v1/projects/{ref}` | Update `name`, `description`, `objective` or `type`. Honors `If-Match`. |
+| `POST /v1/projects/{ref}/{action}` | Lifecycle action (see the list below). Optional body `{"reason": "..."}`. Honors `If-Match`. |
+| `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Optional `reason`. |
+| `POST /v1/projects/{ref}/reject` | Reject the pending proposal. Requires `reason`. |
+| `POST /v1/projects/{ref}/responsibilities` | Hand over `sponsor`, `manager` or `technical_lead`: body `{"responsibility", "user_id", "reason"}` |
+| `POST /v1/projects/{ref}/freeze` | Place a governance freeze. Body `{"reason"}`. Approvers and admins only. |
+| `POST /v1/projects/{ref}/change-requests` | Open a governed change: body `{"kind", "payload", "reason"}`. Returns `201` with the approval. |
+| `GET /v1/projects/{ref}/members` | Members. Query: `at` (effective at an instant), `include_ended=true`. |
+| `POST /v1/projects/{ref}/members` | Add a member: body `user_id`, `role`, optional `valid_from`, `valid_until`, `sponsor_id`, `justification`, `reason`. `201` for internal users, `202` with an approval for external users. |
+| `DELETE /v1/projects/{ref}/members/{id}` | End a membership. Reason in the query string: `?reason=...` (required). |
+| `GET /v1/projects/{ref}/departments` | Department participations of the project |
+| `POST /v1/projects/{ref}/departments` | Join a department: body `department_id`, `purpose` (required), optional `valid_from` and `valid_until`. A department of another organization returns `202` with an approval. |
+| `POST /v1/projects/{ref}/departments/{department_id}/leave` | End a participation: body `reason` (required) |
+| `GET /v1/projects/{ref}/history` | Journal events, oldest first. Query: `cursor`, `limit`. |
+| `GET /v1/projects/{ref}/history/at` | Project state and members at `timestamp` (required, RFC 3339) |
+| `GET /v1/projects/{ref}/integrity` | Hash-chain check of the journal. Auditors and admins only. |
+| `GET /v1/events/{id}` | One journal event, if the caller can read its project |
+| `GET /v1/approvals` | Approval queue. Filters: `status`, `project`, `cursor`, `limit`. |
+| `GET /v1/approvals/{id}` | One approval |
+| `POST /v1/approvals/{id}/decision` | Body `{"decision": "approve" or "reject", "reason"}` |
+| `POST /v1/approvals/{id}/cancel` | Requester cancels a pending approval. Optional `reason`. |
+| `GET /v1/roles` | Project role catalog |
+| `GET /v1/directory/organizations` | Organizations from the directory |
+| `GET /v1/directory/organizations/{id}/departments` | Departments of one organization |
+| `GET /v1/directory/users?q=...` | User search for internal users. `q` needs at least 2 characters. Returns up to 20 results. |
+| `GET /v1/integrations/health` | Status of `postgres` and `talaan`. `200` when all are ok, otherwise `503`. |
+
+### Lifecycle actions
+
+`{action}` in `POST /v1/projects/{ref}/{action}` may be one of:
+
+`submit`, `withdraw`, `start_review`, `return`, `activate`, `hold`, `resume`, `suspend`, `start_closure`, `abort_closure`, `archive`, `cancel`.
+
+Actions that need an approval (`approve`, `reject`, `reinstate`, `close`, `reopen`) return `409` with `approval_required` when called here. Use the endpoints above. An unknown action returns `404`. Lifecycle rules are in [Lifecycle](../product/lifecycle.md).
+
+### Examples
+
+Create a project:
+
+```bash
+curl -s -X POST https://plm.example.org/v1/projects \
+  -H "Authorization: Bearer $PLM_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: create-atlas-001" \
+  -d '{
+    "name": "Atlas",
+    "objective": "Map the research data estate",
+    "justification": "Needed for the 2027 plan",
+    "classification": "INTERNAL",
+    "owner_organization_id": "<talaan organization id>",
+    "primary_department_id": "<talaan department id>",
+    "sponsor_id": "<talaan user id>"
+  }'
+```
+
+Submit with optimistic concurrency:
+
+```bash
+curl -s -X POST https://plm.example.org/v1/projects/PRJ-2026-0001/submit \
+  -H "Authorization: Bearer $PLM_TOKEN" \
+  -H "If-Match: \"1\""
+```
+
+Expected result for the create request: `201` with the project JSON, including `code`, `status` set to `DRAFT`, and `origin`. The `ETag` header holds the version.
+
+## Not implemented yet
+
+The following endpoints from specification section 16 do not exist: `PATCH /v1/projects/{ref}/members/{id}`; the department endpoints (`GET` and `POST /v1/projects/{ref}/departments` and the leave action); the budget endpoints (`GET /v1/projects/{ref}/budgets` and `POST /v1/projects/{ref}/budget-change-requests`); the resource endpoints (`GET /v1/projects/{ref}/resources` and `POST /v1/projects/{ref}/resource-requests`); all transfer request endpoints; the relationship endpoints (`GET` and `POST /v1/projects/{ref}/relationships`); and `POST /v1/integrations/reconcile`. The implemented paths use `{ref}` where the specification uses `{project_id}`. see BACKLOG
+
+## Related
+
+- [Security](../architecture/security.md)
+- [Workflows](../workflows/project-initiation.md)

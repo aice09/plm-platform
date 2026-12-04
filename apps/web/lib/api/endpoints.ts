@@ -1,0 +1,62 @@
+import "server-only";
+import { cache } from "react";
+import { plm } from "@/lib/api/server";
+import type {
+  Approval,
+  Department,
+  DirectoryUser,
+  Me,
+  Membership,
+  Organization,
+  Page,
+  ProjectState,
+  ProjectView,
+  Role,
+  StateAtResponse,
+  JournalEvent,
+} from "@/lib/api/types";
+import { orEmpty } from "@/lib/api/types";
+
+// Read-only server-side loaders. Mutations live in the feature actions files.
+
+// cache(): layout and page share one API call per request.
+export const getMe = cache(() => plm<Me>("/v1/me"));
+
+export const listProjects = (q: { q?: string; status?: string; cursor?: string; limit?: number }) =>
+  plm<Page<ProjectState>>("/v1/projects", { query: q });
+
+export const getProject = cache((ref: string) => plm<ProjectView>(`/v1/projects/${encodeURIComponent(ref)}`));
+
+export const listMembers = async (ref: string, opts: { at?: string; includeEnded?: boolean } = {}) => {
+  const page = await plm<{ items: Membership[] | null }>(`/v1/projects/${encodeURIComponent(ref)}/members`, {
+    query: { at: opts.at, include_ended: opts.includeEnded ? "true" : undefined },
+  });
+  return orEmpty(page.items);
+};
+
+export const listHistory = (ref: string, cursor?: string) =>
+  plm<Page<JournalEvent>>(`/v1/projects/${encodeURIComponent(ref)}/history`, { query: { cursor } });
+
+export const getStateAt = (ref: string, timestamp: string) =>
+  plm<StateAtResponse>(`/v1/projects/${encodeURIComponent(ref)}/history/at`, { query: { timestamp } });
+
+export const listApprovals = (q: { status?: string; project?: string; cursor?: string; limit?: number }) =>
+  plm<Page<Approval>>("/v1/approvals", { query: q });
+
+export const getRoles = async (): Promise<Role[]> => {
+  // The API returns a map keyed by role key.
+  const map = await plm<Record<string, Role>>("/v1/roles");
+  return Object.values(map).sort((a, b) => a.name.localeCompare(b.name));
+};
+
+export const listOrganizations = async (): Promise<Organization[]> =>
+  orEmpty((await plm<{ items: Organization[] | null }>("/v1/directory/organizations")).items);
+
+export const listDepartments = async (orgId: string): Promise<Department[]> =>
+  orEmpty(
+    (await plm<{ items: Department[] | null }>(`/v1/directory/organizations/${encodeURIComponent(orgId)}/departments`))
+      .items,
+  );
+
+export const searchUsers = async (q: string): Promise<DirectoryUser[]> =>
+  orEmpty((await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", { query: { q } })).items);

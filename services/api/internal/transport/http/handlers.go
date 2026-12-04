@@ -12,6 +12,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	mapp "github.com/aice09/plm-platform/services/api/internal/membership/application"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
+	ptapp "github.com/aice09/plm-platform/services/api/internal/participation/application"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
 	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
 )
@@ -27,6 +28,7 @@ type HealthCheck func(ctx context.Context) error
 type Handlers struct {
 	Projects    *papp.Service
 	Members     *mapp.Service
+	Department  *ptapp.Service
 	Governance  *gapp.Service
 	GovRepo     gapp.Repository
 	Directory   organization.Directory
@@ -48,6 +50,9 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("GET /v1/projects/{ref}/members", a(h.listMembers))
 	mux.HandleFunc("POST /v1/projects/{ref}/members", a(h.addMember))
 	mux.HandleFunc("DELETE /v1/projects/{ref}/members/{id}", a(h.removeMember))
+	mux.HandleFunc("GET /v1/projects/{ref}/departments", a(h.listDepartments))
+	mux.HandleFunc("POST /v1/projects/{ref}/departments", a(h.joinDepartment))
+	mux.HandleFunc("POST /v1/projects/{ref}/departments/{department_id}/leave", a(h.leaveDepartment))
 	mux.HandleFunc("GET /v1/projects/{ref}/history", a(h.history))
 	mux.HandleFunc("GET /v1/projects/{ref}/history/at", a(h.historyAt))
 	mux.HandleFunc("GET /v1/projects/{ref}/integrity", a(h.integrity))
@@ -377,6 +382,75 @@ func (h *Handlers) removeMember(w http.ResponseWriter, r *http.Request, sub iden
 		return err
 	}
 	writeJSON(w, 200, ms)
+	return nil
+}
+
+func (h *Handlers) listDepartments(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	id, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	at, err := parseTime(r.URL.Query().Get("at"), "at")
+	if err != nil {
+		return err
+	}
+	ps, err := h.Department.List(r.Context(), sub, id, at)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"items": ps})
+	return nil
+}
+
+func (h *Handlers) joinDepartment(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b struct {
+		DepartmentID string `json:"department_id"`
+		Purpose      string `json:"purpose"`
+		ValidFrom    string `json:"valid_from"`
+		ValidUntil   string `json:"valid_until"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	id, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	from, err := parseTime(b.ValidFrom, "valid_from")
+	if err != nil {
+		return err
+	}
+	until, err := parseTime(b.ValidUntil, "valid_until")
+	if err != nil {
+		return err
+	}
+	res, err := h.Department.Join(r.Context(), sub, id, ptapp.JoinInput{DepartmentID: kernel.ExternalRef(b.DepartmentID),
+		Purpose: b.Purpose, ValidFrom: from, ValidUntil: until})
+	if err != nil {
+		return err
+	}
+	status := 201
+	if res.Approval != nil {
+		status = 202 // accepted: a cross-organization join waits for an approval
+	}
+	writeJSON(w, status, res)
+	return nil
+}
+
+func (h *Handlers) leaveDepartment(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b reasonReq
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	id, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	p, err := h.Department.Leave(r.Context(), sub, id, kernel.ExternalRef(r.PathValue("department_id")), b.Reason)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, p)
 	return nil
 }
 

@@ -15,6 +15,9 @@ Egress: DNS plus destinations that have a non-empty "to" in values.
 - to:
     - namespaceSelector:
         {{- toYaml .Values.networkPolicy.dnsNamespaceSelector | nindent 8 }}
+    {{- with .Values.networkPolicy.dnsExtraPeers }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
   ports:
     - port: 53
       protocol: UDP
@@ -64,7 +67,6 @@ spec:
     {{- include "plm.egressRule" $np.egress.postgres | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.keycloak | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.talaan | nindent 4 }}
-    {{- include "plm.egressRule" $np.egress.rms | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.otlp | nindent 4 }}
 {{- end }}
 {{- if .Values.worker.enabled }}
@@ -93,7 +95,6 @@ spec:
     {{- include "plm.dnsEgressRule" . | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.postgres | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.talaan | nindent 4 }}
-    {{- include "plm.egressRule" $np.egress.rms | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.otlp | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.webhooks | nindent 4 }}
 {{- end }}

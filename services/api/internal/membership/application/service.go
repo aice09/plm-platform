@@ -180,6 +180,14 @@ func (s *Service) ExecuteApproval(ctx context.Context, a *gdomain.Approval, m ke
 			*dst = &t
 		}
 	}
+	// The executor bypasses authz; the project may have closed since the request.
+	p, err := s.Projects.Get(ctx, a.ProjectID)
+	if err != nil {
+		return err
+	}
+	if st := p.State(); !st.Status.Editable() {
+		return kernel.Errf(kernel.CodeInvalidTransition, "project is %s; members can no longer be added", st.Status)
+	}
 	in2, err := s.input(ctx, a.ProjectID, user, in, m.Now)
 	if err != nil {
 		return err

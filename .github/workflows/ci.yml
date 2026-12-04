@@ -149,7 +149,8 @@ jobs:
         run: |
           pg="$(docker ps -q --filter ancestor=postgres:17 | head -n1)"
           docker exec "$pg" pg_dump -U plm -d plm_test --schema-only --no-owner > "$RUNNER_TEMP/schema-2.sql"
-          diff -u "$RUNNER_TEMP/schema-1.sql" "$RUNNER_TEMP/schema-2.sql"
+          # pg_dump >= 17.6 writes a random \restrict token per dump; ignore it.
+          diff -u <(grep -v '^\\\(un\)\?restrict ' "$RUNNER_TEMP/schema-1.sql") <(grep -v '^\\\(un\)\?restrict ' "$RUNNER_TEMP/schema-2.sql")
 
   helm:
     name: Helm lint and template (kubeconform, K8s 1.36)

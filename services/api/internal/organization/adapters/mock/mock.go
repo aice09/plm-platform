@@ -146,6 +146,13 @@ func (d *Directory) Changes(_ context.Context, after uint64, limit int) ([]organ
 	return out, next, nil
 }
 
+// PutDepartment adds or replaces a department (tests simulate directory changes, e.g. a move).
+func (d *Directory) PutDepartment(x organization.Department) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.Depts[x.ID] = x
+}
+
 // DissolveDepartment simulates a department removal (acceptance 13).
 func (d *Directory) DissolveDepartment(id kernel.ExternalRef) {
 	d.mu.Lock()

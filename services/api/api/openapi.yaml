@@ -1,0 +1,1904 @@
+openapi: 3.1.0
+info:
+  title: PLM Platform API
+  version: 1.0.0
+  summary: Project Lifecycle Management REST API, version 1.
+  description: |
+    Contract for the PLM API (spec sections 15-17 and 30). Every route is served under `/v1`
+    and requires a bearer JWT issued by the identity provider (audience `plm-api`).
+
+    Conventions:
+    - Protected fields (`status`, `owner_organization_id`, `primary_department_id`) are never
+      patched; state changes use semantic actions (`POST /v1/projects/{ref}/{action}`).
+    - Errors use the `Error` envelope with a stable `code`. Unclassified server failures are
+      HTTP 500 with code `internal`; quote the `correlation_id` when reporting them.
+    - Optimistic concurrency: project responses carry `ETag: "<version>"`; send `If-Match` on
+      updates and transitions. A stale value yields 412 `version_mismatch`.
+    - Idempotency: every POST accepts an `Idempotency-Key` (max 128 characters). A repeated
+      request with the same key and body replays the stored response with
+      `Idempotent-Replayed: true`; the same key with a different body is rejected with 422.
+    - Cross-organization changes (department joins from another organization, external
+      collaborators) return 202 with a pending `Approval` until an approver decides it.
+    - Event objects are serialized with their Go field names (no JSON tags on `kernel.Event`).
+  license:
+    name: Proprietary
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: Identity
+  - name: Projects
+  - name: Members
+  - name: Departments
+  - name: History
+  - name: Approvals
+  - name: Directory
+  - name: Platform
+paths:
+  /v1/me:
+    get:
+      tags: [Identity]
+      operationId: getMe
+      summary: The authenticated subject as PLM sees it.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+  /v1/projects:
+    get:
+      tags: [Projects]
+      operationId: listProjects
+      summary: Projects visible to the caller (membership or responsibility, never department alone).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ProjectStatus'
+        - name: owner_organization_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: department_id
+          in: query
+          description: Matches the primary or a currently participating department.
+          required: false
+          schema:
+            type: string
+        - name: classification
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Classification'
+        - name: q
+          in: query
+          description: Case-insensitive match on name or code.
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          description: One page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Projects]
+      operationId: createProject
+      summary: Initiate a project in DRAFT. The caller must be an active internal user.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+      responses:
+        "201":
+          description: Project created; provenance is captured from the caller and the directory.
+          headers:
+            Location:
+              description: URL of the new project.
+              schema:
+                type: string
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/projects/{ref}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Projects]
+      operationId: getProject
+      summary: Read one project with the caller's permissions on it.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The project.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Projects]
+      operationId: updateProjectDetails
+      summary: Edit descriptive fields. Governed fields cannot be patched.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+      responses:
+        "200":
+          description: Updated project.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{ref}/approve:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    post:
+      tags: [Projects]
+      operationId: approveProposal
+      summary: Approve the pending proposal of a submitted project (approver role; not the initiator or requester).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        $ref: '#/components/requestBodies/OptionalReason'
+      responses:
+        "200":
+          description: Decision recorded and the transition applied.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+  /v1/projects/{ref}/reject:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    post:
+      tags: [Projects]
+      operationId: rejectProposal
+      summary: Reject the pending proposal of a submitted project (approver role; a reason is required).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        $ref: '#/components/requestBodies/OptionalReason'
+      responses:
+        "200":
+          description: Decision recorded; the project is REJECTED.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+  /v1/projects/{ref}/responsibilities:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    post:
+      tags: [Projects]
+      operationId: changeResponsibility
+      summary: Hand over the sponsor, manager or technical lead role. The original holder stays in provenance.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResponsibilityRequest'
+      responses:
+        "200":
+          description: Responsibility changed.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+  /v1/projects/{ref}/freeze:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    post:
+      tags: [Projects]
+      operationId: freezeProject
+      summary: Place a governance freeze (dispute). Blocks sensitive changes; reads stay available.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        "200":
+          description: The project is frozen.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{ref}/change-requests:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    post:
+      tags: [Approvals]
+      operationId: requestProjectChange
+      summary: Open an approval for a governed project change.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRequest'
+      responses:
+        "201":
+          description: Approval requested (PENDING).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+  /v1/projects/{ref}/members:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Members]
+      operationId: listMembers
+      summary: Members effective now, or at an instant (`at`), optionally including ended ones.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: at
+          in: query
+          description: RFC 3339 instant; returns the memberships effective then.
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: include_ended
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["true", "false"]
+      responses:
+        "200":
+          description: Memberships.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipList'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: [Members]
+      operationId: addMember
+      summary: Add a member. Internal users join at once (201); external users wait for an approval (202).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddMemberRequest'
+      responses:
+        "201":
+          description: Membership created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddMemberResult'
+        "202":
+          description: External access accepted; waits for an approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddMemberResult'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/projects/{ref}/members/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+      - $ref: '#/components/parameters/MembershipId'
+    delete:
+      tags: [Members]
+      operationId: removeMember
+      summary: End a membership. The row is kept; the reason is required.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: reason
+          in: query
+          required: false
+          description: Removal reason (required by the domain).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The ended membership.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{ref}/departments:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Departments]
+      operationId: listProjectDepartments
+      summary: Participating departments effective now, or at an instant (`at`) for point-in-time views.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: at
+          in: query
+          required: false
+          description: RFC 3339 instant; returns the participations effective then.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Participations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipationList'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      tags: [Departments]
+      operationId: joinDepartment
+      summary: Add a participating department for a purpose and period. The primary department cannot participate; no overlapping periods. A department of another organization waits for approval (202).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinDepartmentRequest'
+      responses:
+        "201":
+          description: Participation recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinDepartmentResult'
+        "202":
+          description: Cross-organization department accepted; the approval is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinDepartmentResult'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/projects/{ref}/departments/{department_id}/leave:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+      - name: department_id
+        in: path
+        required: true
+        description: Directory ID of the participating department.
+        schema:
+          type: string
+    post:
+      tags: [Departments]
+      operationId: leaveDepartment
+      summary: End a department's participation now. Dated and reasoned; ownership, members and resources are not changed.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveDepartmentRequest'
+      responses:
+        "200":
+          description: The ended participation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Participation'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+  /v1/projects/{ref}/history:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [History]
+      operationId: listProjectHistory
+      summary: The project's append-only, hash-chained event journal, oldest first.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          description: One page of events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{ref}/history/at:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [History]
+      operationId: getProjectStateAt
+      summary: The project record and its members as they were at an instant.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: timestamp
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Historical view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsOfResponse'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{ref}/integrity:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [History]
+      operationId: verifyProjectIntegrity
+      summary: Recompute the journal hash chain. Auditors and platform admins only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Verification result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityResult'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{ref}/{action}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+      - $ref: '#/components/parameters/Action'
+    post:
+      tags: [Projects]
+      operationId: transitionProject
+      summary: Run a semantic lifecycle action. Actions that need an approval return 409 `approval_required`; use change-requests.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        $ref: '#/components/requestBodies/OptionalReason'
+      responses:
+        "200":
+          description: Transition applied.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [History]
+      operationId: getEvent
+      summary: One journal event, if the caller may read its project's history.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /v1/approvals:
+    get:
+      tags: [Approvals]
+      operationId: listApprovals
+      summary: Approval queue. Approvers and auditors see all; others must filter by a project they can read.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ApprovalStatus'
+        - name: project
+          in: query
+          description: Project ID or code.
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          description: One page of approvals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalPage'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /v1/approvals/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ApprovalId'
+    get:
+      tags: [Approvals]
+      operationId: getApproval
+      summary: One approval, visible to approvers, auditors and readers of its project.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The approval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+  /v1/approvals/{id}/decision:
+    parameters:
+      - $ref: '#/components/parameters/ApprovalId'
+    post:
+      tags: [Approvals]
+      operationId: decideApproval
+      summary: Approve or reject. Approval executes the change in the same transaction, exactly once.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        "200":
+          description: Decided (and executed, if approved).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "423":
+          $ref: '#/components/responses/Locked'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/approvals/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ApprovalId'
+    post:
+      tags: [Approvals]
+      operationId: cancelApproval
+      summary: Withdraw a pending approval. Only its requester may cancel.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        $ref: '#/components/requestBodies/OptionalReason'
+      responses:
+        "200":
+          description: Cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+  /v1/roles:
+    get:
+      tags: [Platform]
+      operationId: listRoles
+      summary: The project role catalog, keyed by role key.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Role catalog.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: '#/components/schemas/Role'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+  /v1/directory/organizations:
+    get:
+      tags: [Directory]
+      operationId: listOrganizations
+      summary: Organizations from the directory (Talaan).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Organizations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Organization'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/directory/organizations/{id}/departments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Directory organization ID.
+    get:
+      tags: [Directory]
+      operationId: listDirectoryDepartments
+      summary: Departments of an organization from the directory.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Departments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Department'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/directory/users:
+    get:
+      tags: [Directory]
+      operationId: searchUsers
+      summary: Search internal users by name or username (at least two characters). Internal callers only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+      responses:
+        "200":
+          description: Up to 20 matching users.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/integrations/health:
+    get:
+      tags: [Platform]
+      operationId: getIntegrationHealth
+      summary: Status of PostgreSQL and the directory. Returns 503 when any check fails; the body is still the check report.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: All checks passed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReport'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "503":
+          description: At least one dependency is unavailable. The body is the check report, not the Error envelope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReport'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: OIDC access token. Audience `plm-api`; issuer and signature are verified; expired tokens are refused.
+  parameters:
+    CorrelationID:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: Caller-supplied correlation ID (max 64 characters). Generated when absent or too long; echoed in every response.
+      schema:
+        type: string
+        maxLength: 64
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Makes a POST safe to retry (max 128 characters). See the info description for replay rules.
+      schema:
+        type: string
+        maxLength: 128
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: The project version from the last ETag, quoted (for example `"3"`). Omit to skip the check.
+      schema:
+        type: string
+    ProjectRef:
+      name: ref
+      in: path
+      required: true
+      description: Project UUID or project code (for example `PRJ-2026-0001`).
+      schema:
+        type: string
+    ApprovalId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EventId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MembershipId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Action:
+      name: action
+      in: path
+      required: true
+      description: Lifecycle action; unknown actions return 404 `not_found`.
+      schema:
+        $ref: '#/components/schemas/LifecycleAction'
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from the previous page's `next_cursor`.
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size. Defaults apply and large values are capped by the server.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+  headers:
+    ETag:
+      description: Quoted project version. Use it as `If-Match` on the next change.
+      schema:
+        type: string
+    CorrelationID:
+      description: Echo of the correlation ID for tracing.
+      schema:
+        type: string
+  requestBodies:
+    OptionalReason:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ReasonRequest'
+  responses:
+    Unauthorized:
+      description: Missing, malformed, expired or untrusted bearer token.
+      headers:
+        WWW-Authenticate:
+          description: Challenge for the bearer scheme.
+          schema:
+            type: string
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated, but the role or permission does not allow this action.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Not found, or not visible to the caller. Project visibility never reveals existence.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: The request conflicts with the current state (`conflict`, `invalid_transition` or `approval_required`).
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PreconditionFailed:
+      description: The If-Match version is stale (`version_mismatch`). Reload and retry.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationFailed:
+      description: The request is invalid (`validation_failed`), including a reused Idempotency-Key for a different request.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Locked:
+      description: The project is under a governance freeze (`governance_frozen`).
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: A dependency (PostgreSQL or the directory) is unavailable (`dependency_unavailable`). Safe to retry with the same Idempotency-Key.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Internal:
+      description: Unclassified server failure (`internal`). Quote the correlation ID when reporting it.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message, correlation_id]
+          additionalProperties: false
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+            correlation_id:
+              type: string
+    ErrorCode:
+      description: |
+        HTTP status of each code (mapped in transport/http/server.go; any other failure is 500 internal):
+        - validation_failed: 422
+        - not_found: 404
+        - conflict: 409
+        - version_mismatch: 412
+        - forbidden: 403
+        - unauthenticated: 401
+        - invalid_transition: 409
+        - approval_required: 409
+        - governance_frozen: 423
+        - dependency_unavailable: 503
+        - internal: 500
+      type: string
+      enum:
+        - validation_failed
+        - not_found
+        - conflict
+        - version_mismatch
+        - forbidden
+        - unauthenticated
+        - invalid_transition
+        - approval_required
+        - governance_frozen
+        - dependency_unavailable
+        - internal
+    Actor:
+      type: object
+      description: Who caused a change, with their organizational context at that time.
+      additionalProperties: false
+      properties:
+        user_id:
+          type: string
+        org_id:
+          type: string
+        department_id:
+          type: string
+        service:
+          type: string
+    Me:
+      type: object
+      required: [user_id, username, relationship, active, platform_roles]
+      additionalProperties: false
+      properties:
+        user_id:
+          type: string
+        username:
+          type: string
+        relationship:
+          $ref: '#/components/schemas/Relationship'
+        organization_id:
+          type: string
+        department_id:
+          type: string
+        active:
+          type: boolean
+        platform_roles:
+          type: array
+          items:
+            type: string
+    Relationship:
+      type: string
+      enum: [INTERNAL, EXTERNAL, RESEARCHER]
+    Classification:
+      type: string
+      enum: [PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED]
+    ProjectStatus:
+      type: string
+      enum: [DRAFT, PROPOSED, UNDER_REVIEW, APPROVED, ACTIVE, ON_HOLD, SUSPENDED, CLOSING, CLOSED, ARCHIVED, REJECTED, CANCELLED, SPLIT, MERGED]
+    LifecycleAction:
+      type: string
+      enum:
+        - submit
+        - withdraw
+        - start_review
+        - return
+        - approve
+        - reject
+        - activate
+        - hold
+        - resume
+        - suspend
+        - reinstate
+        - start_closure
+        - abort_closure
+        - close
+        - reopen
+        - archive
+        - cancel
+        - mark_split
+        - mark_merged
+    ProjectOrigin:
+      description: Immutable provenance captured at initiation (spec section 5.4).
+      type: object
+      required:
+        - initiator_id
+        - initiator_org_id
+        - initiator_department_id
+        - sponsor_id
+        - original_owner_org_id
+        - original_primary_department_id
+        - objective
+        - justification
+        - initial_classification
+        - initiated_at
+      additionalProperties: false
+      properties:
+        initiator_id:
+          type: string
+        initiator_org_id:
+          type: string
+        initiator_department_id:
+          type: string
+        sponsor_id:
+          type: string
+        original_owner_org_id:
+          type: string
+        original_primary_department_id:
+          type: string
+        original_manager_id:
+          type: string
+        proposal_ref:
+          type: string
+        objective:
+          type: string
+        justification:
+          type: string
+        initial_classification:
+          $ref: '#/components/schemas/Classification'
+        original_budget_minor:
+          type: integer
+          description: Budget in minor units (cents).
+        budget_currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        source_system:
+          type: string
+        source_request_id:
+          type: string
+        initiated_at:
+          type: string
+          format: date-time
+        approved_at:
+          type: string
+          format: date-time
+        approval_ref:
+          type: string
+    ProjectState:
+      description: The persisted project record (also the history snapshot).
+      type: object
+      required:
+        - id
+        - code
+        - name
+        - description
+        - objective
+        - type
+        - classification
+        - status
+        - owner_organization_id
+        - primary_department_id
+        - sponsor_id
+        - governance_frozen
+        - origin
+        - version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        objective:
+          type: string
+        type:
+          type: string
+        classification:
+          $ref: '#/components/schemas/Classification'
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        owner_organization_id:
+          type: string
+        primary_department_id:
+          type: string
+        sponsor_id:
+          type: string
+        manager_id:
+          type: string
+        technical_lead_id:
+          type: string
+        governance_frozen:
+          type: boolean
+        freeze_reason:
+          type: string
+        origin:
+          $ref: '#/components/schemas/ProjectOrigin'
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        activated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+    ProjectView:
+      description: A project with the caller's permissions and allowed actions.
+      allOf:
+        - $ref: '#/components/schemas/ProjectState'
+        - type: object
+          required: [allowed_actions, permissions]
+          properties:
+            allowed_actions:
+              type: ["array", "null"]
+              items:
+                $ref: '#/components/schemas/LifecycleAction'
+            permissions:
+              type: ["array", "null"]
+              items:
+                type: string
+                description: Permission such as project.read or departments.manage.
+    ProjectPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectState'
+        next_cursor:
+          type: string
+    CreateProjectRequest:
+      type: object
+      required: [name, objective, justification, classification, owner_organization_id, primary_department_id, sponsor_id]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: Optional; allocated when empty. Must match PREFIX-YYYY-NNNN.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        objective:
+          type: string
+        justification:
+          type: string
+        type:
+          type: string
+          description: Defaults to GENERAL.
+        classification:
+          $ref: '#/components/schemas/Classification'
+        owner_organization_id:
+          type: string
+        primary_department_id:
+          type: string
+          description: Must be active and belong to the owning organization.
+        sponsor_id:
+          type: string
+        manager_id:
+          type: string
+        technical_lead_id:
+          type: string
+        proposal_ref:
+          type: string
+        original_budget_minor:
+          type: [integer, "null"]
+          minimum: 0
+        budget_currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        source_system:
+          type: string
+        source_request_id:
+          type: string
+    UpdateProjectRequest:
+      description: Descriptive fields only. The Go decoder matches names case-insensitively.
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        objective:
+          type: string
+        type:
+          type: string
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+    ResponsibilityRequest:
+      type: object
+      required: [responsibility, user_id, reason]
+      additionalProperties: false
+      properties:
+        responsibility:
+          type: string
+          enum: [sponsor, manager, technical_lead]
+        user_id:
+          type: string
+        reason:
+          type: string
+          minLength: 1
+    ChangeRequest:
+      type: object
+      required: [kind, reason]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+            - project.reinstate
+            - project.close
+            - project.reopen
+            - project.primary_department
+            - project.classification
+            - project.unfreeze
+        payload:
+          type: object
+          description: Kind-specific data, such as department_id or classification.
+        reason:
+          type: string
+          minLength: 1
+    Membership:
+      type: object
+      required: [id, project_id, user_id, role, relationship, status, valid_from, added_by, version, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+        role:
+          type: string
+        relationship:
+          $ref: '#/components/schemas/Relationship'
+        status:
+          type: string
+          enum: [ACTIVE, REMOVED, EXPIRED]
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+        added_by:
+          type: string
+        sponsor_id:
+          type: string
+        justification:
+          type: string
+        approval_ref:
+          type: string
+        removed_at:
+          type: string
+          format: date-time
+        removed_by:
+          type: string
+        removal_reason:
+          type: string
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+    MembershipList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membership'
+    AddMemberRequest:
+      type: object
+      required: [user_id, role]
+      additionalProperties: false
+      properties:
+        user_id:
+          type: string
+        role:
+          type: string
+          description: Role key from the catalog (GET /v1/roles).
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+        sponsor_id:
+          type: string
+          description: Required for external users.
+        justification:
+          type: string
+          description: Required for external users.
+        reason:
+          type: string
+    AddMemberResult:
+      type: object
+      properties:
+        membership:
+          $ref: '#/components/schemas/Membership'
+        approval:
+          $ref: '#/components/schemas/Approval'
+    Participation:
+      description: A department participating in a project for a purpose and an effective period (spec section 8).
+      type: object
+      required: [id, project_id, department_id, organization_id, purpose, valid_from, added_by, version, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        department_id:
+          type: string
+        organization_id:
+          type: string
+        purpose:
+          type: string
+        valid_from:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+          description: Set when the department leaves; the participation is then ended.
+        approval_ref:
+          type: string
+          description: Approval that allowed a cross-organization join.
+        added_by:
+          type: string
+        ended_by:
+          type: string
+        end_reason:
+          type: string
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+    ParticipationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Participation'
+    JoinDepartmentRequest:
+      type: object
+      required: [department_id, purpose]
+      additionalProperties: false
+      properties:
+        department_id:
+          type: string
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 500
+        valid_from:
+          type: string
+          format: date-time
+          description: Defaults to now; a start in the past is refused.
+        valid_until:
+          type: string
+          format: date-time
+          description: Must be after valid_from when given.
+    JoinDepartmentResult:
+      type: object
+      properties:
+        participation:
+          $ref: '#/components/schemas/Participation'
+        approval:
+          $ref: '#/components/schemas/Approval'
+    LeaveDepartmentRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    Approval:
+      type: object
+      required: [id, project_id, kind, status, payload, reason, required_role, requested_by, requested_at, version]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/ApprovalKind'
+        status:
+          $ref: '#/components/schemas/ApprovalStatus'
+        payload:
+          type: object
+        reason:
+          type: string
+        required_role:
+          type: string
+        requested_by:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+        decided_by:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        decision_reason:
+          type: string
+        executed_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+    ApprovalKind:
+      type: string
+      enum:
+        - project.approval
+        - project.reinstate
+        - project.close
+        - project.reopen
+        - project.primary_department
+        - project.classification
+        - project.unfreeze
+        - membership.external_access
+        - participation.cross_org
+    ApprovalStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXECUTED]
+    ApprovalPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Approval'
+        next_cursor:
+          type: string
+    DecisionRequest:
+      type: object
+      required: [decision]
+      additionalProperties: false
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        reason:
+          type: string
+          description: Required when rejecting.
+    Event:
+      description: |
+        A journal event (append-only, hash-chained). Optional string fields are omitted when empty.
+      type: object
+      required: [id, aggregate_type, aggregate_id, project_id, type, schema_version, actor, occurred_at, effective_at, payload]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        aggregate_type:
+          type: string
+        aggregate_id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: Event type, for example department_joined.
+        schema_version:
+          type: integer
+        actor:
+          $ref: '#/components/schemas/Actor'
+        occurred_at:
+          type: string
+          format: date-time
+        effective_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        approval_ref:
+          type: string
+        correlation_id:
+          type: string
+        causation_id:
+          type: string
+        correction_of:
+          type: ["string", "null"]
+          format: uuid
+        payload:
+          description: Event-specific data.
+    EventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        next_cursor:
+          type: string
+    AsOfResponse:
+      type: object
+      required: [timestamp, project, members]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        project:
+          $ref: '#/components/schemas/ProjectState'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membership'
+    IntegrityResult:
+      type: object
+      required: [events_checked, intact, first_broken_event]
+      properties:
+        events_checked:
+          type: integer
+        intact:
+          type: boolean
+        first_broken_event:
+          type: ["string", "null"]
+          format: uuid
+    Role:
+      type: object
+      required: [key, name, permissions, external_allowed, system]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        external_allowed:
+          type: boolean
+        system:
+          type: boolean
+    Organization:
+      type: object
+      required: [id, name, active]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+    Department:
+      type: object
+      required: [id, organization_id, name, active]
+      properties:
+        id:
+          type: string
+        organization_id:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+    User:
+      type: object
+      required: [id, username, display_name, relationship, active]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        organization_id:
+          type: string
+        department_id:
+          type: string
+        relationship:
+          $ref: '#/components/schemas/Relationship'
+        active:
+          type: boolean
+    HealthReport:
+      description: Status per dependency, keyed by name.
+      type: object
+      additionalProperties:
+        type: object
+        required: [status]
+        properties:
+          status:
+            type: string
+            enum: [ok, unavailable]
+          error:
+            type: string

@@ -1,0 +1,19 @@
+{
+  "organizations": [
+    {"id": "org-example-a", "name": "Example Research Organization", "active": true},
+    {"id": "org-example-b", "name": "Example Partner Organization", "active": true}
+  ],
+  "departments": [
+    {"id": "dept-example-rnd", "organization_id": "org-example-a", "name": "Research and Development", "active": true},
+    {"id": "dept-example-ops", "organization_id": "org-example-a", "name": "Operations", "active": true},
+    {"id": "dept-example-lab", "organization_id": "org-example-b", "name": "Partner Lab", "active": true}
+  ],
+  "users": [
+    {"id": "u-alice", "username": "alice", "display_name": "Alice Example", "email": "alice@example.org", "department_id": "dept-example-rnd", "relationship": "INTERNAL", "active": true},
+    {"id": "u-bob", "username": "bob", "display_name": "Bob Example", "email": "bob@example.org", "department_id": "dept-example-rnd", "relationship": "INTERNAL", "active": true},
+    {"id": "u-carol", "username": "carol", "display_name": "Carol Example", "email": "carol@example.org", "department_id": "dept-example-ops", "relationship": "INTERNAL", "active": true},
+    {"id": "u-dave", "username": "dave", "display_name": "Dave Example", "email": "dave@example.org", "department_id": "dept-example-ops", "relationship": "INTERNAL", "active": true},
+    {"id": "u-erin", "username": "erin", "display_name": "Erin Example", "email": "erin@example.org", "department_id": "dept-example-rnd", "relationship": "INTERNAL", "active": true},
+    {"id": "u-ext", "username": "ext", "display_name": "External Example", "email": "ext@partner.example.org", "relationship": "EXTERNAL", "active": true}
+  ]
+}

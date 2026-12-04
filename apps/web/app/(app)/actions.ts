@@ -1,0 +1,185 @@
+"use server";
+
+import { runAction, type ActionResult } from "@/lib/api/action";
+import { plm } from "@/lib/api/server";
+import type {
+  AddMemberResult,
+  Approval,
+  ApprovalKind,
+  DirectoryUser,
+  Membership,
+  ProjectAction,
+  Department,
+  ProjectView,
+} from "@/lib/api/types";
+
+// All mutations go through the API, which enforces authorization and approvals. Results
+// are returned (not thrown) so the UI shows the API message and correlation id.
+
+// encodeURIComponent leaves "." and ".." alone, and fetch would resolve them: refuse them.
+const enc = (segment: string): string => {
+  if (segment === "" || segment === "." || segment === "..") throw new Error("invalid path segment");
+  return encodeURIComponent(segment);
+};
+
+export async function lifecycleAction(
+  ref: string,
+  version: number,
+  action: ProjectAction,
+  reason?: string,
+): Promise<ActionResult<ProjectView>> {
+  return runAction(() =>
+    plm<ProjectView>(`/v1/projects/${enc(ref)}/${enc(action)}`, {
+      method: "POST",
+      ifMatch: version,
+      // Omit the body when there is no reason: the API reads an empty body as "no reason".
+      body: reason ? { reason } : undefined,
+    }),
+  );
+}
+
+/** approve / reject of the pending proposal approval (the project-level decision). */
+export async function decideProposalAction(
+  ref: string,
+  decision: "approve" | "reject",
+  reason?: string,
+): Promise<ActionResult<ProjectView>> {
+  return runAction(() =>
+    plm<ProjectView>(`/v1/projects/${enc(ref)}/${enc(decision)}`, {
+      method: "POST",
+      body: reason ? { reason } : undefined,
+    }),
+  );
+}
+
+export async function requestChangeAction(
+  ref: string,
+  kind: ApprovalKind,
+  payload: Record<string, unknown>,
+  reason?: string,
+): Promise<ActionResult<Approval>> {
+  return runAction(() =>
+    plm<Approval>(`/v1/projects/${enc(ref)}/change-requests`, {
+      method: "POST",
+      body: { kind, payload, reason: reason ?? "" },
+    }),
+  );
+}
+
+export async function freezeAction(ref: string, reason: string): Promise<ActionResult<ProjectView>> {
+  return runAction(() => plm<ProjectView>(`/v1/projects/${enc(ref)}/freeze`, { method: "POST", body: { reason } }));
+}
+
+export interface AddMemberInput {
+  projectRef: string;
+  userId: string;
+  role: string;
+  validFrom?: string;
+  validUntil?: string;
+  sponsorId?: string;
+  justification?: string;
+  reason?: string;
+}
+
+export async function addMemberAction(input: AddMemberInput): Promise<ActionResult<AddMemberResult>> {
+  return runAction(() =>
+    plm<AddMemberResult>(`/v1/projects/${enc(input.projectRef)}/members`, {
+      method: "POST",
+      body: {
+        user_id: input.userId,
+        role: input.role,
+        valid_from: input.validFrom,
+        valid_until: input.validUntil,
+        sponsor_id: input.sponsorId,
+        justification: input.justification,
+        reason: input.reason,
+      },
+    }),
+  );
+}
+
+export async function removeMemberAction(
+  projectRef: string,
+  membershipId: string,
+  reason: string,
+): Promise<ActionResult<Membership[]>> {
+  // The API reads the removal reason from the query string on DELETE.
+  return runAction(() =>
+    plm<Membership[]>(`/v1/projects/${enc(projectRef)}/members/${enc(membershipId)}`, {
+      method: "DELETE",
+      query: { reason },
+    }),
+  );
+}
+
+export async function decideApprovalAction(
+  id: string,
+  decision: "approve" | "reject",
+  reason?: string,
+): Promise<ActionResult<Approval>> {
+  return runAction(() =>
+    plm<Approval>(`/v1/approvals/${enc(id)}/decision`, {
+      method: "POST",
+      body: { decision, reason: reason ?? "" },
+    }),
+  );
+}
+
+export async function searchDirectoryAction(q: string): Promise<ActionResult<DirectoryUser[]>> {
+  return runAction(async () => {
+    const page = await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", { query: { q } });
+    return page.items ?? [];
+  });
+}
+
+export interface CreateProjectInput {
+  code?: string;
+  name: string;
+  description?: string;
+  objective?: string;
+  justification?: string;
+  type?: string;
+  classification: string;
+  ownerOrganizationId: string;
+  primaryDepartmentId: string;
+  sponsorId: string;
+  managerId?: string;
+  technicalLeadId?: string;
+  proposalRef?: string;
+  originalBudgetMinor?: number;
+  budgetCurrency?: string;
+}
+
+export async function createProjectAction(input: CreateProjectInput): Promise<ActionResult<ProjectView>> {
+  return runAction(() =>
+    plm<ProjectView>("/v1/projects", {
+      method: "POST",
+      body: {
+        code: input.code,
+        name: input.name,
+        description: input.description,
+        objective: input.objective,
+        justification: input.justification,
+        type: input.type,
+        classification: input.classification,
+        owner_organization_id: input.ownerOrganizationId,
+        primary_department_id: input.primaryDepartmentId,
+        sponsor_id: input.sponsorId,
+        manager_id: input.managerId,
+        technical_lead_id: input.technicalLeadId,
+        proposal_ref: input.proposalRef,
+        original_budget_minor: input.originalBudgetMinor,
+        budget_currency: input.budgetCurrency,
+      },
+    }),
+  );
+}
+
+export async function listDepartmentsAction(orgId: string): Promise<ActionResult<Department[]>> {
+  return runAction(async () => {
+    const page = await plm<{ items: Department[] | null }>(
+      `/v1/directory/organizations/${enc(orgId)}/departments`,
+    );
+    return page.items ?? [];
+  });
+}

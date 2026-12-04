@@ -81,21 +81,21 @@ func (a Actor) Valid() bool { return a.UserID != "" || a.Service != "" }
 
 // Event is a material business fact recorded in the append-only journal.
 type Event struct {
-	ID            ID
-	AggregateType string
-	AggregateID   ID
-	ProjectID     ID // the project the fact belongs to (equals AggregateID for projects)
-	Type          string
-	SchemaVersion int
-	Actor         Actor
-	OccurredAt    time.Time
-	EffectiveAt   time.Time
-	Reason        string
-	ApprovalRef   string
-	CorrelationID string
-	CausationID   string
-	CorrectionOf  *ID // set on correction/reversal events
-	Payload       any // JSON-serialisable, domain specific (before/after values)
+	ID            ID        `json:"id"`
+	AggregateType string    `json:"aggregate_type"`
+	AggregateID   ID        `json:"aggregate_id"`
+	ProjectID     ID        `json:"project_id"` // the project the fact belongs to (equals AggregateID for projects)
+	Type          string    `json:"type"`
+	SchemaVersion int       `json:"schema_version"`
+	Actor         Actor     `json:"actor"`
+	OccurredAt    time.Time `json:"occurred_at"`
+	EffectiveAt   time.Time `json:"effective_at"`
+	Reason        string    `json:"reason,omitempty"`
+	ApprovalRef   string    `json:"approval_ref,omitempty"`
+	CorrelationID string    `json:"correlation_id,omitempty"`
+	CausationID   string    `json:"causation_id,omitempty"`
+	CorrectionOf  *ID       `json:"correction_of,omitempty"` // set on correction/reversal events
+	Payload       any       `json:"payload"`                 // JSON-serialisable, domain specific (before/after values)
 }
 
 // Meta is the request context every command carries into the domain.

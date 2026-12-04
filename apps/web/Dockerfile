@@ -24,8 +24,11 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
+# The runtime only needs node: drop the bundled npm/corepack (smaller image, fewer CVEs to carry).
 RUN groupadd --system --gid 65532 plm \
- && useradd --system --uid 65532 --gid plm --no-create-home --shell /usr/sbin/nologin plm
+ && useradd --system --uid 65532 --gid plm --no-create-home --shell /usr/sbin/nologin plm \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 COPY --from=build --chown=65532:65532 /app/.next/standalone ./
 COPY --from=build --chown=65532:65532 /app/.next/static ./.next/static

@@ -4,6 +4,8 @@ package application
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
@@ -82,6 +84,11 @@ func (s *Service) Create(ctx context.Context, sub identity.Subject, in CreateInp
 	if err := authz.CanCreateProject(sub); err != nil {
 		return View{}, err
 	}
+	in.Code = strings.TrimSpace(in.Code)
+	if in.Code != "" && strings.HasPrefix(strings.ToUpper(in.Code), strings.ToUpper(s.CodePrefix)+"-") {
+		// would collide with a future allocated number (ADR-0008)
+		return View{}, kernel.Errf(kernel.CodeValidation, "codes with prefix %s are allocated by PLM; leave code empty", s.CodePrefix)
+	}
 	dept, err := s.Directory.Department(ctx, in.PrimaryDeptID)
 	if err != nil {
 		return View{}, err
@@ -132,10 +139,11 @@ func (s *Service) view(ctx context.Context, sub identity.Subject, p domain.State
 		// Not found rather than forbidden: never reveal another project's existence.
 		return View{}, kernel.Errf(kernel.CodeNotFound, "project not found")
 	}
-	v := View{State: p}
+	v := View{State: p, AllowedActions: []domain.Action{}}
 	for perm := range perms {
 		v.Permissions = append(v.Permissions, perm)
 	}
+	slices.Sort(v.Permissions) // stable order for clients and ETags
 	if perms[authz.ProjectLifecycle] {
 		v.AllowedActions = domain.AllowedActions(p.Status)
 	}
@@ -175,7 +183,25 @@ func (s *Service) List(ctx context.Context, sub identity.Subject, f ListFilter) 
 	if f.Limit <= 0 || f.Limit > 200 {
 		f.Limit = 50
 	}
-	return s.Repo.List(ctx, f)
+	page, err := s.Repo.List(ctx, f)
+	if err != nil || f.VisibleTo == "" {
+		return page, err
+	}
+	// The SQL filter only narrows to projects the user is attached to; the same ABAC
+	// rules as Get decide (external subjects, RESTRICTED, externally allowed roles).
+	// A page may come back shorter than Limit; NextCursor stays correct.
+	visible := page.Items[:0]
+	for _, st := range page.Items {
+		perms, err := s.Authz.Permissions(ctx, sub, st)
+		if err != nil {
+			return kernel.Page[domain.State]{}, err
+		}
+		if perms[authz.ProjectRead] {
+			visible = append(visible, st)
+		}
+	}
+	page.Items = visible
+	return page, nil
 }
 
 // mutate loads a project, checks the permission and optimistic version, applies

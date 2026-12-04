@@ -1,0 +1,273 @@
+// Hand-written models for the PLM Go REST API. Field names follow the Go JSON tags.
+// Source: services/api/internal/** (domain structs and handlers.go). Keep in sync until
+// an OpenAPI-generated client replaces this file.
+//
+// Known contract quirks (see the report):
+// - Go nil slices serialize as null, so list-valued fields may be null when empty.
+//   Read them through `orEmpty()`.
+
+export type ExternalRef = string;
+/** kernel.ID (UUID). */
+export type ID = string;
+
+export function orEmpty<T>(v: T[] | null | undefined): T[] {
+  return v ?? [];
+}
+
+export type Classification = "PUBLIC" | "INTERNAL" | "CONFIDENTIAL" | "RESTRICTED";
+
+export type ProjectStatus =
+  | "DRAFT"
+  | "PROPOSED"
+  | "UNDER_REVIEW"
+  | "APPROVED"
+  | "ACTIVE"
+  | "ON_HOLD"
+  | "SUSPENDED"
+  | "CLOSING"
+  | "CLOSED"
+  | "ARCHIVED"
+  | "REJECTED"
+  | "CANCELLED"
+  | "SPLIT"
+  | "MERGED";
+
+/** Lifecycle actions accepted by POST /v1/projects/{ref}/{action} (ParseAction). */
+export type ProjectAction =
+  | "submit"
+  | "withdraw"
+  | "start_review"
+  | "return"
+  | "approve"
+  | "reject"
+  | "activate"
+  | "hold"
+  | "resume"
+  | "suspend"
+  | "reinstate"
+  | "start_closure"
+  | "abort_closure"
+  | "close"
+  | "reopen"
+  | "archive"
+  | "cancel"
+  | "mark_split"
+  | "mark_merged";
+
+export type Responsibility = "sponsor" | "manager" | "technical_lead";
+
+/** authz.Permission values returned in View.permissions. */
+export type Permission =
+  | "project.read"
+  | "project.update"
+  | "project.lifecycle"
+  | "members.read"
+  | "members.manage"
+  | "departments.manage"
+  | "history.read"
+  | "history.export"
+  | "finance.read"
+  | "finance.request"
+  | "resources.read"
+  | "resources.request"
+  | "governance.request";
+
+export interface Origin {
+  initiator_id: ExternalRef;
+  initiator_org_id: ExternalRef;
+  initiator_department_id: ExternalRef;
+  sponsor_id: ExternalRef;
+  original_owner_org_id: ExternalRef;
+  original_primary_department_id: ExternalRef;
+  original_manager_id?: ExternalRef;
+  proposal_ref?: string;
+  objective: string;
+  justification: string;
+  initial_classification: Classification;
+  original_budget_minor?: number;
+  budget_currency?: string;
+  source_system?: string;
+  source_request_id?: string;
+  initiated_at: string;
+  approved_at?: string;
+  approval_ref?: string;
+}
+
+/** project/domain State (also the history snapshot). */
+export interface ProjectState {
+  id: ID;
+  code: string;
+  name: string;
+  description: string;
+  objective: string;
+  type: string;
+  classification: Classification;
+  status: ProjectStatus;
+  owner_organization_id: ExternalRef;
+  primary_department_id: ExternalRef;
+  sponsor_id: ExternalRef;
+  manager_id?: ExternalRef;
+  technical_lead_id?: ExternalRef;
+  governance_frozen: boolean;
+  freeze_reason?: string;
+  origin: Origin;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  activated_at?: string;
+  closed_at?: string;
+}
+
+/** project/application View: State plus what the caller may do. Flattened in JSON. */
+export interface ProjectView extends ProjectState {
+  allowed_actions: ProjectAction[] | null;
+  permissions: Permission[] | null;
+}
+
+export type MembershipStatus = "ACTIVE" | "REMOVED" | "EXPIRED";
+
+export interface Membership {
+  id: ID;
+  project_id: ID;
+  user_id: ExternalRef;
+  role: string;
+  relationship: string;
+  status: MembershipStatus;
+  valid_from: string;
+  valid_until?: string;
+  added_by: ExternalRef;
+  sponsor_id?: ExternalRef;
+  justification?: string;
+  approval_ref?: string;
+  removed_at?: string;
+  removed_by?: ExternalRef;
+  removal_reason?: string;
+  version: number;
+  created_at: string;
+}
+
+export interface Role {
+  key: string;
+  name: string;
+  permissions: string[] | null;
+  external_allowed: boolean;
+  system: boolean;
+}
+
+export type ApprovalKind =
+  | "project.approval"
+  | "project.reinstate"
+  | "project.close"
+  | "project.reopen"
+  | "project.primary_department"
+  | "project.classification"
+  | "project.unfreeze"
+  | "membership.external_access";
+
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXECUTED";
+
+/** governance/domain Approval. */
+export interface Approval {
+  id: ID;
+  project_id: ID;
+  kind: ApprovalKind;
+  status: ApprovalStatus;
+  payload: Record<string, unknown> | null;
+  reason: string;
+  required_role: string;
+  requested_by: ExternalRef;
+  requested_at: string;
+  decided_by?: ExternalRef;
+  decided_at?: string;
+  decision_reason?: string;
+  executed_at?: string;
+  version: number;
+}
+
+/** kernel.Actor (json tags are snake_case). */
+export interface Actor {
+  user_id?: ExternalRef;
+  org_id?: ExternalRef;
+  department_id?: ExternalRef;
+  service?: string;
+}
+
+/** Journal event (openapi.yaml Event). Optional strings are omitted when empty. */
+export interface JournalEvent {
+  id: ID;
+  aggregate_type: string;
+  aggregate_id: ID;
+  project_id: ID;
+  type: string;
+  schema_version: number;
+  actor: Actor;
+  occurred_at: string;
+  effective_at: string;
+  reason?: string;
+  approval_ref?: string;
+  correlation_id?: string;
+  causation_id?: string;
+  correction_of?: ID | null;
+  /** Event-specific data (before/after values for changes). */
+  payload: unknown;
+}
+
+export interface Page<T> {
+  items: T[] | null;
+  next_cursor?: string;
+}
+
+export interface Me {
+  user_id: ExternalRef;
+  username: string;
+  relationship: "INTERNAL" | "EXTERNAL" | "RESEARCHER" | string;
+  organization_id: ExternalRef;
+  department_id: ExternalRef;
+  active: boolean;
+  platform_roles: string[] | null;
+}
+
+export interface Organization {
+  id: ExternalRef;
+  name: string;
+  active: boolean;
+}
+
+export interface Department {
+  id: ExternalRef;
+  organization_id: ExternalRef;
+  name: string;
+  active: boolean;
+}
+
+export interface DirectoryUser {
+  id: ExternalRef;
+  username: string;
+  display_name: string;
+  email?: string;
+  organization_id?: ExternalRef;
+  department_id?: ExternalRef;
+  relationship: string;
+  active: boolean;
+}
+
+/** AddResult: 201 with membership, or 202 with approval. */
+export interface AddMemberResult {
+  membership?: Membership;
+  approval?: Approval;
+}
+
+/** GET /v1/projects/{ref}/history/at response. */
+export interface StateAtResponse {
+  timestamp: string;
+  project: ProjectState;
+  members: Membership[] | null;
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; correlation_id: string };
+}
+
+export const PLATFORM_ROLE_APPROVER = "plm-approver";
+export const PLATFORM_ROLE_AUDITOR = "plm-auditor";
+export const PLATFORM_ROLE_ADMIN = "plm-admin";

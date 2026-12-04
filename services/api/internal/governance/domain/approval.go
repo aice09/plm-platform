@@ -24,18 +24,19 @@ const (
 type Kind string
 
 const (
-	KindProjectApproval   Kind = "project.approval"           // UNDER_REVIEW -> APPROVED/REJECTED
-	KindReinstate         Kind = "project.reinstate"          // SUSPENDED -> ACTIVE
-	KindClose             Kind = "project.close"              // CLOSING -> CLOSED
-	KindReopen            Kind = "project.reopen"             // CLOSED -> ACTIVE
-	KindPrimaryDepartment Kind = "project.primary_department" // payload: department_id
-	KindClassification    Kind = "project.classification"     // payload: classification
-	KindUnfreeze          Kind = "project.unfreeze"
-	KindExternalAccess    Kind = "membership.external_access" // payload: membership request
+	KindProjectApproval       Kind = "project.approval"           // UNDER_REVIEW -> APPROVED/REJECTED
+	KindReinstate             Kind = "project.reinstate"          // SUSPENDED -> ACTIVE
+	KindClose                 Kind = "project.close"              // CLOSING -> CLOSED
+	KindReopen                Kind = "project.reopen"             // CLOSED -> ACTIVE
+	KindPrimaryDepartment     Kind = "project.primary_department" // payload: department_id
+	KindClassification        Kind = "project.classification"     // payload: classification
+	KindUnfreeze              Kind = "project.unfreeze"
+	KindExternalAccess        Kind = "membership.external_access" // payload: membership request
+	KindCrossOrgParticipation Kind = "participation.cross_org"    // payload: department and validity of a cross-organization join
 )
 
 var Kinds = []Kind{KindProjectApproval, KindReinstate, KindClose, KindReopen, KindPrimaryDepartment,
-	KindClassification, KindUnfreeze, KindExternalAccess}
+	KindClassification, KindUnfreeze, KindExternalAccess, KindCrossOrgParticipation}
 
 type Status string
 

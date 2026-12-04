@@ -95,7 +95,7 @@ Direct Helm (for a non-GitOps lab only): `helm upgrade --install plm oci://ghcr.
 | `<component>.image.digest` | `""` | Immutable digest; overrides tag |
 | `<component>.image.tag` | `""` (appVersion) | Tag fallback; `latest` rejected |
 | `api/worker/web.replicas` | `1` | PDB rendered when `> 1` |
-| `talaan.mode` / `rms.mode` | `mock` / `mock` | `http` for real integrations. Mock is for non-production |
+| `talaan.mode` | `http` | `mock` only with `talaan.allowMocks: true` (local development) |
 | `oidc.issuer`, `oidc.audience`, `oidc.talaanClaim` | `""` | JWT validation settings for the API |
 | `outbox.webhookUrls` | `[]` | Joined with commas into `PLM_OUTBOX_WEBHOOK_URLS` |
 | `networkPolicy.egress.*.to` | `[]` | External destinations (the default blocks them) |
