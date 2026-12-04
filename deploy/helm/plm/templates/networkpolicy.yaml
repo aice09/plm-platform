@@ -113,6 +113,8 @@ spec:
   policyTypes:
     - Ingress
     - Egress
+  {{- $lan := .Values.web.lan }}
+  {{- if or $np.ingress.web $lan.enabled }}
   ingress:
     {{- with $np.ingress.web }}
     - from:
@@ -120,9 +122,19 @@ spec:
       ports:
         - port: {{ $.Values.web.port }}
           protocol: TCP
-    {{- else }}
-    []
     {{- end }}
+    {{- if $lan.enabled }}
+    - ports:
+        - port: 8443
+          protocol: TCP
+      {{- with $lan.allowFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+  {{- else }}
+  ingress: []
+  {{- end }}
   egress:
     {{- include "plm.dnsEgressRule" . | nindent 4 }}
     {{- include "plm.egressRule" $np.egress.keycloak | nindent 4 }}

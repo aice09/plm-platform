@@ -10,7 +10,7 @@ The chart is in `deploy/helm/plm`. It is named `plm`, version `0.1.2`, with appl
 | `values.yaml` | Defaults. Comments explain each block. |
 | `values.schema.json` | JSON Schema validation for values (required keys, enumerations such as `talaan.mode` = `http` or `mock`, and `logLevel`). |
 | `templates/` | Rendered resources. Helpers are in `_helpers.tpl`. |
-| `ci/minimal-values.yaml`, `ci/ha-values.yaml`, `ci/ingress-values.yaml` | Values files used by the CI render checks |
+| `ci/minimal-values.yaml`, `ci/ha-values.yaml`, `ci/ingress-values.yaml`, `ci/lan-values.yaml` | Values files used by the CI render checks |
 | `README.md` | Chart reference (see the note at the end of this page) |
 
 ## Key values
@@ -43,6 +43,11 @@ The chart is in `deploy/helm/plm`. It is named `plm`, version `0.1.2`, with appl
 | `monitoring.labels` | `release: kube-prometheus-stack` | Labels that the Prometheus selectors match. Verify against the cluster. |
 | `monitoring.alerts.*` | `300`, `5`, `0.05`, `0.5` | Alert thresholds (see [Monitoring and alerting](../operations/monitoring-and-alerting.md)) |
 | `ingress.enabled` | `false` | Renders Emissary Mapping resources |
+| `web.lan.enabled` | `false` | LAN access: LoadBalancer Service on 443, TLS sidecar, Certificate |
+| `web.lan.loadBalancerIP` | `""` | Pinned with `metallb.io/loadBalancerIPs` |
+| `web.lan.tls.issuerRef` | ClusterIssuer, name empty | Required when LAN access is on |
+| `web.lan.tls.ipAddresses` | `[]` | Certificate IP SANs; include the LoadBalancer IP |
+| `web.lan.allowFrom` | `[]` (any) | NetworkPolicy sources for port 8443 |
 | `ingress.host`, `ingress.webPrefix`, `ingress.apiPrefix` | empty, `/`, `/api/v1/` | Only used when ingress is enabled |
 
 ## Ingress

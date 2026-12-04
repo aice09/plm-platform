@@ -38,6 +38,8 @@ The chart does **not** install PostgreSQL, Keycloak, Talaan, RMS, the ingress co
 
 `ingress.enabled` renders only Emissary `Mapping` resources (`getambassador.io/v3alpha1`) for `web` (`webPrefix`) and `api` (`apiPrefix`), with `hostname: ingress.host`. The chart never renders an Emissary `Host`. The Host (hostname, TLS, ACME) must already exist and is managed outside this chart. Keep ingress disabled for the cluster/LAN-only initial deployment.
 
+`web.lan.enabled` gives LAN access without any gateway: a LoadBalancer Service on 443 sends traffic to an nginx sidecar (pinned by digest). The sidecar terminates TLS with a cert-manager Certificate and proxies to the web container. Set `web.publicUrl` to the same URL, and add `<url>/api/auth/callback/keycloak` and the origin to the Keycloak client. nginx loads the certificate at start, so a renewed certificate takes effect after the next pod restart (`renewBefore` defaults to 30 days). See `ci/lan-values.yaml`.
+
 ## Migrations
 
 `migration.enabled` renders a Job that runs `plm migrate` as:
