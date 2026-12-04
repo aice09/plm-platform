@@ -14,6 +14,16 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 - API: go-jose/v4 4.1.8 → 4.1.9. Supersedes Dependabot PR #2.
 
+### Fixed
+
+- API: list filters and directory reconciliation use the injected clock instead of database `now()` (PLT-1).
+- API: withdrawing or returning a proposal cancels its pending project approval, so it can be resubmitted (GOV-5).
+
+### Added
+
+- API: a department that participates in a project can't become its primary department (409) (DEP-2).
+- API: only one pending cross-organization participation request per department and project (409) (DEP-3).
+
 ## [0.1.2] - 2026-12-05
 
 ### Added

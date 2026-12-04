@@ -5,6 +5,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
 	"github.com/aice09/plm-platform/services/api/internal/governance/domain"
@@ -69,11 +70,45 @@ func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kin
 	} else if existing != nil && !parallel {
 		return nil, kernel.Errf(kernel.CodeConflict, "an approval of kind %s is already pending (%s)", kind, existing.ID)
 	}
+	if kind == domain.KindCrossOrgParticipation {
+		dup, err := s.pendingForDepartment(ctx, projectID, kind, payload["department_id"])
+		if err != nil {
+			return nil, err
+		}
+		if dup != nil {
+			return nil, kernel.Errf(kernel.CodeConflict, "a request for this department is already pending (%s)", dup.ID)
+		}
+	}
 	a, err := domain.Request(projectID, kind, payload, s.Policy(kind), m)
 	if err != nil {
 		return nil, err
 	}
 	return a, s.Repo.Create(ctx, a)
+}
+
+// pendingForDepartment finds a pending approval of kind on the project whose payload
+// names the same department. The repository filters by project and status only, so
+// this pages through the project's pending approvals.
+func (s *Service) pendingForDepartment(ctx context.Context, projectID kernel.ID, kind domain.Kind, dept any) (*domain.Approval, error) {
+	// Payload values are typed ExternalRef in memory and plain strings once stored; compare as text.
+	want := fmt.Sprint(dept)
+	f := ListFilter{ProjectID: &projectID, Status: string(domain.Pending), Limit: 200}
+	for {
+		page, err := s.Repo.List(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		for i := range page.Items {
+			a := &page.Items[i]
+			if a.Kind == kind && fmt.Sprint(a.Payload["department_id"]) == want {
+				return a, nil
+			}
+		}
+		if page.NextCursor == "" {
+			return nil, nil
+		}
+		f.Cursor = page.NextCursor
+	}
 }
 
 func (s *Service) executor(k domain.Kind) (Executor, error) {
