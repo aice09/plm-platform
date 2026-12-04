@@ -34,6 +34,8 @@ The `jobLabel` is `app.kubernetes.io/component`, so the job label is `api` or `w
 | `plm_outbox_delivered_total` | counter | none | Worker | Outbox rows marked delivered |
 | `plm_outbox_delivery_failures_total` | counter | none | Worker | Failed webhook attempts (one per failed URL call) |
 | `plm_reconciliation_drift_total` | counter | none | Worker | New drift findings recorded by reconciliation. Already-open findings are not counted again. |
+| `plm_rms_drift_total` | counter | none | Worker | New RMS reconciliation findings. Only when `PLM_RMS_MODE` is set to an adapter. |
+| `plm_rms_requests_running_stale` | gauge | none | Worker | RMS requests RUNNING for more than 24 hours. Refreshed every 15 seconds. Only when `PLM_RMS_MODE` is set to an adapter. |
 
 The Prometheus client library also exposes the standard Go runtime and process metrics on the same endpoint.
 
@@ -54,6 +56,21 @@ The PrometheusRule (`deploy/helm/plm/templates/prometheusrule.yaml`) defines the
 | `PLMReconciliationDrift` | warning | Drift counter increased in the last hour | 5 minutes | any increase |
 
 The `PLMAPI*` and `PLMWorker*` down alerts are rendered only when that component is enabled. Otherwise `absent()` would fire permanently.
+
+**Not in the chart yet: RMS stuck operations.** Polling an RMS operation never gives up on its own, so an operation RMS never finishes stays `RUNNING` silently. The gauge `plm_rms_requests_running_stale` counts RUNNING requests accepted more than 24 hours ago. It is exported only when `PLM_RMS_MODE` is set to an adapter. No Helm change is made here; to alert, add a rule like this to the monitoring values or a local PrometheusRule:
+
+```yaml
+- alert: PLMRMSOperationStuck
+  expr: max(plm_rms_requests_running_stale) > 0
+  for: 1h
+  labels:
+    severity: warning
+  annotations:
+    summary: RMS operations have been RUNNING for more than 24 hours
+    description: Check the RUNNING resource requests in rms_resource_requests and the RMS operation status before retrying anything.
+```
+
+The equivalent PromQL is `max(plm_rms_requests_running_stale) > 0` held for one hour. The alert is a signal to look, not proof of failure: RMS may simply be slow.
 
 ## Service-level objectives
 
@@ -110,7 +127,7 @@ Logs are JSON lines on standard output. Every line from the process includes `cm
 
 Request lines (`msg` = `http`) carry `method`, `route`, `status`, `duration_ms` and `correlation_id`. Failed requests with an unclassified error log `request failed` with `err` and `path`. A panic logs `panic`.
 
-Worker lines include `worker task failed` with `task` (`outbox`, `outbox-metrics`, `membership-expiry` or `directory-reconciliation`) and `err`. Reconciliation logs `directory drift` at warning level with `unknown_references` and `projects_affected`. Outbox delivery failures log `outbox delivery failed` with `event_id`, `attempt` and `err`.
+Worker lines include `worker task failed` with `task` (`outbox`, `outbox-metrics`, `membership-expiry`, `directory-reconciliation`, `rms-dispatch`, `rms-measure` or `rms-reconciliation`) and `err`. Reconciliation logs `directory drift` at warning level with `unknown_references` and `projects_affected`. Outbox delivery failures log `outbox delivery failed` with `event_id`, `attempt` and `err`.
 
 Set `PLM_LOG_LEVEL` to `debug` for more detail. Logs must not contain tokens or secrets; keep it that way when adding log lines.
 

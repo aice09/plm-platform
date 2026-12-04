@@ -57,8 +57,8 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | FIN-2 | Effective-dated cost allocations by cost center; historical attribution after transfer | FIN-1 | tested |
 | FIN-3 | Actuals, commitments, forecasts import (source system to be chosen by the owner) | FIN-1 | todo |
 | FIN-4 | Database backstop: a budget version's currency must equal its budget's (composite FK on `(budget_id, currency)`); the domain already enforces it | FIN-1 | todo |
-| RMS-1 | RMS port, contract, mock; project-linked resource requests | GOV-1 | todo |
-| RMS-2 | Asynchronous operation tracking, resource projections, reconciliation | RMS-1 | todo |
+| RMS-1 | RMS port, contract, mock; project-linked resource requests | GOV-1 | tested | `services/api/tests/rms_test.go` (requests, authorization, quota refusal, inactive project, 503 without RMS); contract in `architecture/integrations.md`; ADR-0016 |
+| RMS-2 | Asynchronous operation tracking, resource projections, reconciliation | RMS-1 | tested | `services/api/tests/rms_test.go` (lifecycle to SUCCEEDED and FAILED, idempotent retry, lost response, drift); `internal/rms/domain` unit tests |
 | TRF-1 | Project Transfer Request: impact assessment, approval matrix, disposition plan (TRANSFER/RETAIN/DECOMMISSION) | GOV-2, RMS-1, FIN-2 | todo |
 | TRF-2 | Durable transfer execution: steps, retries, compensation, manual recovery, reconciliation | TRF-1, SEC-2 to SEC-10 | todo |
 | SHR-1 | Data Sharing port, external grant revalidation on transfer and expiry | MEM-2 | todo |

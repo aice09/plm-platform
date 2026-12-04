@@ -14,6 +14,8 @@ PLM keeps everything it owns in one PostgreSQL database. Restoring PLM means res
 | Outbox state | `outbox` | Includes delivery status. Taken with the same snapshot as the state, so state and events stay consistent. |
 | Identity links | `identity_links` | Re-creatable from the directory on next login, but the first-writer mapping would be re-decided |
 | Reconciliation findings | `directory_drift` | Re-created by the next reconciliation |
+| Resource requests and projections | `rms_resource_requests`, `rms_resources` | Business records, not re-created. Restore with the database; RMS remains authoritative for allocations, and the next RMS reconciliation compares the two. |
+| RMS reconciliation findings | `rms_drift` | Re-created by the next RMS reconciliation |
 
 Everything else is configuration: the chart, the environment values and the Secrets. Those are recovered from Git (chart and values), the secret store (Secrets) and the image registry (images by digest). Talaan and Keycloak are external systems with their own recovery.
 

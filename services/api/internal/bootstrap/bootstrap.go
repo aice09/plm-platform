@@ -29,6 +29,9 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
 	ppg "github.com/aice09/plm-platform/services/api/internal/project/adapters/postgres"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
+	rmsmock "github.com/aice09/plm-platform/services/api/internal/rms/adapters/mock"
+	rmspg "github.com/aice09/plm-platform/services/api/internal/rms/adapters/postgres"
+	rmsapp "github.com/aice09/plm-platform/services/api/internal/rms/application"
 	transport "github.com/aice09/plm-platform/services/api/internal/transport/http"
 )
 
@@ -41,6 +44,7 @@ type App struct {
 	Department *ptapp.Service
 	Finance    *fapp.Service
 	Governance *gapp.Service
+	RMS        *rmsapp.Service
 	GovRepo    *gpg.Repository
 	ProjRepo   *ppg.Repository
 	Clock      kernel.Clock
@@ -75,12 +79,29 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, RoleWrites: catalog, Audit: db,
 		Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
+	// The RMS port stays nil (requests answer 503) until ConnectRMS is called.
+	rms := &rmsapp.Service{UoW: db, Repo: &rmspg.Repository{DB: db}, Projects: projRepo, Authz: az, Clock: clock}
 	gov.Projects = projectFacts{repo: projRepo, az: az}
 	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts, "finance": fin}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
-		GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
+		RMS: rms, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
+
+// RMSPort builds the Resource Management adapter selected by PLM_RMS_MODE.
+// "disabled" yields nil, which makes resource endpoints answer 503.
+func RMSPort(cfg config.Config) (rmsapp.Port, error) {
+	switch cfg.RMSMode {
+	case "disabled", "":
+		return nil, nil
+	case "mock":
+		return rmsmock.New(), nil
+	}
+	return nil, fmt.Errorf("unknown PLM_RMS_MODE %q", cfg.RMSMode)
+}
+
+// ConnectRMS installs the RMS adapter. Call it before the handler and worker start.
+func (a *App) ConnectRMS(p rmsapp.Port) { a.RMS.Port = p }
 
 // projectFacts adapts the project repository and policy to governance's port.
 type projectFacts struct {
@@ -108,7 +129,7 @@ func (f projectFacts) CanRead(ctx context.Context, sub identity.Subject, id kern
 // HTTPHandler builds the API handler.
 func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator) http.Handler {
 	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Finance: a.Finance, Governance: a.Governance, GovRepo: a.GovRepo,
-		Directory: a.Directory, Chain: a.DB, Integration: map[string]transport.HealthCheck{
+		RMS: a.RMS, Directory: a.Directory, Chain: a.DB, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
 			"talaan": func(ctx context.Context) error {
 				_, err := a.Directory.Organizations(ctx)

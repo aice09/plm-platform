@@ -90,6 +90,11 @@ func setup(ctx context.Context, cfg config.Config) (*bootstrap.App, func(context
 		return nil, nil, err
 	}
 	app := bootstrap.Wire(db, dir, kernel.SystemClock{}, cfg.CodePrefix)
+	rmsPort, err := bootstrap.RMSPort(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	app.ConnectRMS(rmsPort)
 	return app, func(ctx context.Context) error { db.Pool.Close(); return shutdown(ctx) }, nil
 }
 
@@ -181,6 +186,27 @@ func work(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 		return err
 	})
+	if app.RMS.Port != nil { // RMS tasks run only when an RMS adapter is configured
+		every(cfg.WorkerInterval, "rms-dispatch", func(ctx context.Context) error {
+			for { // drain full batches before sleeping
+				n, err := app.RMS.Dispatch(ctx, 50)
+				if err != nil || n < 50 {
+					return err
+				}
+			}
+		})
+		every(15*time.Second, "rms-measure", func(ctx context.Context) error {
+			_, err := app.RMS.MeasureStale(ctx)
+			return err
+		})
+		every(15*time.Minute, "rms-reconciliation", func(ctx context.Context) error {
+			r, err := app.RMS.Reconcile(ctx)
+			if err == nil && r.Drift > 0 {
+				log.Warn("RMS drift", "findings", r.Drift, "projects_affected", r.Projects)
+			}
+			return err
+		})
+	}
 	log.Info("worker started")
 	<-ctx.Done()
 	return nil

@@ -16,6 +16,7 @@ import (
 	ptapp "github.com/aice09/plm-platform/services/api/internal/participation/application"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
 	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
+	rmsapp "github.com/aice09/plm-platform/services/api/internal/rms/application"
 )
 
 // ChainVerifier checks the tamper-evident journal of a project.
@@ -33,6 +34,7 @@ type Handlers struct {
 	Finance     *fapp.Service
 	Governance  *gapp.Service
 	GovRepo     gapp.Repository
+	RMS         *rmsapp.Service
 	Directory   organization.Directory
 	Chain       ChainVerifier
 	Integration map[string]HealthCheck
@@ -63,6 +65,10 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("GET /v1/projects/{ref}/history/at", a(h.historyAt))
 	mux.HandleFunc("GET /v1/projects/{ref}/integrity", a(h.integrity))
 	mux.HandleFunc("POST /v1/projects/{ref}/{action}", a(h.lifecycle)) // submit, activate, suspend, ...
+	mux.HandleFunc("GET /v1/projects/{ref}/resource-requests", a(h.listResourceRequests))
+	mux.HandleFunc("POST /v1/projects/{ref}/resource-requests", a(h.createResourceRequest))
+	mux.HandleFunc("GET /v1/projects/{ref}/resource-requests/{id}", a(h.getResourceRequest))
+	mux.HandleFunc("GET /v1/projects/{ref}/resources", a(h.listResources))
 	mux.HandleFunc("GET /v1/events/{id}", a(h.event))
 	mux.HandleFunc("GET /v1/approvals", a(h.listApprovals))
 	mux.HandleFunc("GET /v1/approvals/{id}", a(h.getApproval))

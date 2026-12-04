@@ -9,6 +9,7 @@ The specification (section 30.1) lists ten core contexts. The table shows how ea
 | Project membership and roles | `internal/membership` | Implemented | Memberships, role catalog, expiry, external collaborators |
 | Organization and department references | `internal/organization` | Partially implemented | Directory port, Talaan and mock adapters, drift reconciliation. No event-driven sync |
 | Department participation | `internal/participation` | Partially implemented | Join and leave with an overlap check, cross-organization joins through a `participation.cross_org` approval, list. No budget or resource effects |
+| Resource management | `internal/rms` | Partially implemented | Resource requests for active projects, quota check and submission through the RMS port, operation tracking, projection and drift reconciliation. Only the in-memory mock adapter exists; no approval step yet. See [Resource management](rms.md) |
 | Governance and approvals | `internal/governance` | Partially implemented | Approval requests and decisions, executors, separation of duties. Single decision step per kind |
 | Project finance and cost allocation | `internal/finance` | Partially implemented | Budgets with original and revised versions and governed changes; effective-dated cost allocations. Actuals, commitments and forecasts are not implemented (FIN-3). See [finance](finance.md) |
 | Project transfer | none (domain method only) | Not implemented yet | `Project.TransferOwnership` exists but nothing calls it. see BACKLOG |

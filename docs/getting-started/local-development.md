@@ -35,7 +35,7 @@ cd services/api
 go run ./cmd/plm migrate
 ```
 
-Expected result: a line `migration applied` for each file in `services/api/migrations` (`0001_core`, `0002_directory_drift`, `0003_participation_cross_org`, `0004_finance`, `0005_governance_matrix`) on the first run, and `migrations done` with `applied` equal to `5`. Running the command again applies nothing and reports `applied` equal to `0`.
+Expected result: a line `migration applied` for each file in `services/api/migrations` (`0001_core`, `0002_directory_drift`, `0003_participation_cross_org`, `0004_finance`, `0005_governance_matrix`, `0006_rms`) on the first run, and `migrations done` with `applied` equal to `6`. Running the command again applies nothing and reports `applied` equal to `0`.
 
 ## 4. Use the mock directory
 

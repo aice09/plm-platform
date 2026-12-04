@@ -42,6 +42,7 @@ nav:
       - Data model: architecture/data-model.md
       - Finance: architecture/finance.md
       - Integrations: architecture/integrations.md
+      - Resource management: architecture/rms.md
       - Security: architecture/security.md
       - Threat model: architecture/threat-model.md
       - Decisions: architecture/decisions/index.md

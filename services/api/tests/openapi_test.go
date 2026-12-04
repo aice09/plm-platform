@@ -18,6 +18,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/organization"
 	ptdomain "github.com/aice09/plm-platform/services/api/internal/participation/domain"
 	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
+	rmsdomain "github.com/aice09/plm-platform/services/api/internal/rms/domain"
 )
 
 // The OpenAPI document is the contract (spec section 22.1). These tests keep it
@@ -210,20 +211,22 @@ func TestOpenAPISchemasMatchWireFormat(t *testing.T) {
 	spec := loadSpec(t)
 	schemas := spec["components"].(map[string]any)["schemas"].(map[string]any)
 	cases := map[string]reflect.Type{
-		"ProjectState":   reflect.TypeOf(pdomain.State{}),
-		"ProjectOrigin":  reflect.TypeOf(pdomain.Origin{}),
-		"Membership":     reflect.TypeOf(mdomain.Membership{}),
-		"Participation":  reflect.TypeOf(ptdomain.Participation{}),
-		"Approval":       reflect.TypeOf(gdomain.Approval{}),
-		"Event":          reflect.TypeOf(kernel.Event{}),
-		"Actor":          reflect.TypeOf(kernel.Actor{}),
-		"Role":           reflect.TypeOf(mdomain.Role{}),
-		"Organization":   reflect.TypeOf(organization.Organization{}),
-		"Department":     reflect.TypeOf(organization.Department{}),
-		"User":           reflect.TypeOf(organization.User{}),
-		"BudgetView":     reflect.TypeOf(fapp.BudgetView{}),
-		"BudgetVersion":  reflect.TypeOf(fdomain.BudgetVersion{}),
-		"CostAllocation": reflect.TypeOf(fdomain.Allocation{}),
+		"ProjectState":       reflect.TypeOf(pdomain.State{}),
+		"ProjectOrigin":      reflect.TypeOf(pdomain.Origin{}),
+		"Membership":         reflect.TypeOf(mdomain.Membership{}),
+		"Participation":      reflect.TypeOf(ptdomain.Participation{}),
+		"Approval":           reflect.TypeOf(gdomain.Approval{}),
+		"Event":              reflect.TypeOf(kernel.Event{}),
+		"Actor":              reflect.TypeOf(kernel.Actor{}),
+		"Role":               reflect.TypeOf(mdomain.Role{}),
+		"Organization":       reflect.TypeOf(organization.Organization{}),
+		"Department":         reflect.TypeOf(organization.Department{}),
+		"User":               reflect.TypeOf(organization.User{}),
+		"BudgetView":         reflect.TypeOf(fapp.BudgetView{}),
+		"BudgetVersion":      reflect.TypeOf(fdomain.BudgetVersion{}),
+		"CostAllocation":     reflect.TypeOf(fdomain.Allocation{}),
+		"ResourceRequest":    reflect.TypeOf(rmsdomain.Request{}),
+		"ResourceProjection": reflect.TypeOf(rmsdomain.Resource{}),
 	}
 	for name, typ := range cases {
 		props := schemas[name].(map[string]any)["properties"].(map[string]any)

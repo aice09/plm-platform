@@ -20,7 +20,8 @@ PLM reads all configuration from environment variables in `services/api/internal
 | `PLM_TALAAN_BASE_DN` | none | `http` mode (required) | Directory base distinguished name used in Talaan searches. |
 | `PLM_TALAAN_CA_FILE` | empty | `http` mode | PEM file with the CA certificate that signs the Talaan endpoint. |
 | `PLM_TALAAN_FIXTURES` | empty | `mock` mode | Path to a JSON fixture file. See the format below. |
-| `PLM_ALLOW_MOCKS` | `false` | `mock` mode (required) | Must be exactly `true` to allow `PLM_TALAAN_MODE=mock`. |
+| `PLM_ALLOW_MOCKS` | `false` | `mock` mode (required) | Must be exactly `true` to allow `PLM_TALAAN_MODE=mock` and `PLM_RMS_MODE=mock`. |
+| `PLM_RMS_MODE` | `disabled` | `serve` and `worker` | `disabled` answers the resource endpoints with `503`. `mock` is the in-memory RMS port for tests and local runs; it needs `PLM_ALLOW_MOCKS=true`. No real RMS adapter exists yet. |
 | `PLM_OUTBOX_WEBHOOK_URLS` | empty | `worker` | Comma-separated subscriber URLs. Empty means no delivery. |
 | `PLM_OUTBOX_SIGNING_SECRET` | none | `worker` | HMAC key for webhook signatures. Must be at least 32 bytes when webhook URLs are set. |
 | `PLM_PROJECT_CODE_PREFIX` | `PRJ` | `serve` | Prefix of generated project codes. The resulting code must match `PREFIX-YYYY-NNNN`, so the prefix must start with an uppercase letter and be 2 to 10 characters long. |
@@ -41,7 +42,7 @@ The following variables are set by the Helm chart or by test tooling, not by PLM
 | Command | Checks |
 |---|---|
 | `migrate` | `PLM_DATABASE_URL` is set. Nothing else is checked. |
-| `serve` and `worker` | `PLM_DATABASE_URL` is set. `PLM_TALAAN_MODE=mock` requires `PLM_ALLOW_MOCKS=true`. `http` mode requires `PLM_TALAAN_URL`, `PLM_TALAAN_BASE_DN` and `PLM_TALAAN_USERNAME`. |
+| `serve` and `worker` | `PLM_DATABASE_URL` is set. `PLM_TALAAN_MODE=mock` requires `PLM_ALLOW_MOCKS=true`. `http` mode requires `PLM_TALAAN_URL`, `PLM_TALAAN_BASE_DN` and `PLM_TALAAN_USERNAME`. `PLM_RMS_MODE` is `disabled` or `mock`. |
 | `serve` | `PLM_OIDC_ISSUER` is set. |
 | `worker` | When `PLM_OUTBOX_WEBHOOK_URLS` is set, `PLM_OUTBOX_SIGNING_SECRET` must be at least 32 bytes. |
 | `version` | No checks. Prints the build version. |

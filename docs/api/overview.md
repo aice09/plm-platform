@@ -97,6 +97,10 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `GET /v1/projects/{ref}/departments` | Department participations of the project |
 | `POST /v1/projects/{ref}/departments` | Join a department: body `department_id`, `purpose` (required), optional `valid_from` and `valid_until`. A department of another organization returns `202` with an approval. |
 | `POST /v1/projects/{ref}/departments/{department_id}/leave` | End a participation: body `reason` (required) |
+| `GET /v1/projects/{ref}/resource-requests` | Resource requests of the project, with RMS operation status. `503` while `PLM_RMS_MODE` is `disabled`. |
+| `POST /v1/projects/{ref}/resource-requests` | Request resources: body `resource_type`, `quantity` (required), optional `region`, `purpose`. Only for an active project. Returns `202`; RMS processes it asynchronously. |
+| `GET /v1/projects/{ref}/resource-requests/{id}` | One resource request of the project |
+| `GET /v1/projects/{ref}/resources` | Resources RMS reports for the project (projection) |
 | `GET /v1/projects/{ref}/history` | Journal events, oldest first. Query: `cursor`, `limit`. |
 | `GET /v1/projects/{ref}/history/at` | Project state and members at `timestamp` (required, RFC 3339) |
 | `GET /v1/projects/{ref}/integrity` | Hash-chain check of the journal. Auditors and admins only. |
@@ -155,7 +159,7 @@ Expected result for the create request: `201` with the project JSON, including `
 
 ## Not implemented yet
 
-The following endpoints from specification section 16 do not exist: `PATCH /v1/projects/{ref}/members/{id}`; the department endpoints (`GET` and `POST /v1/projects/{ref}/departments` and the leave action); the budget endpoints (`GET /v1/projects/{ref}/budgets` and `POST /v1/projects/{ref}/budget-change-requests`); the resource endpoints (`GET /v1/projects/{ref}/resources` and `POST /v1/projects/{ref}/resource-requests`); all transfer request endpoints; the relationship endpoints (`GET` and `POST /v1/projects/{ref}/relationships`); and `POST /v1/integrations/reconcile`. The implemented paths use `{ref}` where the specification uses `{project_id}`. see BACKLOG
+The following endpoints from specification section 16 do not exist: `PATCH /v1/projects/{ref}/members/{id}`; the department endpoints (`GET` and `POST /v1/projects/{ref}/departments` and the leave action); the budget endpoints (`GET /v1/projects/{ref}/budgets` and `POST /v1/projects/{ref}/budget-change-requests`); all transfer request endpoints; the relationship endpoints (`GET` and `POST /v1/projects/{ref}/relationships`); and `POST /v1/integrations/reconcile`. The implemented paths use `{ref}` where the specification uses `{project_id}`. see BACKLOG
 
 ## Related
 
