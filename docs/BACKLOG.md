@@ -77,7 +77,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-3 | Approval eligibility: INTERNAL relationship and project readability, inside `CanDecideApproval` so every matrix step checks it, and the same filter in approval Get and List; SoD also excludes the change's subject (F-3) | GOV-2 | tested |
 | SEC-4 | Transfer executor verifies the approval aggregate (kind, status, project, payload, version, single use) and revalidates the receiving org and department | TRF-1 | todo |
 | SEC-5 | Transfer SoD: decisions by the current and the receiving organization's owners, requester excluded | TRF-1 | todo |
-| SEC-6 | Journal hash: canonical `jsonb_build_array` encoding over every column, `hash_version`, one shared SQL function for trigger and `VerifyChain`, tamper tests incl. separator shift (F-2) | — | todo |
+| SEC-6 | Journal hash: canonical `jsonb_build_array` encoding over every column, `hash_version`, one shared SQL function for trigger and `VerifyChain`, tamper tests incl. separator shift (F-2) | — | tested (`tests/journal_hash_test.go`, migration 0007) |
 | SEC-7 | Database role split: migrator role for the Job only, app role without DDL, TRUNCATE or trigger rights, separate secrets | — | todo |
 | SEC-8 | Access audit for sensitive reads and exports (spec §20.11) | — | todo |
 | SEC-9 | Cross-organization participation and transfer need the receiving organization's owner | SEC-3 | todo |
@@ -100,3 +100,4 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-26 | Token hygiene: `azp` check; audience mapper in the realm export | — | todo |
 | SEC-27 | CI hygiene: `id-token` scope; read-only export token | — | todo |
 | SEC-28 | A role flipped from external-allowed to internal-only while external people hold it: refuse with 422, or document that their memberships stop being effective; test either way | GOV-3 | todo |
+| SEC-29 | Journal `seq` drawn under the per-project lock, so concurrent writers can't break the chain order | SEC-6 | tested (`TestJournalSeqFollowsLock`, migration 0007) |
