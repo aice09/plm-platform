@@ -19,6 +19,7 @@ PLM is deployed with the Helm chart in `deploy/helm/plm`. This page describes wh
 | PodMonitor | `<fullname>-worker` | Prometheus scrape of the worker admin port | Requires the Prometheus Operator CRDs |
 | PrometheusRule | `<fullname>` | Alert rules | See [Monitoring and alerting](../operations/monitoring-and-alerting.md) |
 | Mapping (Emissary) | `<fullname>-api`, `<fullname>-web` | Gateway routes | Only when `ingress.enabled` is true |
+| Service (LoadBalancer), Certificate, ConfigMap | `<fullname>-web-lan`, `<fullname>-web-lan-tls`, `<fullname>-web-lan-proxy` | LAN access to the web UI over TLS | Only when `web.lan.enabled` is true |
 
 The chart creates no Secret. It references existing Secrets by name.
 
@@ -53,7 +54,7 @@ Each component has its own policy. With the default values:
 |---|---|---|
 | API | web pods and extra peers from `networkPolicy.ingress.api` on 8080; monitoring namespace on 9090 | DNS; PostgreSQL, Keycloak, Talaan, RMS and OTLP destinations once their `to` peers are set |
 | Worker | monitoring namespace on 9090 | DNS; PostgreSQL, Talaan, RMS, OTLP and webhook destinations once their `to` peers are set |
-| Web | extra peers from `networkPolicy.ingress.web` on 3000 | DNS; Keycloak; the API on 8080 |
+| Web | extra peers from `networkPolicy.ingress.web` on 3000; with `web.lan.enabled`, `web.lan.allowFrom` (any source if empty) on 8443 | DNS; Keycloak; the API on 8080 |
 
 An egress destination with an empty `to` list renders no rule, so the default blocks it. The defaults in `values.yaml` leave every external destination empty. Set them in the environment values file, and check the rendered policies. The chart's comments note that probe traffic is handled differently by each CNI; verify the probes after the policies are applied.
 
@@ -72,6 +73,7 @@ The release namespace must already contain:
 | Talaan endpoint reachable from the API and worker | API, worker | Required in `http` mode |
 | Prometheus Operator CRDs | ServiceMonitor, PodMonitor, PrometheusRule | Only when `monitoring.*` is enabled |
 | Emissary-ingress CRDs and an existing Host | Mapping | Only when `ingress.enabled` is true |
+| cert-manager with an Issuer or ClusterIssuer, and a LoadBalancer implementation (e.g. MetalLB) | LAN access | Only when `web.lan.enabled` is true |
 | Argo CD (or another GitOps controller) | sync hooks | The chart works with Helm alone, but the migration hook is Argo-aware |
 
 The chart does not install PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret.

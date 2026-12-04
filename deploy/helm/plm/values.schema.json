@@ -539,7 +539,8 @@
         "keycloak",
         "terminationGracePeriodSeconds",
         "resources",
-        "podDisruptionBudget"
+        "podDisruptionBudget",
+        "lan"
       ],
       "properties": {
         "enabled": {
@@ -600,6 +601,128 @@
         },
         "topologySpreadConstraints": {
           "$ref": "#/$defs/topologySpreadConstraints"
+        },
+        "lan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "loadBalancerIP",
+            "annotations",
+            "allowFrom",
+            "tls",
+            "proxy"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "loadBalancerIP": {
+              "type": "string"
+            },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "allowFrom": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "tls": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "issuerRef",
+                "dnsNames",
+                "ipAddresses",
+                "duration",
+                "renewBefore"
+              ],
+              "properties": {
+                "issuerRef": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "name"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "Issuer",
+                        "ClusterIssuer"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "dnsNames": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "ipAddresses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "duration": {
+                  "type": "string"
+                },
+                "renewBefore": {
+                  "type": "string"
+                }
+              }
+            },
+            "proxy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "image",
+                "resources"
+              ],
+              "properties": {
+                "image": {
+                  "type": "string",
+                  "pattern": "@sha256:[a-f0-9]{64}$"
+                },
+                "resources": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tls": {
+                "properties": {
+                  "issuerRef": {
+                    "properties": {
+                      "name": {
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

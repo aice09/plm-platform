@@ -1,0 +1,10 @@
+web:
+  publicUrl: https://10.20.20.228
+  lan:
+    enabled: true
+    loadBalancerIP: 10.20.20.228
+    annotations: {metallb.io/address-pool: cbsua-lan-pool}
+    allowFrom: [{ipBlock: {cidr: 10.20.20.0/24}}]
+    tls:
+      issuerRef: {kind: ClusterIssuer, name: phlopentech-ca}
+      ipAddresses: [10.20.20.228]

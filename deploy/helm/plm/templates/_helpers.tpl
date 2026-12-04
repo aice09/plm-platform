@@ -166,3 +166,40 @@ topologySpreadConstraints:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end -}}
+
+{{/* nginx config for the web LAN TLS sidecar. Usage: include "plm.webLanNginx" $ */}}
+{{- define "plm.webLanNginx" -}}
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+events { worker_connections 512; }
+http {
+  access_log off;
+  server_tokens off;
+  client_body_temp_path /tmp/client_body;
+  proxy_temp_path /tmp/proxy;
+  fastcgi_temp_path /tmp/fastcgi;
+  uwsgi_temp_path /tmp/uwsgi;
+  scgi_temp_path /tmp/scgi;
+  client_max_body_size 10m;
+  # Auth.js session cookies are chunked and large.
+  large_client_header_buffers 8 32k;
+  server {
+    listen 8443 ssl;
+    ssl_certificate /etc/plm/tls/tls.crt;
+    ssl_certificate_key /etc/plm/tls/tls.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    location / {
+      proxy_pass http://127.0.0.1:{{ .Values.web.port }};
+      proxy_http_version 1.1;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_buffer_size 32k;
+      proxy_buffers 8 32k;
+    }
+  }
+}
+{{- end -}}

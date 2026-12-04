@@ -24,6 +24,9 @@ spec:
         {{- end }}
       annotations:
         checksum/config: {{ include "plm.webConfig" . | sha256sum | quote }}
+        {{- if .Values.web.lan.enabled }}
+        checksum/lan-proxy: {{ include "plm.webLanNginx" . | sha256sum | quote }}
+        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -87,6 +90,34 @@ spec:
               mountPath: /tmp
             - name: next-cache
               mountPath: /app/.next/cache
+        {{- if .Values.web.lan.enabled }}
+        # shortcut: nginx reads the certificate at start only, so a renewed certificate is used after the
+        # next pod restart (renewBefore leaves a month); add a reload watcher if restarts become rarer.
+        - name: tls-proxy
+          image: {{ .Values.web.lan.proxy.image | quote }}
+          imagePullPolicy: IfNotPresent
+          args: ["nginx", "-c", "/etc/plm/nginx/nginx.conf", "-g", "daemon off;"]
+          ports:
+            - name: https
+              containerPort: 8443
+          readinessProbe:
+            tcpSocket:
+              port: https
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.web.lan.proxy.resources | nindent 12 }}
+          securityContext:
+            {{- include "plm.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: lan-proxy-conf
+              mountPath: /etc/plm/nginx
+              readOnly: true
+            - name: lan-tls
+              mountPath: /etc/plm/tls
+              readOnly: true
+            - name: lan-proxy-tmp
+              mountPath: /tmp
+        {{- end }}
       volumes:
         - name: tmp
           emptyDir:
@@ -94,4 +125,15 @@ spec:
         - name: next-cache
           emptyDir:
             sizeLimit: 256Mi
+        {{- if .Values.web.lan.enabled }}
+        - name: lan-proxy-conf
+          configMap:
+            name: {{ include "plm.fullname" . }}-web-lan-proxy
+        - name: lan-tls
+          secret:
+            secretName: {{ include "plm.fullname" . }}-web-lan-tls
+        - name: lan-proxy-tmp
+          emptyDir:
+            sizeLimit: 32Mi
+        {{- end }}
 {{- end }}

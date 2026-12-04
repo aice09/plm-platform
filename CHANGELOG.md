@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- Helm chart: SLOs for API availability (99.5 % non-5xx) and read latency (95 % of `GET` under 0.25 s), with
+  recording rules, multi-window burn-rate alerts and a Grafana dashboard ConfigMap (`monitoring.slo`,
+  `monitoring.dashboard`). OPS-4, except the load test.
+- Helm chart: optional LAN access to the web UI (`web.lan`): a LoadBalancer Service on 443, a cert-manager
+  Certificate, and an nginx sidecar that terminates TLS. Off by default.
+
 ### Changed
 
 - Web image and CI run on Node 26 (was 22). pnpm is installed with npm, because Node 25+ images no longer ship

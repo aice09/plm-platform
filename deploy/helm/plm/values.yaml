@@ -151,6 +151,31 @@ web:
   tolerations: []
   affinity: {}
   topologySpreadConstraints: []
+  # LAN access: a LoadBalancer Service on :443 and a TLS-terminating nginx sidecar in front of the web
+  # container. TLS comes from a cert-manager Certificate. Set web.publicUrl to the LAN URL as well.
+  lan:
+    enabled: false
+    loadBalancerIP: ""              # pinned with the metallb.io/loadBalancerIPs annotation
+    annotations: {}                 # extra Service annotations, e.g. metallb.io/address-pool
+    # NetworkPolicy sources allowed on the TLS port; empty = any source.
+    allowFrom: []
+    tls:
+      issuerRef:
+        kind: ClusterIssuer
+        name: ""
+      dnsNames: []
+      ipAddresses: []               # include loadBalancerIP so browsers accept the certificate
+      duration: 2160h
+      renewBefore: 720h
+    proxy:
+      image: docker.io/nginxinc/nginx-unprivileged@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 # 1.30-alpine
+      resources:
+        requests:
+          cpu: 5m
+          memory: 16Mi
+        limits:
+          cpu: 200m
+          memory: 64Mi
 
 migration:
   # Runs "plm migrate" as a Helm pre-install/pre-upgrade hook and Argo CD PreSync hook.

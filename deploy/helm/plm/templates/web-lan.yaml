@@ -1,0 +1,64 @@
+{{- /*
+LAN access to the web UI: LoadBalancer Service -> nginx sidecar (TLS, :8443) -> web container (:web.port).
+Only rendered with web.lan.enabled. Nothing here is public: no Emissary Host or Mapping.
+*/ -}}
+{{- if and .Values.web.enabled .Values.web.lan.enabled }}
+{{- $lan := .Values.web.lan }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "plm.fullname" . }}-web-lan
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "web") | nindent 4 }}
+  annotations:
+    {{- with $lan.loadBalancerIP }}
+    metallb.io/loadBalancerIPs: {{ . | quote }}
+    {{- end }}
+    {{- with $lan.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  type: LoadBalancer
+  selector:
+    {{- include "plm.selectorLabels" (dict "root" . "component" "web") | nindent 4 }}
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+      protocol: TCP
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "plm.fullname" . }}-web-lan-tls
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "web") | nindent 4 }}
+spec:
+  secretName: {{ include "plm.fullname" . }}-web-lan-tls
+  issuerRef:
+    {{- toYaml $lan.tls.issuerRef | nindent 4 }}
+  duration: {{ $lan.tls.duration }}
+  renewBefore: {{ $lan.tls.renewBefore }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  {{- with $lan.tls.dnsNames }}
+  dnsNames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $lan.tls.ipAddresses }}
+  ipAddresses:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "plm.fullname" . }}-web-lan-proxy
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "web") | nindent 4 }}
+data:
+  nginx.conf: |
+    {{- include "plm.webLanNginx" . | nindent 4 }}
+{{- end }}
