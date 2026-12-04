@@ -12,6 +12,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/governance/domain"
 	"github.com/aice09/plm-platform/services/api/internal/identity"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
+	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
 )
 
 type Repository interface {
@@ -44,10 +45,9 @@ type PolicyStore interface {
 	Lock(ctx context.Context, kind domain.Kind) error
 }
 
-// ProjectFacts gives governance what it needs about a project for SoD and visibility.
+// ProjectFacts gives governance the project state it needs for separation of duties and visibility.
 type ProjectFacts interface {
-	InitiatorOf(ctx context.Context, projectID kernel.ID) (kernel.ExternalRef, error)
-	CanRead(ctx context.Context, sub identity.Subject, projectID kernel.ID) (bool, error)
+	State(ctx context.Context, projectID kernel.ID) (pdomain.State, error)
 }
 
 // Executor applies an approved (or rejected) change in the current transaction.
@@ -68,6 +68,7 @@ type Service struct {
 	Policies  PolicyStore
 	Audit     kernel.Auditor
 	Clock     kernel.Clock
+	Authz     *authz.Authorizer
 }
 
 func (s *Service) meta(ctx context.Context, sub identity.Subject, reason string) kernel.Meta {
@@ -161,12 +162,12 @@ func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID
 		if err != nil {
 			return err
 		}
-		initiator, err := s.Projects.InitiatorOf(ctx, a.ProjectID)
+		p, err := s.Projects.State(ctx, a.ProjectID)
 		if err != nil {
 			return err
 		}
 		// Checked at every step: RequiredRole is the role of the current step.
-		if err := authz.CanDecideApproval(sub, a.RequiredRole, a.RequestedBy, initiator); err != nil {
+		if err := authz.CanDecideApproval(sub, a.RequiredRole, a.RequestedBy, p.Origin.InitiatorID, subjectOf(a)); err != nil {
 			return err
 		}
 		before := a.Version
@@ -234,16 +235,47 @@ func (s *Service) CancelPending(ctx context.Context, projectID kernel.ID, kind d
 	return s.Repo.Save(ctx, a, before)
 }
 
-// Get returns an approval visible to the caller (current-step deciders, approvers, auditors, or readers of its project).
+// subjectOf returns the person a membership or external-access change is about, if the payload names one.
+// Such a person never decides the change, even if their directory relationship changed since the request.
+func subjectOf(a *domain.Approval) kernel.ExternalRef {
+	switch v := a.Payload["user_id"].(type) {
+	case kernel.ExternalRef:
+		return v
+	case string:
+		return kernel.ExternalRef(v)
+	}
+	return ""
+}
+
+// canSee reports whether sub may see the approval: through a platform view (an active INTERNAL approver, auditor
+// or holder of the step's role), or as a reader of its project. External identities see only projects they can
+// read as members. cache holds the project readability already computed for this request.
+func (s *Service) canSee(ctx context.Context, sub identity.Subject, a *domain.Approval, cache map[kernel.ID]bool) (bool, error) {
+	if authz.PlatformView(sub, a.RequiredRole) {
+		return true, nil
+	}
+	if ok, seen := cache[a.ProjectID]; seen {
+		return ok, nil
+	}
+	p, err := s.Projects.State(ctx, a.ProjectID)
+	if err != nil {
+		return false, err
+	}
+	perms, err := s.Authz.Permissions(ctx, sub, p)
+	if err != nil {
+		return false, err
+	}
+	cache[a.ProjectID] = perms[authz.ProjectRead]
+	return cache[a.ProjectID], nil
+}
+
+// Get returns an approval the caller may see (see canSee). Otherwise it is not found.
 func (s *Service) Get(ctx context.Context, sub identity.Subject, id kernel.ID) (*domain.Approval, error) {
 	a, err := s.Repo.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if sub.HasRole(a.RequiredRole) || sub.HasRole(identity.RoleAuditor) {
-		return a, nil
-	}
-	ok, err := s.Projects.CanRead(ctx, sub, a.ProjectID)
+	ok, err := s.canSee(ctx, sub, a, map[kernel.ID]bool{})
 	if err != nil {
 		return nil, err
 	}
@@ -253,29 +285,77 @@ func (s *Service) Get(ctx context.Context, sub identity.Subject, id kernel.ID) (
 	return a, nil
 }
 
-// List: approvers and auditors see the queue. Holders of other platform roles see the
-// approvals whose current step needs one of their roles. Anyone else must filter by a project they can read.
+// List returns the approvals the caller may see (see canSee). Approvers and auditors see the whole queue; holders
+// of other platform roles see the approvals whose current step needs one of their roles; anyone else must filter
+// by a project they can read.
 func (s *Service) List(ctx context.Context, sub identity.Subject, f ListFilter) (kernel.Page[domain.Approval], error) {
 	if f.Limit <= 0 || f.Limit > 200 {
 		f.Limit = 50
 	}
-	if !sub.HasRole(identity.RoleApprover) && !sub.HasRole(identity.RoleAuditor) {
-		switch {
-		case f.ProjectID != nil:
-			ok, err := s.Projects.CanRead(ctx, sub, *f.ProjectID)
-			if err != nil {
-				return kernel.Page[domain.Approval]{}, err
-			}
-			if !ok {
-				return kernel.Page[domain.Approval]{}, kernel.Errf(kernel.CodeNotFound, "project not found")
-			}
-		case len(sub.PlatformRoles) > 0:
-			f.RequiredRoles = slices.Clone(sub.PlatformRoles)
-		default:
+	if f.ProjectID != nil {
+		ok, err := s.projectFilterAllowed(ctx, sub, *f.ProjectID)
+		if err != nil {
+			return kernel.Page[domain.Approval]{}, err
+		}
+		if !ok {
+			return kernel.Page[domain.Approval]{}, kernel.Errf(kernel.CodeNotFound, "project not found")
+		}
+	} else if !sub.HasRole(identity.RoleApprover) && !sub.HasRole(identity.RoleAuditor) {
+		if len(sub.PlatformRoles) == 0 {
 			return kernel.Page[domain.Approval]{}, kernel.Errf(kernel.CodeForbidden, "filter by a project you can read")
 		}
+		f.RequiredRoles = slices.Clone(sub.PlatformRoles)
 	}
-	return s.Repo.List(ctx, f)
+	return s.visible(ctx, sub, f)
+}
+
+// projectFilterAllowed lets a project filter through to the rows, which are then filtered again by canSee. An
+// active INTERNAL platform-role holder may filter by any project; anyone else needs to read it as a member.
+func (s *Service) projectFilterAllowed(ctx context.Context, sub identity.Subject, projectID kernel.ID) (bool, error) {
+	if sub.Active && sub.Relationship == identity.Internal && len(sub.PlatformRoles) > 0 {
+		return true, nil
+	}
+	p, err := s.Projects.State(ctx, projectID)
+	if err != nil {
+		return false, err
+	}
+	perms, err := s.Authz.Permissions(ctx, sub, p)
+	if err != nil {
+		return false, err
+	}
+	return perms[authz.ProjectRead], nil
+}
+
+// visible pages through the queue and keeps the rows the caller may see. The cursor is the last returned row,
+// so hidden rows are scanned again on the next page instead of being skipped.
+func (s *Service) visible(ctx context.Context, sub identity.Subject, f ListFilter) (kernel.Page[domain.Approval], error) {
+	out := kernel.Page[domain.Approval]{Items: []domain.Approval{}}
+	readableByProject := map[kernel.ID]bool{}
+	for {
+		page, err := s.Repo.List(ctx, f)
+		if err != nil {
+			return out, err
+		}
+		for i := range page.Items {
+			a := &page.Items[i]
+			ok, err := s.canSee(ctx, sub, a, readableByProject)
+			if err != nil {
+				return out, err
+			}
+			if !ok {
+				continue
+			}
+			if len(out.Items) == f.Limit {
+				out.NextCursor = out.Items[len(out.Items)-1].ID.String()
+				return out, nil
+			}
+			out.Items = append(out.Items, *a)
+		}
+		if page.NextCursor == "" {
+			return out, nil
+		}
+		f.Cursor = page.NextCursor
+	}
 }
 
 // PolicyView is one kind's approval policy as administrators see it.

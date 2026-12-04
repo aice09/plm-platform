@@ -110,6 +110,9 @@ func (s *Service) Add(ctx context.Context, sub identity.Subject, projectID kerne
 		if err != nil {
 			return err
 		}
+		if err := s.Authz.CanGrant(ctx, sub, in.UserID, in2.Role, p.State()); err != nil {
+			return err
+		}
 		if user.Relationship != string(identity.Internal) {
 			// Validate everything except the approval now, so approvers see a valid request.
 			probe := m
@@ -192,6 +195,15 @@ func (s *Service) ExecuteApproval(ctx context.Context, a *gdomain.Approval, m ke
 	}
 	in2, err := s.input(ctx, a.ProjectID, user, in, m.Now)
 	if err != nil {
+		return err
+	}
+	// The grant is re-checked against the requester's permissions now: they may have changed since the request.
+	requester, err := s.Directory.User(ctx, a.RequestedBy)
+	if err != nil {
+		return err
+	}
+	grantor := identity.Subject{UserID: a.RequestedBy, Active: requester.Active, Relationship: identity.Relationship(requester.Relationship)}
+	if err := s.Authz.CanGrant(ctx, grantor, user.ID, in2.Role, p.State()); err != nil {
 		return err
 	}
 	if in2.ValidFrom.Before(m.Now) { // access starts when approved, never retroactively

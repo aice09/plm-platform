@@ -967,7 +967,7 @@ paths:
     get:
       tags: [Approvals]
       operationId: listApprovals
-      summary: Approval queue. Approvers and auditors see all; others must filter by a project they can read.
+      summary: Approval queue. Active internal approvers and auditors see every project; external identities see only projects they can read as members. Others must filter by a project they can read.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - name: status
@@ -1002,7 +1002,7 @@ paths:
     get:
       tags: [Approvals]
       operationId: getApproval
-      summary: One approval, visible to approvers, auditors and readers of its project.
+      summary: One approval. Visible to active internal approvers and auditors, and to members who can read its project; otherwise 404.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       responses:
@@ -1022,7 +1022,7 @@ paths:
     post:
       tags: [Approvals]
       operationId: decideApproval
-      summary: Approve or reject. Approval executes the change in the same transaction, exactly once.
+      summary: Approve or reject. Only an active internal decider holding the step's role, who is not the requester, initiator or subject, may decide (403 otherwise). Approval executes the change in the same transaction, exactly once; a grant that the requester may no longer make is refused with 403 and the approval stays pending.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'

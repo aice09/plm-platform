@@ -25,9 +25,9 @@ Realm roles from Keycloak that start with `plm-`:
 
 | Role | Effect |
 |---|---|
-| `plm-auditor` | Read access to all projects and their history; integrity checks; sees the whole approval queue |
+| `plm-auditor` | Read access to all projects and their history; integrity checks; sees the whole approval queue when `INTERNAL` (an external auditor reads only where the project allows external reads) |
 | `plm-admin` | Read access to all projects, like the auditor; integrity checks; may place a governance freeze |
-| `plm-approver` | Decides approvals (the current policy requires this role for every kind), starts or returns a proposal review, and may place a governance freeze |
+| `plm-approver` | Decides approvals (the current policy requires this role for every kind) and starts or returns a proposal review, only as an active internal user, without project membership (see Separation of duties); may place a governance freeze |
 
 Approvers and admins do not gain project write permissions. Approval decisions are made through the approval queue. The directory search endpoint is available to any internal user, not to a platform role.
 
@@ -56,6 +56,19 @@ Responsibilities held directly on the project record (sponsor, manager, technica
 - Terminal projects (closed, archived, rejected, cancelled, split, merged) keep only read permissions for everyone.
 - A governance freeze blocks sensitive changes (responsibilities, classification, ownership, closure). Hold and suspend remain allowed.
 
+### Membership grants
+
+Granting a project role (`POST /v1/projects/{ref}/members`, and an approved external access when it executes) is limited by the granting person's rights on that project. These rules are enforced by `authz.CanGrant`:
+
+- The granter must hold `members.manage` on the project (an owner, manager or admin by role).
+- Nobody grants a role to themselves. A self-grant returns `403`.
+- Only a holder of the `owner` role grants `owner`. Other granters get `403` for `owner`.
+- A granter may grant only a role whose permissions they hold on that project. Otherwise the grant returns `403`, and the message names the first permission they lack.
+
+The rules run twice for an external access. The request is checked when it is made. The approval then executes against the requester's rights at the time of the decision, so a requester who lost `members.manage` or a permission in the meantime gets no membership, and the approval stays `PENDING`. Platform roles (`plm-admin`, `plm-auditor`) give read access only and do not grant membership rights, so they cannot grant roles.
+
+Handing over a responsibility (`POST /v1/projects/{ref}/responsibilities`: sponsor, manager or technical lead) confers that catalog role on the person named, so the same rules apply to it.
+
 ### Not found, not forbidden
 
 When a caller has no read permission on a project, the API returns `404` with `project not found`, so the existence of another project is not revealed. Subresources (members, history, events) use the same rule. Writes without a permission on a readable project return `403`.
@@ -64,7 +77,11 @@ When a caller has no read permission on a project, the API returns `404` with `p
 
 - The initiator cannot approve a change they initiated.
 - The requester of an approval cannot decide it.
+- The subject of a membership or external-access change (the `user_id` in its payload) cannot decide it, even if the directory later records them as internal.
 - The initiator of a project cannot start or return its review. The check uses the initiator recorded at creation.
+- Every governance decision and project review (`authz.CanDecideApproval`) requires an active `INTERNAL` decider holding the step's role. Platform decision roles need no project membership. An external identity holding `plm-approver` is refused with `403`, whatever its project roles.
+- Visibility of approvals (`authz.PlatformView`): an active `INTERNAL` approver, auditor, or holder of the current step's role sees the queue and the detail of every project. Anyone else sees an approval only as a member who can read its project, so a `RESTRICTED` project stays hidden from external identities. Hidden approvals return `404` on the detail and are left out of the queue. A project filter naming a project the caller cannot see returns `404`.
+- An external auditor reads approvals only where the project allows external reads (the auditor's read access does not extend to `RESTRICTED` projects).
 - The database refuses an approval whose decider equals its requester.
 - Only the requester may cancel a pending approval.
 

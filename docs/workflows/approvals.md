@@ -20,12 +20,15 @@ Kinds `project.approval` and `membership.external_access` cannot be requested th
 ## Rules
 
 - **One pending approval per project and kind.** A second request while one is pending returns `409`. External access approvals are exempt, so several can be pending.
-- **Decision rights.** The decider needs the role of the current step (`plm-approver` under the default policy). The initiator of the project, the requester of the approval and the requester of the change cannot decide it at any step. A person decides an approval once: they cannot count for two steps or twice for one step. Those checks return `403`.
+- **Decision rights.** The decider needs the role of the current step (`plm-approver` under the default policy) and must be an active `INTERNAL` user. A platform decision role does not need membership of the project. The decision is refused with `403` for the role, the relationship and the separation of duties. An external identity holding `plm-approver` is refused with `403`, whatever its project roles.
+- **Separation of duties.** The initiator of the project, the requester of the approval, the requester of the change and the subject of the change (the `user_id` of a membership or external-access request) cannot decide it at any step. The subject exclusion applies even if the directory later records the subject as internal staff. A person decides an approval once: they cannot count for two steps or twice for one step. Those checks return `403`.
+- **Decisions on a project review.** Starting or returning a proposal review (`POST /v1/projects/{ref}/start_review` and `return`) uses the same decision rules: the reviewer must be an active internal `plm-approver`, and not the initiator.
+- **Grant ceiling on external access.** An approved external access is executed only if its requester still holds `members.manage` on the project and the role's permissions are within the requester's permissions, checked at execution. If not, the decision is refused with `403` and the approval stays `PENDING`. See [Security](../architecture/security.md#membership-grants).
 - **Steps and quorum.** A policy is an ordered list of 1 to 5 steps, each with a role and a quorum of 1 to 10 distinct approvers (see [Policy](#policy)). An approve that does not meet the quorum is recorded and the approval stays `PENDING`. A rejection at any step rejects the whole approval. The change executes only when the last step is met.
 - **Execution is atomic.** The decision, the execution of the change and the approval status update commit together. If the change can no longer be applied (for example the project changed state), the whole decision is rolled back, and the approval stays `PENDING`.
 - **Precheck at request time.** When a change is requested, the change is applied to a copy of the project first. An impossible request is refused immediately, so approvers never approve an impossible change.
 - **Cancellation.** Only the requester may cancel a pending approval (`POST /v1/approvals/{id}/cancel`). There is no expiry.
-- **Visibility.** Approvers and auditors see the approval queue. Other users can list approvals only for a project they can read, and get one approval only if they can read its project.
+- **Visibility.** An active `INTERNAL` approver, auditor, or holder of the current step's role sees the queue and the approval detail of every project, without membership. An external identity sees an approval only as a reader of its project: a project it is a member of and may read. A `RESTRICTED` project is therefore hidden from external subjects. Approvals the caller may not see return `404` on the detail, and are left out of the queue. The list filters by project with `?project=`; an internal platform-role holder may filter by any project, and anyone else gets `404` for a project they cannot read.
 - **Statuses.** `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`, `EXECUTED`. An approved change is `EXECUTED` once applied.
 
 ## Sequence
@@ -89,7 +92,7 @@ Policy administrators should not also hold `plm-approver`. See the recommendatio
 
 Policies are not seeded with the section 11.6 decision-makers. Those rows need the owner's decision on who holds each role (see the assumption in DECISIONS, ADR-0015).
 
-Visibility of the queue follows the steps: a holder of a platform role other than `plm-approver` or `plm-auditor` sees the pending approvals whose current step needs that role, without a project filter.
+Visibility of the queue follows the steps: a holder of a platform role other than `plm-approver` or `plm-auditor` sees the pending approvals whose current step needs that role, without a project filter. External identities see only the rows of projects they can read as members.
 
 ## Related
 

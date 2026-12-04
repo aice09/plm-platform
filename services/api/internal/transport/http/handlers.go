@@ -542,11 +542,12 @@ func (h *Handlers) listApprovals(w http.ResponseWriter, r *http.Request, sub ide
 	f := gapp.ListFilter{Status: q.Get("status"), Cursor: q.Get("cursor")}
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
 	if ref := q.Get("project"); ref != "" {
-		v, err := h.Projects.Get(r.Context(), sub, ref)
+		// Governance decides whether the caller may see the project's approvals (SEC-3).
+		id, err := h.Projects.ResolveID(r.Context(), ref)
 		if err != nil {
 			return err
 		}
-		f.ProjectID = &v.ID
+		f.ProjectID = &id
 	}
 	page, err := h.Governance.List(r.Context(), sub, f)
 	if err != nil {

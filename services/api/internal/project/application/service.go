@@ -189,6 +189,17 @@ func (s *Service) load(ctx context.Context, ref string) (*domain.Project, error)
 	return s.Repo.Get(ctx, id)
 }
 
+// ResolveID returns the id of the project named by a code or id, without a read check. Callers that filter
+// by project apply their own visibility rule.
+func (s *Service) ResolveID(ctx context.Context, ref string) (kernel.ID, error) {
+	p, err := s.load(ctx, ref)
+	if err != nil {
+		var zero kernel.ID
+		return zero, err
+	}
+	return p.ID(), nil
+}
+
 // List returns projects visible to the caller: membership or responsibility,
 // never mere department membership (acceptance 5).
 func (s *Service) List(ctx context.Context, sub identity.Subject, f ListFilter) (kernel.Page[domain.State], error) {
@@ -469,6 +480,20 @@ func (s *Service) ChangeResponsibility(ctx context.Context, sub identity.Subject
 		}
 	}
 	return s.mutate(ctx, sub, ref, authz.MembersManage, version, func(ctx context.Context, p *domain.Project) error {
+		// A responsibility confers its catalog role on the person named, so the grant rules apply (SEC-2).
+		if to != "" {
+			roles, err := s.Authz.Catalog.Roles(ctx)
+			if err != nil {
+				return err
+			}
+			role, ok := roles[string(r)]
+			if !ok {
+				return kernel.Errf(kernel.CodeValidation, "no role %s in the catalog", r)
+			}
+			if err := s.Authz.CanGrant(ctx, sub, to, role, p.State()); err != nil {
+				return err
+			}
+		}
 		return p.ChangeResponsibility(r, to, s.meta(ctx, sub, reason))
 	})
 }

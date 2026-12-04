@@ -14,7 +14,6 @@ import (
 	fapp "github.com/aice09/plm-platform/services/api/internal/finance/application"
 	gpg "github.com/aice09/plm-platform/services/api/internal/governance/adapters/postgres"
 	gapp "github.com/aice09/plm-platform/services/api/internal/governance/application"
-	"github.com/aice09/plm-platform/services/api/internal/identity"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	mpg "github.com/aice09/plm-platform/services/api/internal/membership/adapters/postgres"
 	mapp "github.com/aice09/plm-platform/services/api/internal/membership/application"
@@ -29,6 +28,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
 	ppg "github.com/aice09/plm-platform/services/api/internal/project/adapters/postgres"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
+	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
 	rmsmock "github.com/aice09/plm-platform/services/api/internal/rms/adapters/mock"
 	rmspg "github.com/aice09/plm-platform/services/api/internal/rms/adapters/postgres"
 	rmsapp "github.com/aice09/plm-platform/services/api/internal/rms/application"
@@ -71,7 +71,7 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}
 	projRepo := &ppg.Repository{DB: db, Clock: clock}
 	govRepo := &gpg.Repository{DB: db}
-	gov := &gapp.Service{UoW: db, Repo: govRepo, Policies: govRepo, Audit: db, Clock: clock}
+	gov := &gapp.Service{UoW: db, Repo: govRepo, Policies: govRepo, Audit: db, Clock: clock, Authz: az}
 	partRepo := &ptpg.Repository{DB: db}
 	projects := &papp.Service{UoW: db, Repo: projRepo, Events: db, Codes: &ppg.Codes{DB: db}, Directory: dir,
 		Authz: az, Approvals: gov, Participations: partRepo, Catalog: &ppg.Catalog{DB: db}, Audit: db,
@@ -81,7 +81,7 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	// The RMS port stays nil (requests answer 503) until ConnectRMS is called.
 	rms := &rmsapp.Service{UoW: db, Repo: &rmspg.Repository{DB: db}, Projects: projRepo, Authz: az, Clock: clock}
-	gov.Projects = projectFacts{repo: projRepo, az: az}
+	gov.Projects = projectFacts{repo: projRepo}
 	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts, "finance": fin}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
@@ -103,27 +103,17 @@ func RMSPort(cfg config.Config) (rmsapp.Port, error) {
 // ConnectRMS installs the RMS adapter. Call it before the handler and worker start.
 func (a *App) ConnectRMS(p rmsapp.Port) { a.RMS.Port = p }
 
-// projectFacts adapts the project repository and policy to governance's port.
+// projectFacts adapts the project repository to governance's port.
 type projectFacts struct {
 	repo *ppg.Repository
-	az   *authz.Authorizer
 }
 
-func (f projectFacts) InitiatorOf(ctx context.Context, id kernel.ID) (kernel.ExternalRef, error) {
+func (f projectFacts) State(ctx context.Context, id kernel.ID) (pdomain.State, error) {
 	p, err := f.repo.Get(ctx, id)
 	if err != nil {
-		return "", err
+		return pdomain.State{}, err
 	}
-	return p.State().Origin.InitiatorID, nil
-}
-
-func (f projectFacts) CanRead(ctx context.Context, sub identity.Subject, id kernel.ID) (bool, error) {
-	p, err := f.repo.Get(ctx, id)
-	if err != nil {
-		return false, err
-	}
-	perms, err := f.az.Permissions(ctx, sub, p.State())
-	return perms[authz.ProjectRead], err
+	return p.State(), nil
 }
 
 // HTTPHandler builds the API handler.

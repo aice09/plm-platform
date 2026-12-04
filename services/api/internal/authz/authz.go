@@ -6,6 +6,7 @@ package authz
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/aice09/plm-platform/services/api/internal/identity"
@@ -45,6 +46,9 @@ var ExternalPermissions = []Permission{ProjectRead, ResourcesRead}
 var readOnly = map[Permission]bool{ProjectRead: true, MembersRead: true, HistoryRead: true,
 	HistoryExport: true, FinanceRead: true, ResourcesRead: true}
 
+// RoleOwner is the project role that may grant the owner role and holds every permission.
+const RoleOwner = "owner"
+
 // MembershipReader is the port the policy uses to read effective project roles.
 type MembershipReader interface {
 	RolesAt(ctx context.Context, projectID kernel.ID, userID kernel.ExternalRef, at time.Time) ([]string, error)
@@ -61,17 +65,8 @@ type Authorizer struct {
 	Clock   kernel.Clock
 }
 
-// Permissions returns the effective permission set of s on project p.
-func (a *Authorizer) Permissions(ctx context.Context, s identity.Subject, p pdomain.State) (map[Permission]bool, error) {
-	out := map[Permission]bool{}
-	if !s.Active || s.UserID == "" {
-		return out, nil
-	}
-	if s.HasRole(identity.RoleAuditor) || s.HasRole(identity.RolePlatformAdmin) {
-		for perm := range readOnly {
-			out[perm] = true
-		}
-	}
+// roleKeys returns the project role keys s holds on p: active memberships and direct responsibilities.
+func (a *Authorizer) roleKeys(ctx context.Context, s identity.Subject, p pdomain.State) ([]string, error) {
 	keys, err := a.Members.RolesAt(ctx, p.ID, s.UserID, a.Clock.Now())
 	if err != nil {
 		return nil, err
@@ -85,6 +80,24 @@ func (a *Authorizer) Permissions(ctx context.Context, s identity.Subject, p pdom
 	}
 	if s.UserID == p.TechLeadID {
 		keys = append(keys, "technical_lead")
+	}
+	return keys, nil
+}
+
+// Permissions returns the effective permission set of s on project p.
+func (a *Authorizer) Permissions(ctx context.Context, s identity.Subject, p pdomain.State) (map[Permission]bool, error) {
+	out := map[Permission]bool{}
+	if !s.Active || s.UserID == "" {
+		return out, nil
+	}
+	if s.HasRole(identity.RoleAuditor) || s.HasRole(identity.RolePlatformAdmin) {
+		for perm := range readOnly {
+			out[perm] = true
+		}
+	}
+	keys, err := a.roleKeys(ctx, s, p)
+	if err != nil {
+		return nil, err
 	}
 	catalog, err := a.Catalog.Roles(ctx)
 	if err != nil {
@@ -127,10 +140,34 @@ func (a *Authorizer) Require(ctx context.Context, s identity.Subject, perm Permi
 	return nil
 }
 
-// CanCreateProject: only active internal people may initiate projects.
-func CanCreateProject(s identity.Subject) error {
-	if !s.Active || s.UserID == "" || s.Relationship != identity.Internal {
-		return kernel.Errf(kernel.CodeForbidden, "only active internal users may initiate projects")
+// CanGrant is the membership grant rule (threat model F-1, T-17). actor grants role to target on p. It runs when a
+// membership is added, when a responsibility is handed over, and again when an approved external access executes,
+// against the requester. The actor must hold members.manage, must not grant to themselves, may grant owner only
+// while holding owner, and may grant only permissions the actor holds on p.
+func (a *Authorizer) CanGrant(ctx context.Context, actor identity.Subject, target kernel.ExternalRef, role mdomain.Role, p pdomain.State) error {
+	if target == actor.UserID {
+		return kernel.Errf(kernel.CodeForbidden, "you cannot grant a role to yourself")
+	}
+	perms, err := a.Permissions(ctx, actor, p)
+	if err != nil {
+		return err
+	}
+	if !perms[MembersManage] {
+		return kernel.Errf(kernel.CodeForbidden, "%s is not allowed on project %s", MembersManage, p.Code)
+	}
+	if role.Key == RoleOwner {
+		keys, err := a.roleKeys(ctx, actor, p)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(keys, RoleOwner) {
+			return kernel.Errf(kernel.CodeForbidden, "only a project owner can grant the %s role", RoleOwner)
+		}
+	}
+	for _, perm := range role.Permissions {
+		if !perms[Permission(perm)] {
+			return kernel.Errf(kernel.CodeForbidden, "you cannot grant role %s: it carries %s, which you do not hold on this project", role.Key, perm)
+		}
 	}
 	return nil
 }
@@ -144,16 +181,36 @@ func CanAdminister(s identity.Subject) error {
 	return nil
 }
 
-// CanDecideApproval enforces the approver role and separation of duties: the
-// initiator and the requester of a change never approve it themselves.
+// CanCreateProject: only active internal people may initiate projects.
+func CanCreateProject(s identity.Subject) error {
+	if !s.Active || s.UserID == "" || s.Relationship != identity.Internal {
+		return kernel.Errf(kernel.CodeForbidden, "only active internal users may initiate projects")
+	}
+	return nil
+}
+
+// CanDecideApproval is the decision rule for every governance step and project review (threat model T-23 to
+// T-25). The decider must hold the step's platform role, be active and INTERNAL, and not be a party to the
+// change (excluded: requester, initiator, subject). Platform decision roles need no project membership, so an
+// external identity is refused here whatever its project roles are.
 func CanDecideApproval(s identity.Subject, requiredPlatformRole string, excluded ...kernel.ExternalRef) error {
 	if !s.Active || !s.HasRole(requiredPlatformRole) {
 		return kernel.Errf(kernel.CodeForbidden, "approval requires the %s role", requiredPlatformRole)
 	}
+	if s.Relationship != identity.Internal {
+		return kernel.Errf(kernel.CodeForbidden, "approval decisions are reserved for internal users")
+	}
 	for _, e := range excluded {
 		if e != "" && e == s.UserID {
-			return kernel.Errf(kernel.CodeForbidden, "separation of duties: you cannot approve a change you initiated or requested")
+			return kernel.Errf(kernel.CodeForbidden, "separation of duties: you cannot approve a change you initiated, requested or are the subject of")
 		}
 	}
 	return nil
+}
+
+// PlatformView reports whether s sees approvals through a platform role rather than project membership: an
+// active INTERNAL approver, auditor or holder of the step's role. External identities never do.
+func PlatformView(s identity.Subject, requiredRole string) bool {
+	return s.Active && s.Relationship == identity.Internal &&
+		(s.HasRole(identity.RoleApprover) || s.HasRole(identity.RoleAuditor) || s.HasRole(requiredRole))
 }
