@@ -256,9 +256,10 @@ func (s *Service) MeasureStale(ctx context.Context) (int, error) {
 type ReconcileResult struct{ Drift, Projects int }
 
 // Reconcile compares the projections with what RMS reports, one project at a
-// time. Each project is checked in its own transaction: its projections are read
-// inside that transaction, so a concurrent operation cannot produce a false
-// finding. RMS is authoritative, so mismatched projections take the RMS values.
+// time. Each project is checked in its own transaction, and its projections are
+// read inside it. Under READ COMMITTED this does not stop a concurrent poll from
+// committing in between, so a finding can be transient; the next pass re-checks
+// and resolves it. RMS is authoritative, so mismatched projections take the RMS values.
 // A project whose check fails is skipped, keeps its open findings, and the pass
 // continues; the errors are returned joined at the end.
 func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {

@@ -63,7 +63,8 @@ when the divergence has gone. Each project is checked in its own transaction. If
 that project is skipped and keeps its open findings; the others are still checked.
 
 A resource that RMS reports under a different project is never moved. It is recorded as a
-`project_conflict` finding and the owner keeps its projection.
+`project_conflict` finding and the owner keeps its projection. Reconciliation never resolves a
+`project_conflict` finding, so it stays open. No endpoint closes it yet; that is a known gap.
 
 Requests that stay `RUNNING` are polled until RMS finishes them. The gauge `plm_rms_requests_running_stale`
 counts those accepted more than 24 hours ago; see [Monitoring](../operations/monitoring-and-alerting.md).

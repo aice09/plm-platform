@@ -190,3 +190,41 @@ func TestStaleRunningOperationsAreMeasured(t *testing.T) {
 		t.Fatalf("want one stale operation, got %d %v", n, err)
 	}
 }
+
+// A project_conflict opened by a poll must survive a reconcile of the claiming
+// project: only an explicit resolution closes it.
+func TestConflictStaysOpenAcrossReconcile(t *testing.T) {
+	e, m := setupRMS(t)
+	ctx := context.Background()
+	owner := activeProject(t, e)
+	other := activeProject(t, e)
+	grant(t, m, owner, 10)
+	grant(t, m, other, 10)
+	carol := e.token("carol", nil)
+	for _, p := range []string{owner, other} {
+		e.must(e.do(carol, "POST", requestPath(p), gpuRequest()), 202)
+	}
+	for i := 0; i < 3; i++ {
+		dispatch(t, e)
+		e.clock.Advance(rmsdomain.PollInterval)
+	}
+	rmsID := e.must(e.do(carol, "GET", "/v1/projects/"+owner+"/resources", nil), 200).body["items"].([]any)[0].(map[string]any)["rms_resource_id"].(string)
+
+	// other's poll reports the owner's resource: recorded as a conflict
+	conflicts, err := e.app.RMS.Repo.UpsertResources(ctx, []rmsdomain.Resource{{RMSResourceID: rmsID,
+		ProjectID: mustID(t, other), ResourceType: "gpu_node", Quantity: 1, Status: "ALLOCATED", SyncedAt: e.clock.Now()}})
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("want one conflict, got %v %v", conflicts, err)
+	}
+	if _, err := e.app.RMS.Repo.OpenDrift(ctx, conflicts, kernel.Meta{Actor: kernel.Actor{Service: "test"}, Now: e.clock.Now()}); err != nil {
+		t.Fatal(err)
+	}
+
+	// reconcile runs for other (it has its own projection) and must not close the conflict
+	if _, err := e.app.RMS.Reconcile(ctx); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM rms_drift WHERE kind='project_conflict' AND project_id=$1 AND resolved_at IS NULL`, other); n != 1 {
+		t.Fatalf("conflict must stay open after reconcile, got %d open", n)
+	}
+}
