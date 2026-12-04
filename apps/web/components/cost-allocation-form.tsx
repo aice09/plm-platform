@@ -18,7 +18,7 @@ import {
 } from "@/lib/domain/cost-allocation";
 import { formatBasisPoints, MoneyError, parsePercentToBasisPoints } from "@/lib/domain/money";
 import { notifyFailure, notifySuccess } from "@/lib/ui/feedback";
-import { newIdempotencyKey } from "@/lib/ui/idempotency";
+import { newIdempotencyKey, shouldRotateKey } from "@/lib/ui/idempotency";
 
 const COST_CENTER_MAX = 64;
 const selectClass =
@@ -105,13 +105,13 @@ export function CostAllocationForm({ projectRef, departments, blockedReason }: C
 
     startTransition(async () => {
       const r = await requestCostAllocationAction(projectRef, payload, reason.trim(), key);
+      if (shouldRotateKey(r)) keyRef.current = { key: newIdempotencyKey(), body: null };
       if (!r.ok) {
         const suffix = r.error.correlationId ? ` (correlation ID ${r.error.correlationId})` : "";
         setSubmitError(`${r.error.message}${suffix}`);
         notifyFailure(r.error);
         return;
       }
-      keyRef.current = { key: newIdempotencyKey(), body: null };
       setCreated(r.data.id);
       setLines([{ id: nextId.current++, costCenter: "", departmentId: "", percent: "" }]);
       setReason("");

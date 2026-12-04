@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { assertEntryCurrency, MoneyError, parseMajorToMinor, toWireMinor } from "@/lib/domain/money";
 import { notifyFailure, notifySuccess } from "@/lib/ui/feedback";
-import { newIdempotencyKey } from "@/lib/ui/idempotency";
+import { newIdempotencyKey, shouldRotateKey } from "@/lib/ui/idempotency";
 
 const IMPACT_MAX = 2000;
 const CURRENCY = /^[A-Z]{3}$/;
@@ -108,13 +108,13 @@ export function BudgetChangeForm(props: BudgetChangeFormProps) {
 
     startTransition(async () => {
       const r = await requestBudgetChangeAction(projectRef, input, key);
+      if (shouldRotateKey(r)) keyRef.current = { key: newIdempotencyKey(), body: null };
       if (!r.ok) {
         const suffix = r.error.correlationId ? ` (correlation ID ${r.error.correlationId})` : "";
         setApiError(`${r.error.message}${suffix}`);
         notifyFailure(r.error);
         return;
       }
-      keyRef.current = { key: newIdempotencyKey(), body: null };
       setCreated(r.data.id);
       setAmount("");
       setImpact("");
