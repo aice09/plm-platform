@@ -53,8 +53,8 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | GOV-2 | Multi-step approval matrix per kind (spec §11.6), with policy table and admin API | GOV-1 | todo |
 | GOV-3 | Admin API for roles, classifications, project types | GOV-1 | todo |
 | GOV-4 | Owner confirms classification taxonomy | — | todo (owner) |
-| FIN-1 | Budgets: original/revised versions, change requests with approval | GOV-1 | todo |
-| FIN-2 | Effective-dated cost allocations by cost center; historical attribution after transfer | FIN-1 | todo |
+| FIN-1 | Budgets: original/revised versions, change requests with approval | GOV-1 | tested |
+| FIN-2 | Effective-dated cost allocations by cost center; historical attribution after transfer | FIN-1 | tested |
 | FIN-3 | Actuals, commitments, forecasts import (source system to be chosen by the owner) | FIN-1 | todo |
 | RMS-1 | RMS port, contract, mock; project-linked resource requests | GOV-1 | todo |
 | RMS-2 | Asynchronous operation tracking, resource projections, reconciliation | RMS-1 | todo |

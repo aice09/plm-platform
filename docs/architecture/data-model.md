@@ -63,7 +63,7 @@ Consistency is also checked in application code. For example, the primary depart
 ## Schema decisions worth knowing
 
 - Identifiers: PLM IDs are UUIDv7 (time-ordered). External identifiers are stored as text (Talaan entry UUIDs).
-- Money: the original budget is stored in minor units (integer) with an ISO 4217 currency code. No finance tables exist yet.
+- Money: budget versions are stored in minor units (integer) with an ISO 4217 currency code. Budget versions and allocation lines are append-only. See [finance](finance.md).
 - Point-in-time reads: the project state at time `t` is the snapshot stored on the most recent project event at or before `t`. Membership at `t` is computed from `valid_from`, `valid_until` and removal time.
 - The `correction_of` column on `project_events` is reserved for correction events. No code writes it yet. see BACKLOG
 

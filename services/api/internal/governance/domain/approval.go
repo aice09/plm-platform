@@ -33,10 +33,12 @@ const (
 	KindUnfreeze              Kind = "project.unfreeze"
 	KindExternalAccess        Kind = "membership.external_access" // payload: membership request
 	KindCrossOrgParticipation Kind = "participation.cross_org"    // payload: department and validity of a cross-organization join
+	KindBudgetChange          Kind = "finance.budget_change"      // payload: proposed budget amount and impact assessment
+	KindCostAllocation        Kind = "finance.cost_allocation"    // payload: cost center lines totalling 100%
 )
 
 var Kinds = []Kind{KindProjectApproval, KindReinstate, KindClose, KindReopen, KindPrimaryDepartment,
-	KindClassification, KindUnfreeze, KindExternalAccess, KindCrossOrgParticipation}
+	KindClassification, KindUnfreeze, KindExternalAccess, KindCrossOrgParticipation, KindBudgetChange, KindCostAllocation}
 
 type Status string
 
