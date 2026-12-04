@@ -1,0 +1,45 @@
+name: Export release images
+
+# Manual only. Copies released images, byte for byte (digests preserved), into
+# OCI archives for clusters that cannot pull from GHCR. Artifacts live one day.
+# shortcut: n1 imports these into containerd because its pull token has no access
+# to these packages; drop this once a pull token with read:packages exists.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Copy images by tag to OCI archives
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must look like v1.2.3"; exit 1; }
+          v="${TAG#v}"
+          mkdir -p out
+          for img in plm-api plm-web; do
+            skopeo copy --all --preserve-digests --src-creds "$ACTOR:$GH_TOKEN" \
+              "docker://ghcr.io/aice09/${img}:${v}" "oci-archive:out/${img}.tar:${v}"
+            d="$(skopeo inspect --raw --creds "$ACTOR:$GH_TOKEN" "docker://ghcr.io/aice09/${img}:${v}" | sha256sum | cut -d' ' -f1)"
+            echo "${img} sha256:${d}" | tee -a out/DIGESTS
+          done
+          ( cd out && sha256sum plm-api.tar plm-web.tar > SHA256SUMS )
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plm-images-${{ inputs.tag }}
+          path: out/
+          retention-days: 1
