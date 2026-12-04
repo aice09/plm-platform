@@ -195,6 +195,10 @@ func work(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 				}
 			}
 		})
+		every(15*time.Second, "rms-measure", func(ctx context.Context) error {
+			_, err := app.RMS.MeasureStale(ctx)
+			return err
+		})
 		every(15*time.Minute, "rms-reconciliation", func(ctx context.Context) error {
 			r, err := app.RMS.Reconcile(ctx)
 			if err == nil && r.Drift > 0 {

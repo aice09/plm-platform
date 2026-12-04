@@ -128,29 +128,44 @@ func (s *Service) Resources(ctx context.Context, sub identity.Subject, projectID
 	return s.Repo.Resources(ctx, projectID)
 }
 
-// Dispatch submits due requests to RMS and polls running operations. It works
-// on one batch per transaction. A transient error keeps the request and backs
-// it off; only RMS, a permanent refusal or exhausted retries end it as FAILED.
-// It returns how many requests it advanced.
+// Dispatch submits due requests to RMS and polls running operations. Each
+// request gets its own transaction: it is claimed with a row lock, advanced,
+// and saved or rolled back alone. A transient RMS error keeps the request and
+// backs it off. A database error on one request is returned after the rest of
+// the batch has run, so one bad row cannot stall the others. It returns how
+// many requests advanced.
 func (s *Service) Dispatch(ctx context.Context, limit int) (int, error) {
 	if s.Port == nil {
 		return 0, nil
 	}
+	ids, err := s.Repo.DueIDs(ctx, s.Clock.Now(), limit)
+	if err != nil {
+		return 0, err
+	}
 	n := 0
-	err := s.UoW.Do(ctx, func(ctx context.Context) error {
-		due, err := s.Repo.Due(ctx, s.Clock.Now(), limit)
-		if err != nil {
-			return err
-		}
-		for i := range due {
-			if err := s.advance(ctx, &due[i]); err != nil {
+	var errs []error
+	for _, id := range ids {
+		advanced := false
+		err := s.UoW.Do(ctx, func(ctx context.Context) error {
+			r, err := s.Repo.Claim(ctx, id, s.Clock.Now())
+			if err != nil || r == nil { // nil: taken by another worker or no longer due
 				return err
 			}
+			if err := s.advance(ctx, r); err != nil {
+				return err
+			}
+			advanced = true
+			return nil
+		})
+		if err != nil {
+			errs = append(errs, fmt.Errorf("resource request %s: %w", id, err))
+			continue
+		}
+		if advanced {
 			n++
 		}
-		return nil
-	})
-	return n, err
+	}
+	return n, errors.Join(errs...)
 }
 
 func (s *Service) advance(ctx context.Context, r *domain.Request) error {
@@ -203,8 +218,14 @@ func (s *Service) poll(ctx context.Context, r *domain.Request, m kernel.Meta) er
 			res.ProjectID, res.RequestID, res.SyncedAt = r.ProjectID, &id, m.Now
 			rs = append(rs, res)
 		}
-		if err := s.Repo.UpsertResources(ctx, rs); err != nil {
+		conflicts, err := s.Repo.UpsertResources(ctx, rs)
+		if err != nil {
 			return err
+		}
+		if len(conflicts) > 0 { // owned by another project: recorded, never moved
+			if _, err := s.Repo.OpenDrift(ctx, conflicts, m); err != nil {
+				return err
+			}
 		}
 		return r.Finish(domain.Succeeded, "", m)
 	case domain.Failed:
@@ -222,13 +243,24 @@ func message(err error) string {
 	return err.Error()
 }
 
+// MeasureStale counts RUNNING operations older than domain.StaleRunningAfter and
+// exports the count. Polling never gives up, so this is the only stuck-operation signal.
+func (s *Service) MeasureStale(ctx context.Context) (int, error) {
+	if s.Port == nil {
+		return 0, nil
+	}
+	return s.Repo.MeasureStaleRunning(ctx, s.Clock.Now().Add(-domain.StaleRunningAfter))
+}
+
 // ReconcileResult counts what one reconciliation pass found.
 type ReconcileResult struct{ Drift, Projects int }
 
-// Reconcile compares the projections with what RMS reports for every project
-// that has resources. RMS is authoritative, so mismatched projections take the
-// RMS values; every divergence is recorded as drift. If RMS is unreachable, the
-// pass records nothing rather than false drift.
+// Reconcile compares the projections with what RMS reports, one project at a
+// time. Each project is checked in its own transaction: its projections are read
+// inside that transaction, so a concurrent operation cannot produce a false
+// finding. RMS is authoritative, so mismatched projections take the RMS values.
+// A project whose check fails is skipped, keeps its open findings, and the pass
+// continues; the errors are returned joined at the end.
 func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {
 	var res ReconcileResult
 	if s.Port == nil {
@@ -238,33 +270,36 @@ func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {
 	if err != nil {
 		return res, err
 	}
-	now := s.Clock.Now()
-	var all []domain.Drift
-	var refresh []domain.Resource
+	var errs []error
 	for _, pid := range ids {
-		remote, err := s.Port.Resources(ctx, pid)
+		var found int
+		err := s.UoW.Do(ctx, func(ctx context.Context) error {
+			now := s.Clock.Now()
+			remote, err := s.Port.Resources(ctx, pid)
+			if err != nil {
+				return err
+			}
+			local, err := s.Repo.Resources(ctx, pid)
+			if err != nil {
+				return err
+			}
+			drift, refresh := domain.Compare(pid, local, remote, now)
+			if _, err := s.Repo.UpsertResources(ctx, refresh); err != nil {
+				return err
+			}
+			found = len(drift)
+			_, err = s.Repo.RecordDrift(ctx, pid, drift, kernel.Meta{Actor: kernel.Actor{Service: "plm-reconciler"},
+				Now: now, Reason: "RMS reconciliation"})
+			return err
+		})
 		if err != nil {
-			return res, err
+			errs = append(errs, fmt.Errorf("project %s: %w", pid, err))
+			continue
 		}
-		local, err := s.Repo.Resources(ctx, pid)
-		if err != nil {
-			return res, err
-		}
-		drift, rf := domain.Compare(pid, local, remote, now)
-		if len(drift) > 0 {
+		res.Drift += found
+		if found > 0 {
 			res.Projects++
 		}
-		all = append(all, drift...)
-		refresh = append(refresh, rf...)
 	}
-	res.Drift = len(all)
-	err = s.UoW.Do(ctx, func(ctx context.Context) error {
-		if err := s.Repo.UpsertResources(ctx, refresh); err != nil {
-			return err
-		}
-		_, err := s.Repo.RecordDrift(ctx, all, kernel.Meta{Actor: kernel.Actor{Service: "plm-reconciler"}, Now: now,
-			Reason: "RMS reconciliation"})
-		return err
-	})
-	return res, err
+	return res, errors.Join(errs...)
 }

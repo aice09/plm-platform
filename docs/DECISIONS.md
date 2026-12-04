@@ -399,7 +399,16 @@ subscriber is configured.
   RMS every 15 minutes. Each divergence is recorded in `rms_drift`: `missing_in_rms`, `unknown_to_plm` or
   `state_mismatch`. A new finding writes one journal event. A mismatched projection takes the RMS
   values, because RMS is authoritative. Missing and unknown resources are only recorded. Reconciliation
-  never creates or deletes projections. If RMS is unreachable, a pass records nothing.
+  never creates or deletes projections. Each project is checked in its own transaction, with its
+  projections read inside it. If RMS fails for one project, that project is skipped, keeps its open
+  findings, and the pass continues.
+- **Transactions.** Dispatch gives each request its own transaction. A request is claimed with
+  `FOR UPDATE SKIP LOCKED`, advanced and saved, or rolled back alone. One failing row therefore cannot
+  stall the batch, and the failure is returned after the batch.
+- **Ownership.** A resource already owned by another project is never moved. It is recorded as a
+  `project_conflict` finding.
+- **Stuck operations.** Polling never gives up, so a RUNNING request accepted more than 24 hours ago is
+  exported as the gauge `plm_rms_requests_running_stale` for alerting.
 - **Permissions.** Existing permissions only: `resources.request` to create, `resources.read` to read.
   `internal/authz` is unchanged.
 

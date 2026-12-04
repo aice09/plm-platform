@@ -40,6 +40,8 @@ const (
 	DriftMissingInRMS  = "missing_in_rms" // PLM has a projection that RMS no longer reports
 	DriftUnknownToPLM  = "unknown_to_plm" // RMS reports a resource PLM has no projection for
 	DriftStateMismatch = "state_mismatch" // both sides know the resource but disagree
+	// DriftProjectConflict: RMS reports a resource that another project already owns.
+	DriftProjectConflict = "project_conflict"
 )
 
 // Drift is one divergence between the PLM projection and RMS.

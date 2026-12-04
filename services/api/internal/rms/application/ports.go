@@ -39,15 +39,25 @@ type Repository interface {
 	// Get returns the request only when it belongs to projectID.
 	Get(ctx context.Context, projectID, id kernel.ID) (*domain.Request, error)
 	List(ctx context.Context, projectID kernel.ID) ([]domain.Request, error)
-	// Due locks up to limit requests whose next attempt is at or before now.
-	Due(ctx context.Context, now time.Time, limit int) ([]domain.Request, error)
+	// DueIDs lists up to limit requests whose next attempt is at or before now. It takes no lock.
+	DueIDs(ctx context.Context, now time.Time, limit int) ([]kernel.ID, error)
+	// Claim locks one request for update, skipping it if another worker holds it,
+	// and returns it only if it is still due at now. It returns nil otherwise.
+	Claim(ctx context.Context, id kernel.ID, now time.Time) (*domain.Request, error)
 	Resources(ctx context.Context, projectID kernel.ID) ([]domain.Resource, error)
-	UpsertResources(ctx context.Context, rs []domain.Resource) error
+	// UpsertResources writes projections. A resource that another project already
+	// owns is not moved; it is returned as a project_conflict finding instead.
+	UpsertResources(ctx context.Context, rs []domain.Resource) (conflicts []domain.Drift, err error)
 	// ProjectsWithResources lists projects with a succeeded request or a projection.
 	ProjectsWithResources(ctx context.Context) ([]kernel.ID, error)
-	// RecordDrift stores findings, emits one event per new finding and resolves
-	// earlier findings that are no longer present. It returns the new findings.
-	RecordDrift(ctx context.Context, found []domain.Drift, m kernel.Meta) (int, error)
+	// RecordDrift is the reconciliation record for one project. It stores its
+	// findings, emits one event per new finding and resolves that project's open
+	// findings that are gone. Other projects are not touched. Returns new findings.
+	RecordDrift(ctx context.Context, projectID kernel.ID, found []domain.Drift, m kernel.Meta) (int, error)
+	// OpenDrift records findings without resolving anything (used for conflicts).
+	OpenDrift(ctx context.Context, found []domain.Drift, m kernel.Meta) (int, error)
+	// MeasureStaleRunning counts requests RUNNING since before cutoff and exports the count.
+	MeasureStaleRunning(ctx context.Context, cutoff time.Time) (int, error)
 }
 
 // ProjectReader is the narrow view of projects the RMS context needs.

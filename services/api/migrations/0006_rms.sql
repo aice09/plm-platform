@@ -17,6 +17,7 @@ CREATE TABLE rms_resource_requests (
     attempts         integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     last_error       text NOT NULL DEFAULT '',
     next_attempt_at  timestamptz NOT NULL,
+    accepted_at      timestamptz, -- set when RMS accepted the request; RUNNING age is measured from it
     version          bigint NOT NULL,
     created_at       timestamptz NOT NULL,
     updated_at       timestamptz NOT NULL,
@@ -45,7 +46,7 @@ CREATE TRIGGER rms_resources_no_delete BEFORE DELETE ON rms_resources FOR EACH R
 -- Findings of RMS reconciliation, shaped like directory_drift.
 CREATE TABLE rms_drift (
     id              bigserial PRIMARY KEY,
-    kind            text NOT NULL CHECK (kind IN ('missing_in_rms','unknown_to_plm','state_mismatch')),
+    kind            text NOT NULL CHECK (kind IN ('missing_in_rms','unknown_to_plm','state_mismatch','project_conflict')),
     rms_resource_id text NOT NULL,
     project_id      uuid NOT NULL REFERENCES projects (id),
     detected_at     timestamptz NOT NULL,

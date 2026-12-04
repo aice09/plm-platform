@@ -59,7 +59,14 @@ RMS for each project that has succeeded requests or projections, and records eac
 | `state_mismatch` | Status, quantity, region or type differ | Recorded; the projection takes the RMS values |
 
 Each new finding writes one `resource_drift_detected` journal event. A finding is resolved on a later pass
-when the divergence has gone. If RMS cannot be reached, a pass records nothing.
+when the divergence has gone. Each project is checked in its own transaction. If RMS fails for one project,
+that project is skipped and keeps its open findings; the others are still checked.
+
+A resource that RMS reports under a different project is never moved. It is recorded as a
+`project_conflict` finding and the owner keeps its projection.
+
+Requests that stay `RUNNING` are polled until RMS finishes them. The gauge `plm_rms_requests_running_stale`
+counts those accepted more than 24 hours ago; see [Monitoring](../operations/monitoring-and-alerting.md).
 
 ## API
 

@@ -2181,6 +2181,10 @@ components:
         next_attempt_at:
           type: string
           format: date-time
+        accepted_at:
+          type: string
+          format: date-time
+          description: When RMS accepted the request.
         version:
           type: integer
           format: int64

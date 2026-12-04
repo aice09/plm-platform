@@ -41,6 +41,9 @@ const (
 	PollInterval = 30 * time.Second
 	// MaxBackoff caps the exponential retry wait, as the webhook outbox does.
 	MaxBackoff = time.Hour
+	// StaleRunningAfter is the age after which a RUNNING operation is reported as
+	// stale. Polling never gives up on its own, so this is the only signal.
+	StaleRunningAfter = 24 * time.Hour
 
 	maxRegion  = 64
 	maxPurpose = 500
@@ -90,6 +93,7 @@ type Request struct {
 	Attempts      int                `json:"attempts"`
 	LastError     string             `json:"last_error"`
 	NextAttemptAt time.Time          `json:"next_attempt_at"`
+	AcceptedAt    *time.Time         `json:"accepted_at,omitempty"`
 	Version       int64              `json:"version"`
 	CreatedAt     time.Time          `json:"created_at"`
 	UpdatedAt     time.Time          `json:"updated_at"`
@@ -136,6 +140,8 @@ func (r *Request) Accept(operationID string, m kernel.Meta) error {
 	}
 	r.OperationID = operationID
 	r.LastError = ""
+	accepted := m.Now
+	r.AcceptedAt = &accepted
 	r.NextAttemptAt = m.Now // poll on the next worker pass
 	return r.move(Running, m, "")
 }

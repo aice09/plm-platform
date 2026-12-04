@@ -140,8 +140,12 @@ dates, or the approval that authorized a request. PLM does not send or store the
 
 - The mock keeps its state in one process. The API and the worker do not share it, so mock mode runs
   inside one process, which is what the tests do.
-- Reconciliation finds drift and records it as `rms_drift` and as a journal event. A missing or unknown
-  resource needs a person to review it. The projection is never deleted or created by reconciliation.
+- Reconciliation finds drift and records it as `rms_drift` and as a journal event. Kinds: `missing_in_rms`,
+  `unknown_to_plm`, `state_mismatch` and `project_conflict` (RMS reports a resource another project owns).
+  A finding needs a person to review it. The projection is never deleted or created by reconciliation, and a
+  resource is never moved to another project.
+- Each project is reconciled in its own transaction. If RMS fails for one project, that project keeps its
+  open findings and the other projects are still checked.
 
 ## Data Sharing
 
