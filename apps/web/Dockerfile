@@ -7,7 +7,7 @@ ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     NEXT_TELEMETRY_DISABLED=1
 # Node 25+ images no longer bundle corepack; keep this version in step with package.json "packageManager".
-RUN npm install -g pnpm@12.26.0
+RUN npm install -g --ignore-scripts pnpm@12.26.0
 WORKDIR /app
 
 FROM base AS deps
