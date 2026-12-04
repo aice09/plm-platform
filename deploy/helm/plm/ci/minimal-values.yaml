@@ -1,0 +1,23 @@
+# Render check: digest-pinned images, real-mode integrations, default-deny policies.
+api:
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+worker:
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+web:
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000002"
+  publicUrl: https://plm.example.internal
+  keycloak:
+    issuer: https://keycloak.example.internal/realms/plm
+    clientId: plm-web
+oidc:
+  issuer: https://keycloak.example.internal/realms/plm
+  audience: plm-api
+  talaanClaim: talaan_user
+talaan:
+  mode: http
+  url: https://talaan.example.internal
+  username: plm-service
+  baseDN: dc=example,dc=internal

@@ -1,0 +1,239 @@
+# Default values for the PLM chart.
+# Safe defaults: no ingress, default-deny NetworkPolicy with no external egress,
+# mock integrations, no secret values. Environment overrides belong in the GitOps repo.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Registry for all PLM images. Repositories and tags/digests are per component below.
+image:
+  registry: ghcr.io
+  pullPolicy: IfNotPresent
+
+# Pull secret must already exist in the release namespace (not created by this chart).
+imagePullSecrets:
+  - name: ghcr-pull
+
+serviceAccount:
+  # Empty = fullname. automountServiceAccountToken is always false.
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# Non-secret application configuration (rendered into ConfigMaps).
+app:
+  logLevel: info
+  projectCodePrefix: PRJ
+
+oidc:
+  # Keycloak realm issuer URL and expected audience for API tokens.
+  issuer: ""
+  audience: ""
+  talaanClaim: ""
+
+talaan:
+  # http | mock. mock is refused by the server unless allowMocks is true
+  # (local development only; never in a deployed environment).
+  mode: http
+  allowMocks: false
+  url: ""
+  username: ""
+  baseDN: ""
+  # Optional ConfigMap holding the Talaan CA certificate under key ca.crt.
+  # When set, it is mounted and PLM_TALAAN_CA_FILE is wired automatically.
+  caConfigMap: ""
+
+
+outbox:
+  # Webhook destinations, rendered as a comma-separated PLM_OUTBOX_WEBHOOK_URLS.
+  webhookUrls: []
+
+otel:
+  # OTLP HTTP endpoint. Empty = exporter disabled/default.
+  endpoint: ""
+
+# Secrets are referenced, never created, by this chart.
+# Each Secret must already exist in the release namespace (ESO, sealed secrets, or manual).
+secrets:
+  api:
+    existingSecret: plm-api-secrets
+    keys:
+      databaseUrl: database-url                # PLM_DATABASE_URL (PostgreSQL connection string)
+      outboxSigningSecret: outbox-signing-secret # PLM_OUTBOX_SIGNING_SECRET
+      talaanPassword: talaan-password          # PLM_TALAAN_PASSWORD (only used when talaan.mode=http)
+  web:
+    existingSecret: plm-web-secrets
+    keys:
+      authSecret: auth-secret                  # AUTH_SECRET
+      keycloakSecret: keycloak-secret          # AUTH_KEYCLOAK_SECRET
+
+api:
+  enabled: true
+  image:
+    repository: aice09/plm-api
+    # Tag defaults to appVersion. "latest" is rejected by the chart.
+    tag: ""
+    # Preferred: immutable digest, e.g. sha256:<64 hex>. Overrides tag when set.
+    digest: ""
+  replicas: 1
+  # Public HTTP port (serve) and admin port (/livez, /readyz, /metrics).
+  port: 8080
+  adminPort: 9090
+  terminationGracePeriodSeconds: 30
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  podDisruptionBudget:
+    # Rendered only when replicas > 1.
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+worker:
+  enabled: true
+  image:
+    repository: aice09/plm-api
+    tag: ""
+    digest: ""
+  replicas: 1
+  adminPort: 9090
+  terminationGracePeriodSeconds: 30
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 192Mi
+  podDisruptionBudget:
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+web:
+  enabled: true
+  image:
+    repository: aice09/plm-web
+    tag: ""
+    digest: ""
+  replicas: 1
+  port: 3000
+  # Public URL for Auth.js (AUTH_URL). Empty = not set.
+  publicUrl: ""
+  # In-cluster API URL. Empty = computed from the api Service.
+  apiUrl: ""
+  keycloak:
+    issuer: ""
+    clientId: ""
+  terminationGracePeriodSeconds: 30
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+  podDisruptionBudget:
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+migration:
+  # Runs "plm migrate" as a Helm pre-install/pre-upgrade hook and Argo CD PreSync hook.
+  # Idempotent and serialized with a Postgres advisory lock in the application.
+  enabled: true
+  activeDeadlineSeconds: 600
+  backoffLimit: 3
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+networkPolicy:
+  enabled: true
+  # Namespace allowed to scrape the admin port (9090) of api and worker.
+  # LabelSelector form (matchLabels) for NetworkPolicy namespaceSelector.
+  monitoringNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: monitoring
+  dnsNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: kube-system
+  ingress:
+    # Extra peers (e.g. the Emissary gateway pods) allowed to reach web / api.
+    # Empty = nothing outside the release may reach them.
+    web: []
+    api: []
+  # Egress destinations. A destination renders only when "to" is non-empty,
+  # so the default is no external egress.
+  egress:
+    postgres:
+      to: []
+      ports:
+        - port: 5432
+          protocol: TCP
+    keycloak:
+      to: []
+      ports:
+        - port: 443
+          protocol: TCP
+    talaan:
+      to: []
+      ports:
+        - port: 443
+          protocol: TCP
+    rms:
+      to: []
+      ports:
+        - port: 443
+          protocol: TCP
+    otlp:
+      to: []
+      ports:
+        - port: 4318
+          protocol: TCP
+    webhooks:
+      to: []
+      ports:
+        - port: 443
+          protocol: TCP
+
+monitoring:
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    scrapeTimeout: 10s
+  prometheusRule:
+    enabled: true
+  # Labels that the kube-prometheus-stack Prometheus selects on.
+  # Verify against the cluster's Prometheus spec (ruleSelector/serviceMonitorSelector).
+  labels:
+    release: kube-prometheus-stack
+  alerts:
+    outboxOldestPendingSeconds: 300
+    outboxFailuresPer15m: 5
+    apiErrorRatio: 0.05
+    apiP95LatencySeconds: 0.5
+
+# Emissary-ingress Mapping only. Disabled: initial deployment is cluster/LAN-only.
+# The Emissary Host (hostname, TLS, ACME) is managed outside this chart and is never templated here.
+ingress:
+  enabled: false
+  # Must match an existing Emissary Host exactly (no wildcard reliance).
+  host: ""
+  webPrefix: /
+  apiPrefix: /api/v1/

@@ -1,0 +1,63 @@
+{{- /*
+Runs "plm migrate" before each install/upgrade. The app takes a Postgres advisory lock and
+applies only pending embedded migrations, so reruns are safe. The hook-delete-policy removes
+only the previous Job object before a new one is created; it never drops or alters data.
+Argo CD: the PreSync hook annotation maps to the same behaviour when managed by Argo CD.
+*/ -}}
+{{- if and .Values.api.enabled .Values.migration.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "plm.fullname" . }}-migrate
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "plm.componentLabels" (dict "root" . "component" "migrate") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      # No serviceAccountName: the release ServiceAccount is a regular resource and does not exist
+      # yet during pre-install. The default SA is used with token automount disabled.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "plm.podSecurityContext" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "plm.image" (dict "registry" .Values.image.registry "image" .Values.api.image "appVersion" .Chart.AppVersion) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["migrate"]
+          env:
+            - name: PLM_LOG_LEVEL
+              value: {{ .Values.app.logLevel | quote }}
+            - name: PLM_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.api.existingSecret | quote }}
+                  key: {{ .Values.secrets.api.keys.databaseUrl | quote }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+          securityContext:
+            {{- include "plm.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+{{- end }}

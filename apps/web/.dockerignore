@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+.next
+out
+coverage
+test-results
+playwright-report
+**/.env*
+**/*.log
+**/*.md

@@ -1,0 +1,19 @@
+# build and tooling output
+/services/api/bin/
+*.test
+*.out
+coverage.*
+node_modules/
+.next/
+out/
+/site/
+.pnpm-store/
+# local configuration and secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig*
+values-local*.yaml
+.DS_Store

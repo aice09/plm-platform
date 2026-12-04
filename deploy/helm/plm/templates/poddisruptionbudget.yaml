@@ -1,0 +1,18 @@
+{{- /* PDBs only when a component runs more than one replica. */ -}}
+{{- range $name := list "api" "web" "worker" }}
+{{- $c := index $.Values $name }}
+{{- if and $c.enabled (gt (int $c.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "plm.fullname" $ }}-{{ $name }}
+  labels:
+    {{- include "plm.componentLabels" (dict "root" $ "component" $name) | nindent 4 }}
+spec:
+  minAvailable: {{ $c.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "plm.selectorLabels" (dict "root" $ "component" $name) | nindent 6 }}
+{{- end }}
+{{- end }}

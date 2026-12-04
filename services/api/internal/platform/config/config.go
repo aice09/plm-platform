@@ -1,0 +1,81 @@
+// Package config reads runtime configuration from the environment.
+// Secrets arrive as environment variables injected from Kubernetes Secrets.
+package config
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	HTTPAddr, AdminAddr, LogLevel string
+	DatabaseURL                   string
+	DBMaxConns                    int32
+
+	OIDCIssuer, OIDCAudience, OIDCTalaanClaim string
+
+	TalaanMode, TalaanURL, TalaanUsername, TalaanPassword, TalaanBaseDN, TalaanCAFile string
+	TalaanFixtures                                                                    string // mock mode only
+
+	OutboxURLs   []string
+	OutboxSecret string
+
+	CodePrefix string
+	AllowMocks bool
+
+	WorkerInterval time.Duration
+}
+
+func env(k, def string) string {
+	if v, ok := os.LookupEnv(k); ok && v != "" {
+		return v
+	}
+	return def
+}
+
+func Load() (Config, error) {
+	c := Config{
+		HTTPAddr: env("PLM_HTTP_ADDR", ":8080"), AdminAddr: env("PLM_ADMIN_ADDR", ":9090"), LogLevel: env("PLM_LOG_LEVEL", "info"),
+		DatabaseURL: os.Getenv("PLM_DATABASE_URL"), DBMaxConns: 10,
+		OIDCIssuer: os.Getenv("PLM_OIDC_ISSUER"), OIDCAudience: env("PLM_OIDC_AUDIENCE", "plm-api"),
+		OIDCTalaanClaim: os.Getenv("PLM_OIDC_TALAAN_CLAIM"),
+		TalaanMode:      env("PLM_TALAAN_MODE", "http"), TalaanURL: os.Getenv("PLM_TALAAN_URL"),
+		TalaanUsername: os.Getenv("PLM_TALAAN_USERNAME"), TalaanPassword: os.Getenv("PLM_TALAAN_PASSWORD"),
+		TalaanBaseDN: os.Getenv("PLM_TALAAN_BASE_DN"), TalaanCAFile: os.Getenv("PLM_TALAAN_CA_FILE"),
+		TalaanFixtures: os.Getenv("PLM_TALAAN_FIXTURES"),
+		OutboxSecret:   os.Getenv("PLM_OUTBOX_SIGNING_SECRET"), CodePrefix: env("PLM_PROJECT_CODE_PREFIX", "PRJ"),
+		AllowMocks: os.Getenv("PLM_ALLOW_MOCKS") == "true", WorkerInterval: 2 * time.Second,
+	}
+	for _, u := range strings.Split(os.Getenv("PLM_OUTBOX_WEBHOOK_URLS"), ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			c.OutboxURLs = append(c.OutboxURLs, u)
+		}
+	}
+	return c, nil
+}
+
+// Validate refuses unsafe or incomplete configuration for the given command.
+func (c Config) Validate(cmd string) error {
+	var errs []error
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("PLM_DATABASE_URL is required"))
+	}
+	if cmd == "migrate" {
+		return errors.Join(errs...)
+	}
+	if c.TalaanMode == "mock" && !c.AllowMocks {
+		errs = append(errs, errors.New("PLM_TALAAN_MODE=mock needs PLM_ALLOW_MOCKS=true (never in a deployed environment)"))
+	}
+	if c.TalaanMode == "http" && (c.TalaanURL == "" || c.TalaanBaseDN == "" || c.TalaanUsername == "") {
+		errs = append(errs, errors.New("PLM_TALAAN_URL, PLM_TALAAN_BASE_DN and PLM_TALAAN_USERNAME are required"))
+	}
+	if cmd == "serve" && c.OIDCIssuer == "" {
+		errs = append(errs, errors.New("PLM_OIDC_ISSUER is required (authentication cannot be disabled)"))
+	}
+	if cmd == "worker" && len(c.OutboxURLs) > 0 && len(c.OutboxSecret) < 32 {
+		errs = append(errs, errors.New("PLM_OUTBOX_SIGNING_SECRET must be at least 32 bytes when webhooks are configured"))
+	}
+	return errors.Join(errs...)
+}

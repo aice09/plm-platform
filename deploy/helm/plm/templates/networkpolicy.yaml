@@ -1,0 +1,138 @@
+{{- /*
+Default-deny per component: each policy selects only its pods and lists the allowed ingress
+and egress. Ingress: web -> api, extra gateway peers, monitoring -> admin port (9090).
+Egress: DNS plus destinations that have a non-empty "to" in values.
+*/ -}}
+{{- define "plm.egressRule" -}}
+{{- if .to }}
+- to:
+    {{- toYaml .to | nindent 4 }}
+  ports:
+    {{- toYaml .ports | nindent 4 }}
+{{- end }}
+{{- end -}}
+{{- define "plm.dnsEgressRule" -}}
+- to:
+    - namespaceSelector:
+        {{- toYaml .Values.networkPolicy.dnsNamespaceSelector | nindent 8 }}
+  ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+{{- end -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- if .Values.api.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "plm.fullname" . }}-api
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "api") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "plm.selectorLabels" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "plm.selectorLabels" (dict "root" . "component" "web") | nindent 14 }}
+      ports:
+        - port: {{ .Values.api.port }}
+          protocol: TCP
+    {{- with $np.ingress.api }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - port: {{ $.Values.api.port }}
+          protocol: TCP
+    {{- end }}
+    - from:
+        - namespaceSelector:
+            {{- toYaml $np.monitoringNamespaceSelector | nindent 12 }}
+      ports:
+        - port: {{ .Values.api.adminPort }}
+          protocol: TCP
+  egress:
+    {{- include "plm.dnsEgressRule" . | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.postgres | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.keycloak | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.talaan | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.rms | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.otlp | nindent 4 }}
+{{- end }}
+{{- if .Values.worker.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "plm.fullname" . }}-worker
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "worker") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "plm.selectorLabels" (dict "root" . "component" "worker") | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            {{- toYaml $np.monitoringNamespaceSelector | nindent 12 }}
+      ports:
+        - port: {{ .Values.worker.adminPort }}
+          protocol: TCP
+  egress:
+    {{- include "plm.dnsEgressRule" . | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.postgres | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.talaan | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.rms | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.otlp | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.webhooks | nindent 4 }}
+{{- end }}
+{{- if .Values.web.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "plm.fullname" . }}-web
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "web") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "plm.selectorLabels" (dict "root" . "component" "web") | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    {{- with $np.ingress.web }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - port: {{ $.Values.web.port }}
+          protocol: TCP
+    {{- else }}
+    []
+    {{- end }}
+  egress:
+    {{- include "plm.dnsEgressRule" . | nindent 4 }}
+    {{- include "plm.egressRule" $np.egress.keycloak | nindent 4 }}
+    {{- if .Values.api.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "plm.selectorLabels" (dict "root" . "component" "api") | nindent 14 }}
+      ports:
+        - port: {{ .Values.api.port }}
+          protocol: TCP
+    {{- end }}
+{{- end }}
+{{- end }}

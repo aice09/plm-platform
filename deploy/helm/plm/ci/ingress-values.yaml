@@ -1,0 +1,21 @@
+# Render check: Emissary Mapping enabled (Host is managed outside the chart), gateway peers allowed.
+api:
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+web:
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000002"
+  publicUrl: https://plm.example.internal
+ingress:
+  enabled: true
+  host: plm.example.internal
+networkPolicy:
+  ingress:
+    web:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: emissary
+    api:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: emissary

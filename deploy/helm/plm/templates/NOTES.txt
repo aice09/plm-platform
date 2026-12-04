@@ -1,0 +1,32 @@
+PLM {{ .Chart.AppVersion }} (chart {{ .Chart.Version }}) rendered into namespace {{ .Release.Namespace }}.
+
+Components:
+{{- if .Values.api.enabled }}
+  api    : {{ include "plm.fullname" . }}-api (http :{{ .Values.api.port }}, admin/metrics :{{ .Values.api.adminPort }})
+{{- end }}
+{{- if .Values.worker.enabled }}
+  worker : no Service; admin/metrics :{{ .Values.worker.adminPort }} scraped via PodMonitor
+{{- end }}
+{{- if .Values.web.enabled }}
+  web    : {{ include "plm.fullname" . }}-web (http :{{ .Values.web.port }})
+{{- end }}
+
+Checks:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+  kubectl -n {{ .Release.Namespace }} logs job/{{ include "plm.fullname" . }}-migrate
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "plm.fullname" . }}-api {{ .Values.api.adminPort }}:{{ .Values.api.adminPort }}
+  then: curl -s localhost:{{ .Values.api.adminPort }}/readyz
+
+{{- if eq .Values.talaan.mode "mock" }}
+
+WARNING: talaan.mode=mock. Use only in non-production environments.
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+
+NetworkPolicy is enabled. External egress (Postgres, Keycloak, Talaan, RMS, OTLP, webhooks)
+stays blocked until the matching networkPolicy.egress.<destination>.to peers are set.
+{{- end }}
+{{- if not .Values.ingress.enabled }}
+
+Ingress is disabled (cluster/LAN-only). Enable only with an existing Emissary Host for ingress.host.
+{{- end }}

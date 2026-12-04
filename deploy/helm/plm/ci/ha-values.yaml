@@ -1,0 +1,90 @@
+# Render check: HA replicas (PDBs rendered), Talaan CA ConfigMap, external egress rules, OTLP.
+api:
+  replicas: 2
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+worker:
+  replicas: 2
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+web:
+  replicas: 2
+  image:
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000002"
+  publicUrl: https://plm.example.internal
+  keycloak:
+    issuer: https://keycloak.example.internal/realms/plm
+    clientId: plm-web
+oidc:
+  issuer: https://keycloak.example.internal/realms/plm
+  audience: plm-api
+  talaanClaim: talaan_user
+talaan:
+  mode: http
+  url: https://talaan.example.internal
+  username: plm-service
+  baseDN: dc=example,dc=internal
+  caConfigMap: talaan-ca
+outbox:
+  webhookUrls:
+    - https://hooks.example.internal/plm
+otel:
+  endpoint: http://otel-collector.observability.svc:4318
+secrets:
+  api:
+    existingSecret: plm-api-secrets
+    keys:
+      databaseUrl: database-url
+      outboxSigningSecret: outbox-signing-secret
+      talaanPassword: talaan-password
+  web:
+    existingSecret: plm-web-secrets
+    keys:
+      authSecret: auth-secret
+      keycloakSecret: keycloak-secret
+networkPolicy:
+  egress:
+    postgres:
+      to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: plm-db
+      ports:
+        - port: 5432
+          protocol: TCP
+    keycloak:
+      to:
+        - ipBlock:
+            cidr: 192.0.2.0/24
+      ports:
+        - port: 443
+          protocol: TCP
+    talaan:
+      to:
+        - ipBlock:
+            cidr: 192.0.2.0/24
+      ports:
+        - port: 443
+          protocol: TCP
+    rms:
+      to:
+        - ipBlock:
+            cidr: 192.0.2.0/24
+      ports:
+        - port: 443
+          protocol: TCP
+    otlp:
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - port: 4318
+          protocol: TCP
+    webhooks:
+      to:
+        - ipBlock:
+            cidr: 192.0.2.0/24
+      ports:
+        - port: 443
+          protocol: TCP

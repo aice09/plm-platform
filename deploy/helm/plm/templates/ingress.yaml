@@ -1,0 +1,34 @@
+{{- /*
+Emissary-ingress Mapping only. The Emissary Host (hostname, TLS, ACME) is NOT templated here;
+it is managed outside this chart. Disabled by default (cluster/LAN-only deployment).
+*/ -}}
+{{- if .Values.ingress.enabled }}
+{{- if not .Values.ingress.host }}{{ fail "ingress.host is required when ingress.enabled is true" }}{{- end }}
+{{- if .Values.web.enabled }}
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: {{ include "plm.fullname" . }}-web
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "web") | nindent 4 }}
+spec:
+  hostname: {{ .Values.ingress.host | quote }}
+  prefix: {{ .Values.ingress.webPrefix | quote }}
+  rewrite: ""
+  service: {{ printf "%s-web.%s:%d" (include "plm.fullname" .) .Release.Namespace (int .Values.web.port) | quote }}
+{{- end }}
+{{- if .Values.api.enabled }}
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: {{ include "plm.fullname" . }}-api
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "api") | nindent 4 }}
+spec:
+  hostname: {{ .Values.ingress.host | quote }}
+  prefix: {{ .Values.ingress.apiPrefix | quote }}
+  rewrite: ""
+  service: {{ printf "%s-api.%s:%d" (include "plm.fullname" .) .Release.Namespace (int .Values.api.port) | quote }}
+{{- end }}
+{{- end }}

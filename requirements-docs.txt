@@ -1,0 +1,4 @@
+# Pinned MkDocs toolchain for `mkdocs build --strict` (CI docs job).
+# Transitive dependencies are not hash-locked yet; see the report for follow-up.
+mkdocs==1.6.1
+mkdocs-material==9.8.2

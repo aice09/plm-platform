@@ -1,0 +1,90 @@
+{{- /*
+Selectors are scoped to this release's namespace so other apps in a shared Prometheus cannot
+mask or trigger these alerts. Component "down" alerts render only when that component is enabled,
+otherwise absent() would fire forever.
+*/ -}}
+{{- if .Values.monitoring.prometheusRule.enabled }}
+{{- $a := .Values.monitoring.alerts }}
+{{- $ns := .Release.Namespace }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "plm.fullname" . }}
+  labels:
+    {{- include "plm.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- if .Values.api.enabled }}
+    - name: plm.api
+      rules:
+        - alert: PLMAPIDown
+          expr: (up{job="api",namespace="{{ $ns }}"} == 0) or absent(up{job="api",namespace="{{ $ns }}"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: PLM API is down or not scraped
+            description: No healthy PLM API target has been scraped for 5 minutes.
+        - alert: PLMAPIErrorRatioHigh
+          expr: |
+            sum(rate(plm_http_requests_total{job="api",namespace="{{ $ns }}",code=~"5.."}[5m]))
+              / sum(rate(plm_http_requests_total{job="api",namespace="{{ $ns }}"}[5m])) > {{ $a.apiErrorRatio }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: PLM API 5xx ratio above threshold
+            description: Share of HTTP 5xx responses has stayed above {{ $a.apiErrorRatio }} for 10 minutes.
+        - alert: PLMAPILatencyP95High
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(plm_http_request_duration_seconds_bucket{job="api",namespace="{{ $ns }}"}[5m])))
+              > {{ $a.apiP95LatencySeconds }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: PLM API p95 latency above threshold
+            description: p95 request latency has stayed above {{ $a.apiP95LatencySeconds }}s for 10 minutes.
+    {{- end }}
+    {{- if .Values.worker.enabled }}
+    - name: plm.worker
+      rules:
+        - alert: PLMWorkerDown
+          expr: (up{job="worker",namespace="{{ $ns }}"} == 0) or absent(up{job="worker",namespace="{{ $ns }}"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: PLM worker is down or not scraped
+            description: Outbox delivery and reconciliation are not running.
+    {{- end }}
+    - name: plm.outbox
+      rules:
+        - alert: PLMOutboxLagHigh
+          expr: max(plm_outbox_oldest_pending_seconds{namespace="{{ $ns }}"}) > {{ $a.outboxOldestPendingSeconds }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: PLM outbox lag high
+            description: The oldest pending outbox event is older than {{ $a.outboxOldestPendingSeconds }}s.
+        - alert: PLMOutboxDeliveryFailures
+          expr: sum(increase(plm_outbox_delivery_failures_total{namespace="{{ $ns }}"}[15m])) > {{ $a.outboxFailuresPer15m }}
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: PLM outbox delivery failures
+            description: More than {{ $a.outboxFailuresPer15m }} outbox delivery failures in 15 minutes.
+        - alert: PLMReconciliationDrift
+          expr: sum(increase(plm_reconciliation_drift_total{namespace="{{ $ns }}"}[1h])) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: PLM reconciliation drift detected
+            description: The reconciliation worker found drift between PLM and a downstream system in the last hour.
+{{- end }}

@@ -1,0 +1,51 @@
+{{- /* Non-secret runtime configuration. Secrets are referenced from existing Secrets only. */ -}}
+{{- define "plm.apiConfig" -}}
+PLM_HTTP_ADDR: {{ printf ":%d" (int .Values.api.port) | quote }}
+PLM_ADMIN_ADDR: {{ printf ":%d" (int .Values.api.adminPort) | quote }}
+PLM_LOG_LEVEL: {{ .Values.app.logLevel | quote }}
+PLM_PROJECT_CODE_PREFIX: {{ .Values.app.projectCodePrefix | quote }}
+PLM_OIDC_ISSUER: {{ .Values.oidc.issuer | quote }}
+PLM_OIDC_AUDIENCE: {{ .Values.oidc.audience | quote }}
+PLM_OIDC_TALAAN_CLAIM: {{ .Values.oidc.talaanClaim | quote }}
+PLM_TALAAN_MODE: {{ .Values.talaan.mode | quote }}
+PLM_ALLOW_MOCKS: {{ .Values.talaan.allowMocks | toString | quote }}
+PLM_TALAAN_URL: {{ .Values.talaan.url | quote }}
+PLM_TALAAN_USERNAME: {{ .Values.talaan.username | quote }}
+PLM_TALAAN_BASE_DN: {{ .Values.talaan.baseDN | quote }}
+{{- if include "plm.talaanCAEnabled" . }}
+PLM_TALAAN_CA_FILE: "/etc/plm/talaan/ca.crt"
+{{- end }}
+PLM_OUTBOX_WEBHOOK_URLS: {{ join "," .Values.outbox.webhookUrls | quote }}
+{{- with .Values.otel.endpoint }}
+OTEL_EXPORTER_OTLP_ENDPOINT: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
+{{- define "plm.webConfig" -}}
+PLM_API_URL: {{ include "plm.apiUrl" . | quote }}
+{{- with .Values.web.publicUrl }}
+AUTH_URL: {{ . | quote }}
+{{- end }}
+AUTH_KEYCLOAK_ISSUER: {{ .Values.web.keycloak.issuer | quote }}
+AUTH_KEYCLOAK_ID: {{ .Values.web.keycloak.clientId | quote }}
+{{- end -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "plm.fullname" . }}-api
+  labels:
+    {{- include "plm.labels" . | nindent 4 }}
+data:
+  {{- include "plm.apiConfig" . | nindent 2 }}
+{{- if .Values.web.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "plm.fullname" . }}-web
+  labels:
+    {{- include "plm.labels" . | nindent 4 }}
+data:
+  {{- include "plm.webConfig" . | nindent 2 }}
+{{- end }}

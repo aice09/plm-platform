@@ -1,0 +1,832 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PLM chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^(sha256:[a-f0-9]{64})?$"
+    },
+    "tag": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$|^$",
+      "not": {
+        "const": "latest"
+      }
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$|^$"
+    },
+    "resources": {
+      "type": "object",
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "replicas": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "terminationGrace": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600
+    },
+    "pdb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minAvailable"
+      ],
+      "properties": {
+        "minAvailable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "tag",
+        "digest"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._/-]*$"
+        },
+        "tag": {
+          "$ref": "#/$defs/tag"
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "secretRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "existingSecret",
+        "keys"
+      ],
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "egressDestination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "to",
+        "ports"
+      ],
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "port"
+            ],
+            "properties": {
+              "port": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "TCP",
+                  "UDP",
+                  "SCTP"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "nodeSelector": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "topologySpreadConstraints": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "properties": {
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "registry",
+        "pullPolicy"
+      ],
+      "properties": {
+        "registry": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9.-]+(:[0-9]+)?$"
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "podAnnotations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "podLabels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "logLevel",
+        "projectCodePrefix"
+      ],
+      "properties": {
+        "logLevel": {
+          "type": "string",
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "projectCodePrefix": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]{0,9}$"
+        }
+      }
+    },
+    "oidc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issuer",
+        "audience",
+        "talaanClaim"
+      ],
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "pattern": "^(https://[^\\s]+)?$"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "talaanClaim": {
+          "type": "string"
+        }
+      }
+    },
+    "talaan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "url",
+        "username",
+        "baseDN",
+        "caConfigMap",
+        "allowMocks"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "http",
+            "mock"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "baseDN": {
+          "type": "string"
+        },
+        "caConfigMap": {
+          "$ref": "#/$defs/name"
+        },
+        "allowMocks": {
+          "type": "boolean"
+        }
+      }
+    },
+    "outbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "webhookUrls"
+      ],
+      "properties": {
+        "webhookUrls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://"
+          }
+        }
+      }
+    },
+    "otel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint"
+      ],
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "pattern": "^(https?://[^\\s]+)?$"
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api",
+        "web"
+      ],
+      "properties": {
+        "api": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/secretRef"
+            },
+            {
+              "properties": {
+                "keys": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "databaseUrl",
+                    "outboxSigningSecret",
+                    "talaanPassword"
+                  ],
+                  "properties": {
+                    "databaseUrl": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outboxSigningSecret": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "talaanPassword": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "web": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/secretRef"
+            },
+            {
+              "properties": {
+                "keys": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "authSecret",
+                    "keycloakSecret"
+                  ],
+                  "properties": {
+                    "authSecret": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "keycloakSecret": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "image",
+        "replicas",
+        "port",
+        "adminPort",
+        "terminationGracePeriodSeconds",
+        "resources",
+        "podDisruptionBudget"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/$defs/image"
+        },
+        "replicas": {
+          "$ref": "#/$defs/replicas"
+        },
+        "port": {
+          "$ref": "#/$defs/port"
+        },
+        "adminPort": {
+          "$ref": "#/$defs/port"
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGrace"
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        },
+        "podDisruptionBudget": {
+          "$ref": "#/$defs/pdb"
+        },
+        "nodeSelector": {
+          "$ref": "#/$defs/nodeSelector"
+        },
+        "tolerations": {
+          "$ref": "#/$defs/tolerations"
+        },
+        "affinity": {
+          "$ref": "#/$defs/affinity"
+        },
+        "topologySpreadConstraints": {
+          "$ref": "#/$defs/topologySpreadConstraints"
+        }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "image",
+        "replicas",
+        "adminPort",
+        "terminationGracePeriodSeconds",
+        "resources",
+        "podDisruptionBudget"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/$defs/image"
+        },
+        "replicas": {
+          "$ref": "#/$defs/replicas"
+        },
+        "adminPort": {
+          "$ref": "#/$defs/port"
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGrace"
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        },
+        "podDisruptionBudget": {
+          "$ref": "#/$defs/pdb"
+        },
+        "nodeSelector": {
+          "$ref": "#/$defs/nodeSelector"
+        },
+        "tolerations": {
+          "$ref": "#/$defs/tolerations"
+        },
+        "affinity": {
+          "$ref": "#/$defs/affinity"
+        },
+        "topologySpreadConstraints": {
+          "$ref": "#/$defs/topologySpreadConstraints"
+        }
+      }
+    },
+    "web": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "image",
+        "replicas",
+        "port",
+        "publicUrl",
+        "apiUrl",
+        "keycloak",
+        "terminationGracePeriodSeconds",
+        "resources",
+        "podDisruptionBudget"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/$defs/image"
+        },
+        "replicas": {
+          "$ref": "#/$defs/replicas"
+        },
+        "port": {
+          "$ref": "#/$defs/port"
+        },
+        "publicUrl": {
+          "type": "string",
+          "pattern": "^(https://[^\\s]+)?$"
+        },
+        "apiUrl": {
+          "type": "string",
+          "pattern": "^(https?://[^\\s]+)?$"
+        },
+        "keycloak": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "issuer",
+            "clientId"
+          ],
+          "properties": {
+            "issuer": {
+              "type": "string",
+              "pattern": "^(https://[^\\s]+)?$"
+            },
+            "clientId": {
+              "type": "string"
+            }
+          }
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGrace"
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        },
+        "podDisruptionBudget": {
+          "$ref": "#/$defs/pdb"
+        },
+        "nodeSelector": {
+          "$ref": "#/$defs/nodeSelector"
+        },
+        "tolerations": {
+          "$ref": "#/$defs/tolerations"
+        },
+        "affinity": {
+          "$ref": "#/$defs/affinity"
+        },
+        "topologySpreadConstraints": {
+          "$ref": "#/$defs/topologySpreadConstraints"
+        }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "activeDeadlineSeconds",
+        "backoffLimit",
+        "resources"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 7200
+        },
+        "backoffLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "monitoringNamespaceSelector",
+        "dnsNamespaceSelector",
+        "ingress",
+        "egress"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "monitoringNamespaceSelector": {
+          "type": "object"
+        },
+        "dnsNamespaceSelector": {
+          "type": "object"
+        },
+        "ingress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "web",
+            "api"
+          ],
+          "properties": {
+            "web": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "api": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "postgres",
+            "keycloak",
+            "talaan",
+            "rms",
+            "otlp",
+            "webhooks"
+          ],
+          "properties": {
+            "postgres": {
+              "$ref": "#/$defs/egressDestination"
+            },
+            "keycloak": {
+              "$ref": "#/$defs/egressDestination"
+            },
+            "talaan": {
+              "$ref": "#/$defs/egressDestination"
+            },
+            "rms": {
+              "$ref": "#/$defs/egressDestination"
+            },
+            "otlp": {
+              "$ref": "#/$defs/egressDestination"
+            },
+            "webhooks": {
+              "$ref": "#/$defs/egressDestination"
+            }
+          }
+        }
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serviceMonitor",
+        "prometheusRule",
+        "labels",
+        "alerts"
+      ],
+      "properties": {
+        "serviceMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "interval",
+            "scrapeTimeout"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "interval": {
+              "type": "string",
+              "pattern": "^[0-9]+(ms|s|m|h)$"
+            },
+            "scrapeTimeout": {
+              "type": "string",
+              "pattern": "^[0-9]+(ms|s|m|h)$"
+            }
+          }
+        },
+        "prometheusRule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "alerts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "outboxOldestPendingSeconds",
+            "outboxFailuresPer15m",
+            "apiErrorRatio",
+            "apiP95LatencySeconds"
+          ],
+          "properties": {
+            "outboxOldestPendingSeconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "outboxFailuresPer15m": {
+              "type": "number",
+              "minimum": 0
+            },
+            "apiErrorRatio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "apiP95LatencySeconds": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "host",
+        "webPrefix",
+        "apiPrefix"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "host": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?\\.)+[a-z]{2,}$|^$"
+        },
+        "webPrefix": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "apiPrefix": {
+          "type": "string",
+          "pattern": "^/"
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "properties": {
+          "host": {
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

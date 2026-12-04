@@ -1,0 +1,7 @@
+# Keep CI-only render fixtures out of the packaged chart.
+ci/
+.DS_Store
+.git/
+*.swp
+*.bak
+*.tmp

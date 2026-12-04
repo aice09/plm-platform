@@ -1,0 +1,576 @@
+package http
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	gapp "github.com/aice09/plm-platform/services/api/internal/governance/application"
+	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
+	"github.com/aice09/plm-platform/services/api/internal/identity"
+	"github.com/aice09/plm-platform/services/api/internal/kernel"
+	mapp "github.com/aice09/plm-platform/services/api/internal/membership/application"
+	"github.com/aice09/plm-platform/services/api/internal/organization"
+	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
+	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
+)
+
+// ChainVerifier checks the tamper-evident journal of a project.
+type ChainVerifier interface {
+	VerifyChain(ctx context.Context, projectID kernel.ID) (*kernel.ID, int, error)
+}
+
+// HealthCheck reports the status of one dependency.
+type HealthCheck func(ctx context.Context) error
+
+type Handlers struct {
+	Projects    *papp.Service
+	Members     *mapp.Service
+	Governance  *gapp.Service
+	GovRepo     gapp.Repository
+	Directory   organization.Directory
+	Chain       ChainVerifier
+	Integration map[string]HealthCheck
+}
+
+func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("GET /v1/me", a(h.me))
+	mux.HandleFunc("GET /v1/projects", a(h.listProjects))
+	mux.HandleFunc("POST /v1/projects", a(h.createProject))
+	mux.HandleFunc("GET /v1/projects/{ref}", a(h.getProject))
+	mux.HandleFunc("PATCH /v1/projects/{ref}", a(h.updateProject))
+	mux.HandleFunc("POST /v1/projects/{ref}/approve", a(h.decideProposal(true)))
+	mux.HandleFunc("POST /v1/projects/{ref}/reject", a(h.decideProposal(false)))
+	mux.HandleFunc("POST /v1/projects/{ref}/responsibilities", a(h.changeResponsibility))
+	mux.HandleFunc("POST /v1/projects/{ref}/freeze", a(h.freeze))
+	mux.HandleFunc("POST /v1/projects/{ref}/change-requests", a(h.requestChange))
+	mux.HandleFunc("GET /v1/projects/{ref}/members", a(h.listMembers))
+	mux.HandleFunc("POST /v1/projects/{ref}/members", a(h.addMember))
+	mux.HandleFunc("DELETE /v1/projects/{ref}/members/{id}", a(h.removeMember))
+	mux.HandleFunc("GET /v1/projects/{ref}/history", a(h.history))
+	mux.HandleFunc("GET /v1/projects/{ref}/history/at", a(h.historyAt))
+	mux.HandleFunc("GET /v1/projects/{ref}/integrity", a(h.integrity))
+	mux.HandleFunc("POST /v1/projects/{ref}/{action}", a(h.lifecycle)) // submit, activate, suspend, ...
+	mux.HandleFunc("GET /v1/events/{id}", a(h.event))
+	mux.HandleFunc("GET /v1/approvals", a(h.listApprovals))
+	mux.HandleFunc("GET /v1/approvals/{id}", a(h.getApproval))
+	mux.HandleFunc("POST /v1/approvals/{id}/decision", a(h.decide))
+	mux.HandleFunc("POST /v1/approvals/{id}/cancel", a(h.cancelApproval))
+	mux.HandleFunc("GET /v1/roles", a(h.roles))
+	mux.HandleFunc("GET /v1/directory/organizations", a(h.orgs))
+	mux.HandleFunc("GET /v1/directory/organizations/{id}/departments", a(h.depts))
+	mux.HandleFunc("GET /v1/directory/users", a(h.users))
+	mux.HandleFunc("GET /v1/integrations/health", a(h.integrationHealth))
+}
+
+func (h *Handlers) me(w http.ResponseWriter, _ *http.Request, sub identity.Subject) error {
+	writeJSON(w, 200, map[string]any{"user_id": sub.UserID, "username": sub.Username, "relationship": sub.Relationship,
+		"organization_id": sub.OrgID, "department_id": sub.DepartmentID, "active": sub.Active, "platform_roles": sub.PlatformRoles})
+	return nil
+}
+
+func ifMatch(r *http.Request) (int64, error) {
+	v := r.Header.Get("If-Match")
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(trimQuotes(v), 10, 64)
+	if err != nil {
+		return 0, kernel.Errf(kernel.CodeValidation, "If-Match must be the project version")
+	}
+	return n, nil
+}
+
+func trimQuotes(s string) string {
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		return s[1 : len(s)-1]
+	}
+	return s
+}
+
+func writeProject(w http.ResponseWriter, status int, v papp.View) {
+	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(v.Version, 10)))
+	writeJSON(w, status, v)
+}
+
+func (h *Handlers) listProjects(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	page, err := h.Projects.List(r.Context(), sub, papp.ListFilter{Status: q.Get("status"), OwnerOrgID: q.Get("owner_organization_id"),
+		DepartmentID: q.Get("department_id"), Classification: q.Get("classification"), Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, page)
+	return nil
+}
+
+type createProjectReq struct {
+	Code                string `json:"code"`
+	Name                string `json:"name"`
+	Description         string `json:"description"`
+	Objective           string `json:"objective"`
+	Justification       string `json:"justification"`
+	Type                string `json:"type"`
+	Classification      string `json:"classification"`
+	OwnerOrganizationID string `json:"owner_organization_id"`
+	PrimaryDepartmentID string `json:"primary_department_id"`
+	SponsorID           string `json:"sponsor_id"`
+	ManagerID           string `json:"manager_id"`
+	TechnicalLeadID     string `json:"technical_lead_id"`
+	ProposalRef         string `json:"proposal_ref"`
+	OriginalBudgetMinor *int64 `json:"original_budget_minor"`
+	BudgetCurrency      string `json:"budget_currency"`
+	SourceSystem        string `json:"source_system"`
+	SourceRequestID     string `json:"source_request_id"`
+}
+
+func (h *Handlers) createProject(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b createProjectReq
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	v, err := h.Projects.Create(r.Context(), sub, papp.CreateInput{Code: b.Code, Name: b.Name, Description: b.Description,
+		Objective: b.Objective, Justification: b.Justification, Type: b.Type, Classification: b.Classification,
+		OwnerOrgID: kernel.ExternalRef(b.OwnerOrganizationID), PrimaryDeptID: kernel.ExternalRef(b.PrimaryDepartmentID),
+		SponsorID: kernel.ExternalRef(b.SponsorID), ManagerID: kernel.ExternalRef(b.ManagerID),
+		TechLeadID: kernel.ExternalRef(b.TechnicalLeadID), ProposalRef: b.ProposalRef, OriginalBudgetMinor: b.OriginalBudgetMinor,
+		BudgetCurrency: b.BudgetCurrency, SourceSystem: b.SourceSystem, SourceRequestID: b.SourceRequestID})
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Location", "/v1/projects/"+v.ID.String())
+	writeProject(w, 201, v)
+	return nil
+}
+
+func (h *Handlers) getProject(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	v, err := h.Projects.Get(r.Context(), sub, r.PathValue("ref"))
+	if err != nil {
+		return err
+	}
+	writeProject(w, 200, v)
+	return nil
+}
+
+func (h *Handlers) updateProject(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b struct {
+		Name, Description, Objective, Type *string
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	ver, err := ifMatch(r)
+	if err != nil {
+		return err
+	}
+	v, err := h.Projects.UpdateDetails(r.Context(), sub, r.PathValue("ref"), ver,
+		pdomain.DetailsInput{Name: b.Name, Description: b.Description, Objective: b.Objective, Type: b.Type})
+	if err != nil {
+		return err
+	}
+	writeProject(w, 200, v)
+	return nil
+}
+
+type reasonReq struct {
+	Reason string `json:"reason"`
+}
+
+func optionalReason(r *http.Request) (string, error) {
+	if r.ContentLength == 0 {
+		return "", nil
+	}
+	var b reasonReq
+	return b.Reason, decode(r, &b)
+}
+
+func (h *Handlers) lifecycle(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	a, ok := pdomain.ParseAction(r.PathValue("action"))
+	if !ok {
+		return kernel.Errf(kernel.CodeNotFound, "unknown action %q", r.PathValue("action"))
+	}
+	reason, err := optionalReason(r)
+	if err != nil {
+		return err
+	}
+	ver, err := ifMatch(r)
+	if err != nil {
+		return err
+	}
+	v, err := h.Projects.Transition(r.Context(), sub, r.PathValue("ref"), ver, a, reason)
+	if err != nil {
+		return err
+	}
+	writeProject(w, 200, v)
+	return nil
+}
+
+// decideProposal decides the pending project.approval of a submitted proposal.
+func (h *Handlers) decideProposal(approve bool) handlerFunc {
+	return func(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+		reason, err := optionalReason(r)
+		if err != nil {
+			return err
+		}
+		ctx := r.Context()
+		p, err := h.Projects.Get(ctx, sub, r.PathValue("ref"))
+		if err != nil {
+			return err
+		}
+		a, err := h.GovRepo.PendingFor(ctx, p.ID, gdomain.KindProjectApproval)
+		if err != nil {
+			return err
+		}
+		if a == nil {
+			return kernel.Errf(kernel.CodeInvalidTransition, "the project has no pending proposal approval")
+		}
+		if _, err := h.Governance.Decide(ctx, sub, a.ID, approve, reason); err != nil {
+			return err
+		}
+		v, err := h.Projects.Get(ctx, sub, p.ID.String())
+		if err != nil {
+			return err
+		}
+		writeProject(w, 200, v)
+		return nil
+	}
+}
+
+func (h *Handlers) changeResponsibility(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b struct {
+		Responsibility string `json:"responsibility"`
+		UserID         string `json:"user_id"`
+		Reason         string `json:"reason"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	ver, err := ifMatch(r)
+	if err != nil {
+		return err
+	}
+	v, err := h.Projects.ChangeResponsibility(r.Context(), sub, r.PathValue("ref"), ver,
+		pdomain.Responsibility(b.Responsibility), kernel.ExternalRef(b.UserID), b.Reason)
+	if err != nil {
+		return err
+	}
+	writeProject(w, 200, v)
+	return nil
+}
+
+func (h *Handlers) freeze(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b reasonReq
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	v, err := h.Projects.Freeze(r.Context(), sub, r.PathValue("ref"), b.Reason)
+	if err != nil {
+		return err
+	}
+	writeProject(w, 200, v)
+	return nil
+}
+
+func (h *Handlers) requestChange(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b struct {
+		Kind    string         `json:"kind"`
+		Payload map[string]any `json:"payload"`
+		Reason  string         `json:"reason"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	a, err := h.Projects.RequestChange(r.Context(), sub, r.PathValue("ref"), gdomain.Kind(b.Kind), b.Payload, b.Reason)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 201, a)
+	return nil
+}
+
+// projectID resolves a project reference the caller can read.
+func (h *Handlers) projectID(r *http.Request, sub identity.Subject) (kernel.ID, error) {
+	v, err := h.Projects.Get(r.Context(), sub, r.PathValue("ref"))
+	return v.ID, err
+}
+
+func parseTime(s, name string) (*time.Time, error) {
+	if s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return nil, kernel.Errf(kernel.CodeValidation, "%s must be an RFC 3339 timestamp", name)
+	}
+	t = t.UTC()
+	return &t, nil
+}
+
+func (h *Handlers) listMembers(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	id, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	at, err := parseTime(r.URL.Query().Get("at"), "at")
+	if err != nil {
+		return err
+	}
+	ms, err := h.Members.List(r.Context(), sub, id, at, r.URL.Query().Get("include_ended") == "true")
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"items": ms})
+	return nil
+}
+
+func (h *Handlers) addMember(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b struct {
+		UserID        string `json:"user_id"`
+		Role          string `json:"role"`
+		ValidFrom     string `json:"valid_from"`
+		ValidUntil    string `json:"valid_until"`
+		SponsorID     string `json:"sponsor_id"`
+		Justification string `json:"justification"`
+		Reason        string `json:"reason"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	id, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	from, err := parseTime(b.ValidFrom, "valid_from")
+	if err != nil {
+		return err
+	}
+	until, err := parseTime(b.ValidUntil, "valid_until")
+	if err != nil {
+		return err
+	}
+	res, err := h.Members.Add(r.Context(), sub, id, mapp.AddInput{UserID: kernel.ExternalRef(b.UserID), Role: b.Role,
+		ValidFrom: from, ValidUntil: until, SponsorID: kernel.ExternalRef(b.SponsorID), Justification: b.Justification}, b.Reason)
+	if err != nil {
+		return err
+	}
+	status := 201
+	if res.Approval != nil {
+		status = 202 // accepted: waits for an approval
+	}
+	writeJSON(w, status, res)
+	return nil
+}
+
+func (h *Handlers) removeMember(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	pid, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	mid, err := kernel.ParseID(r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	ms, err := h.Members.Remove(r.Context(), sub, pid, mid, r.URL.Query().Get("reason"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, ms)
+	return nil
+}
+
+func (h *Handlers) history(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	page, err := h.Projects.History(r.Context(), sub, r.PathValue("ref"), r.URL.Query().Get("cursor"), limit)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, page)
+	return nil
+}
+
+func (h *Handlers) historyAt(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	at, err := parseTime(r.URL.Query().Get("timestamp"), "timestamp")
+	if err != nil {
+		return err
+	}
+	if at == nil {
+		return kernel.Errf(kernel.CodeValidation, "timestamp is required")
+	}
+	st, err := h.Projects.StateAt(r.Context(), sub, r.PathValue("ref"), *at)
+	if err != nil {
+		return err
+	}
+	ms, err := h.Members.List(r.Context(), sub, st.ID, at, false)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"timestamp": at, "project": st, "members": ms})
+	return nil
+}
+
+func (h *Handlers) integrity(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	if !sub.HasRole(identity.RoleAuditor) && !sub.HasRole(identity.RolePlatformAdmin) {
+		return kernel.Errf(kernel.CodeForbidden, "integrity checks are for auditors")
+	}
+	id, err := h.projectID(r, sub)
+	if err != nil {
+		return err
+	}
+	broken, n, err := h.Chain.VerifyChain(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"events_checked": n, "intact": broken == nil, "first_broken_event": broken})
+	return nil
+}
+
+func (h *Handlers) event(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	id, err := kernel.ParseID(r.PathValue("id"))
+	if err != nil {
+		return kernel.Errf(kernel.CodeNotFound, "event not found")
+	}
+	ev, err := h.Projects.Event(r.Context(), sub, id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, ev)
+	return nil
+}
+
+func (h *Handlers) listApprovals(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	q := r.URL.Query()
+	f := gapp.ListFilter{Status: q.Get("status"), Cursor: q.Get("cursor")}
+	f.Limit, _ = strconv.Atoi(q.Get("limit"))
+	if ref := q.Get("project"); ref != "" {
+		v, err := h.Projects.Get(r.Context(), sub, ref)
+		if err != nil {
+			return err
+		}
+		f.ProjectID = &v.ID
+	}
+	page, err := h.Governance.List(r.Context(), sub, f)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, page)
+	return nil
+}
+
+func (h *Handlers) getApproval(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	id, err := kernel.ParseID(r.PathValue("id"))
+	if err != nil {
+		return kernel.Errf(kernel.CodeNotFound, "approval not found")
+	}
+	a, err := h.Governance.Get(r.Context(), sub, id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, a)
+	return nil
+}
+
+func (h *Handlers) decide(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	if b.Decision != "approve" && b.Decision != "reject" {
+		return kernel.Errf(kernel.CodeValidation, "decision must be approve or reject")
+	}
+	id, err := kernel.ParseID(r.PathValue("id"))
+	if err != nil {
+		return kernel.Errf(kernel.CodeNotFound, "approval not found")
+	}
+	a, err := h.Governance.Decide(r.Context(), sub, id, b.Decision == "approve", b.Reason)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, a)
+	return nil
+}
+
+func (h *Handlers) cancelApproval(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	reason, err := optionalReason(r)
+	if err != nil {
+		return err
+	}
+	id, err := kernel.ParseID(r.PathValue("id"))
+	if err != nil {
+		return kernel.Errf(kernel.CodeNotFound, "approval not found")
+	}
+	a, err := h.Governance.Cancel(r.Context(), sub, id, reason)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, a)
+	return nil
+}
+
+func (h *Handlers) roles(w http.ResponseWriter, r *http.Request, _ identity.Subject) error {
+	roles, err := h.Members.Roles(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, roles)
+	return nil
+}
+
+func (h *Handlers) orgs(w http.ResponseWriter, r *http.Request, _ identity.Subject) error {
+	o, err := h.Directory.Organizations(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"items": o})
+	return nil
+}
+
+func (h *Handlers) depts(w http.ResponseWriter, r *http.Request, _ identity.Subject) error {
+	d, err := h.Directory.Departments(r.Context(), kernel.ExternalRef(r.PathValue("id")))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"items": d})
+	return nil
+}
+
+func (h *Handlers) users(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	if sub.Relationship != identity.Internal {
+		return kernel.Errf(kernel.CodeForbidden, "directory search is for internal users")
+	}
+	q := r.URL.Query().Get("q")
+	if len(q) < 2 {
+		return kernel.Errf(kernel.CodeValidation, "q needs at least 2 characters")
+	}
+	u, err := h.Directory.SearchUsers(r.Context(), q, 20)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"items": u})
+	return nil
+}
+
+func (h *Handlers) integrationHealth(w http.ResponseWriter, r *http.Request, _ identity.Subject) error {
+	out := map[string]any{}
+	ok := true
+	for name, check := range h.Integration {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		if err := check(ctx); err != nil {
+			out[name] = map[string]any{"status": "unavailable", "error": err.Error()}
+			ok = false
+		} else {
+			out[name] = map[string]any{"status": "ok"}
+		}
+		cancel()
+	}
+	status := 200
+	if !ok {
+		status = 503
+	}
+	writeJSON(w, status, out)
+	return nil
+}

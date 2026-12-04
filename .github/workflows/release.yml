@@ -1,0 +1,215 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_API: ghcr.io/aice09/plm-api
+  IMAGE_WEB: ghcr.io/aice09/plm-web
+  CHART_REPO: oci://ghcr.io/aice09/charts
+
+jobs:
+  ci:
+    # Releases only proceed from a commit whose full CI passed.
+    uses: ./.github/workflows/ci.yml
+
+  image-api:
+    name: Build, push and sign plm-api
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata (SHA tag; version tag on release tags; never latest)
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE_API }}
+          flavor: |
+            latest=false
+          tags: |
+            type=sha,format=long
+            type=semver,pattern={{version}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/api
+          file: services/api/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.sha }}
+            COMMIT=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign image by digest (keyless)
+        run: cosign sign --yes "${IMAGE_API}@${DIGEST}"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+      - name: Record digest
+        run: |
+          {
+            echo "### plm-api"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Image: \`${IMAGE_API}@${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+
+  image-web:
+    name: Build, push and sign plm-web
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata (SHA tag; version tag on release tags; never latest)
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE_WEB }}
+          flavor: |
+            latest=false
+          tags: |
+            type=sha,format=long
+            type=semver,pattern={{version}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/web
+          file: apps/web/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign image by digest (keyless)
+        run: cosign sign --yes "${IMAGE_WEB}@${DIGEST}"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+      - name: Record digest
+        run: |
+          {
+            echo "### plm-web"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Image: \`${IMAGE_WEB}@${DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+
+  chart:
+    name: Package and push Helm chart
+    needs: [image-api, image-web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.17.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Resolve chart version
+        id: ver
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          base="$(awk -F': *' '/^version:/{print $2}' deploy/helm/plm/Chart.yaml | tr -d '"')"
+          app="$(awk -F': *' '/^appVersion:/{print $2}' deploy/helm/plm/Chart.yaml | tr -d '"')"
+          if [[ "$REF" == refs/tags/v* ]]; then
+            tagv="${REF_NAME#v}"
+            if [[ "$tagv" != "$base" ]] || [[ "$tagv" != "$app" ]]; then
+              echo "::error::tag ${REF_NAME} must equal Chart.yaml version (${base}) and appVersion (${app})"
+              exit 1
+            fi
+            chart_version="$base"
+          else
+            chart_version="${base}-main.${SHA:0:12}"
+          fi
+          echo "chart_version=${chart_version}" >> "$GITHUB_OUTPUT"
+      - name: Lint and package
+        env:
+          CHART_VERSION: ${{ steps.ver.outputs.chart_version }}
+        run: |
+          set -euo pipefail
+          helm lint deploy/helm/plm --strict --kube-version 1.36.0
+          helm package deploy/helm/plm --version "$CHART_VERSION" --destination "$RUNNER_TEMP/chart"
+      - name: Login to GHCR for Helm
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Push chart and sign by digest
+        id: push
+        env:
+          CHART_VERSION: ${{ steps.ver.outputs.chart_version }}
+        run: |
+          set -euo pipefail
+          out="$(helm push "$RUNNER_TEMP/chart/plm-${CHART_VERSION}.tgz" "$CHART_REPO" 2>&1 | tee /dev/stderr)"
+          digest="$(sed -n 's/^Digest: //p' <<<"$out" | tail -n1)"
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::could not read chart digest from helm push output"
+            exit 1
+          fi
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          cosign sign --yes "ghcr.io/aice09/charts/plm@${digest}"
+      - name: Release summary (for GitOps digest bump)
+        env:
+          CHART_VERSION: ${{ steps.ver.outputs.chart_version }}
+          CHART_DIGEST: ${{ steps.push.outputs.digest }}
+          API_DIGEST: ${{ needs.image-api.outputs.digest }}
+          WEB_DIGEST: ${{ needs.image-web.outputs.digest }}
+        run: |
+          {
+            echo "## Release ${GITHUB_REF_NAME}"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Chart: \`${CHART_REPO}/plm:${CHART_VERSION}\` (digest \`${CHART_DIGEST}\`)"
+            echo "- Image plm-api: \`ghcr.io/aice09/plm-api@${API_DIGEST}\`"
+            echo "- Image plm-web: \`ghcr.io/aice09/plm-web@${WEB_DIGEST}\`"
+            echo ""
+            echo "CD is GitOps: copy these digests into the infra repository and sync Argo CD manually."
+          } >> "$GITHUB_STEP_SUMMARY"
