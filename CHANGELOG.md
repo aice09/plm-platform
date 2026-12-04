@@ -3,6 +3,13 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/). The chart version always equals the app version.
 
+## [Unreleased]
+
+### Changed
+
+- Web image and CI run on Node 26 (was 22). pnpm is installed with npm, because Node 25+ images no longer ship
+  corepack. Supersedes Dependabot PR #1.
+
 ## [0.1.2] - 2026-12-05
 
 ### Added

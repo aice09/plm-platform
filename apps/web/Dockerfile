@@ -2,11 +2,12 @@
 # Next.js standalone output. Build context: apps/web
 # Assumes next.config sets output: "standalone" and package.json pins pnpm via "packageManager".
 
-FROM node:22-bookworm-slim AS base
+FROM node:26-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     NEXT_TELEMETRY_DISABLED=1
-RUN corepack enable
+# Node 25+ images no longer bundle corepack; keep this version in step with package.json "packageManager".
+RUN npm install -g --ignore-scripts pnpm@12.26.0
 WORKDIR /app
 
 FROM base AS deps
@@ -19,7 +20,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:26-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \

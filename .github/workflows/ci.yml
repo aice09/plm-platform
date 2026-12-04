@@ -80,7 +80,7 @@ jobs:
           package_json_file: apps/web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - name: Install (frozen lockfile)
@@ -102,7 +102,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
       - name: Redocly lint (pinned)
         run: npx --yes @redocly/cli@2.87.0 lint services/api/api/openapi.yaml
 
@@ -236,7 +236,7 @@ jobs:
           package_json_file: apps/web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
       - name: pnpm audit (production, high and above)
         working-directory: apps/web
         run: pnpm audit --prod --audit-level high
