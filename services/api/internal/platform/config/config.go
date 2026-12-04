@@ -21,6 +21,10 @@ type Config struct {
 
 	RMSMode string // disabled (default; requests answer 503) | mock (tests and local runs only)
 
+	// DataSharingMode: disabled (default; grants are still revalidated in PLM, and notices wait in the database)
+	// | mock (tests and local runs only; the worker sends the notices to an in-memory fake).
+	DataSharingMode string
+
 	OutboxURLs   []string
 	OutboxSecret string
 
@@ -49,7 +53,8 @@ func Load() (Config, error) {
 		TalaanFixtures: os.Getenv("PLM_TALAAN_FIXTURES"),
 		OutboxSecret:   os.Getenv("PLM_OUTBOX_SIGNING_SECRET"), CodePrefix: env("PLM_PROJECT_CODE_PREFIX", "PRJ"),
 		AllowMocks: os.Getenv("PLM_ALLOW_MOCKS") == "true", WorkerInterval: 2 * time.Second,
-		RMSMode: env("PLM_RMS_MODE", "disabled"),
+		RMSMode:         env("PLM_RMS_MODE", "disabled"),
+		DataSharingMode: env("PLM_DATA_SHARING_MODE", "disabled"),
 	}
 	for _, u := range strings.Split(os.Getenv("PLM_OUTBOX_WEBHOOK_URLS"), ",") {
 		if u = strings.TrimSpace(u); u != "" {
@@ -79,6 +84,15 @@ func (c Config) Validate(cmd string) error {
 		}
 	default:
 		errs = append(errs, errors.New("PLM_RMS_MODE must be disabled or mock"))
+	}
+	switch c.DataSharingMode {
+	case "", "disabled": // "" is the unset default, as in Load
+	case "mock":
+		if !c.AllowMocks {
+			errs = append(errs, errors.New("PLM_DATA_SHARING_MODE=mock needs PLM_ALLOW_MOCKS=true (never in a deployed environment)"))
+		}
+	default:
+		errs = append(errs, errors.New("PLM_DATA_SHARING_MODE must be disabled or mock"))
 	}
 	if c.TalaanMode == "http" && (c.TalaanURL == "" || c.TalaanBaseDN == "" || c.TalaanUsername == "") {
 		errs = append(errs, errors.New("PLM_TALAAN_URL, PLM_TALAAN_BASE_DN and PLM_TALAAN_USERNAME are required"))

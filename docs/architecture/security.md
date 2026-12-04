@@ -69,6 +69,10 @@ The rules run twice for an external access. The request is checked when it is ma
 
 Handing over a responsibility (`POST /v1/projects/{ref}/responsibilities`: sponsor, manager or technical lead) confers that catalog role on the person named, so the same rules apply to it.
 
+### External grant revalidation (SHR-1)
+
+An external grant is checked again when its project's external grants are revalidated: after another external grant of the project expires, and on project transfer (TRF-1). The grant ends, with its rule as the reason, when its role is no longer external-allowed or carries a permission beyond `ExternalPermissions` (SEC-13, SEC-28), when the project is RESTRICTED, when the grantee or the sponsor is no longer active, or when the requester no longer holds the rights the grant needs (SEC-2). Each ended grant is journaled as `member_revoked` and owes Data Sharing a notice. The rules and their order are in [Integrations](integrations.md#external-grant-revalidation). A dependency that cannot answer ends nothing.
+
 ### Not found, not forbidden
 
 When a caller has no read permission on a project, the API returns `404` with `project not found`, so the existence of another project is not revealed. Subresources (members, history, events) use the same rule. Writes without a permission on a readable project return `403`.

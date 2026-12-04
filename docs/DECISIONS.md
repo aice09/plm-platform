@@ -450,3 +450,59 @@ divergence disappears.
   unknown resources (see Decision).
 - **A9.** The mock progresses each operation by one step per poll: `PENDING`, then `RUNNING`, then a
   final state. It is not a model of RMS timing.
+
+## ADR-0018: Data Sharing port and revalidation of external grants
+
+**Context.** Specification 18.4 says Data Sharing owns sharing agreements and grant lifecycle, and must
+enforce expiry and revocation. Specification 7.3 says PLM records membership validity and emits events. The
+transfer rule in 18.4 requires revalidating external users. The Data Sharing contract is not defined in
+the repository, and no Data Sharing system exists in the target environment, so ADR-0010 applies. The
+external grants PLM revalidates are the external `project_members` rows (specification 4.4).
+
+**Decision.**
+
+- **Port.** `internal/sharing/application.Port` has one operation, `Revoke`, which tells Data Sharing that an
+  external grant ended. The membership id is the idempotency key. Adapters: `internal/sharing/adapters/mock`
+  (a fake). `PLM_DATA_SHARING_MODE` is `disabled` by default, and `mock` needs `PLM_ALLOW_MOCKS`. The
+  contract is in [integrations.md](architecture/integrations.md#data-sharing).
+- **Revalidation in PLM.** `RevalidateProject` checks each ACTIVE external grant against five rules, in
+  order: role external-allowed and within `ExternalPermissions` (SEC-13, SEC-28), not RESTRICTED, grantee
+  active, sponsor an active internal user (specification 4.4 and 11.5), and the requester still allowed to
+  grant the role (SEC-2). The first failing rule ends the grant: status `REMOVED`, the rule as the removal
+  reason, and a `member_revoked` journal event. The pure rule table is in `internal/sharing/domain`.
+- **Entry points.** The expiry job revalidates a project after its expiry commits. Transfer (TRF-1) will call
+  the same `RevalidateProject`. Expiry, removal and revalidation all owe a notice.
+- **Owed notices.** `project_members.sharing_notice_pending` (migration 0009) is set in the same transaction
+  as the end of an external grant. The worker sends the owed notices through the port and clears the flag in
+  the same transaction, with the row locked. A refused notice stays owed. Delivery is journaled as
+  `sharing_notice_sent`. With no adapter configured, notices wait in the database and nothing is lost.
+- **Failure rule.** A dependency that cannot answer (directory, database) is an error, not a failed rule. No
+  grant is ended because a dependency was down.
+
+**Alternatives.**
+
+- *Only publish events and let Data Sharing subscribe.* Already true for the journal and the outbox. Rejected
+  as the only channel, because the owed notice is a durable, acknowledged handoff that the outbox does not
+  give (ADR-0016 explains why the outbox cannot hold commands).
+- *Call the port inside the expiry transaction.* Rejected: a slow or down Data Sharing would hold back expiry
+  and the grant's end.
+- *Make a notice fail the expiry or the revocation.* Rejected: PLM's own revocation is authoritative, and an
+  outage must not keep access open.
+
+**Consequences.** PLM ends access by its own rules even when Data Sharing is absent. Data Sharing enforces
+its side only once an adapter exists and receives the notices. Revalidation runs inside the expiry job, so a
+long directory outage delays revalidation of the other grants until the next expiry or transfer (SHR-5).
+
+**Assumptions.** Where the specification is silent, the safer option was chosen. Each one is an owner
+question in the backlog.
+
+- **A1.** An external grant whose requester has left the directory is ended (SHR-6).
+- **A2.** An inactive sponsor ends the grant (specification 4.4 and 11.5; SHR-6).
+- **A3.** Revalidation only ends grants. It never extends one, and a grant that is ended is not reinstated (SHR-6).
+- **A4.** The expiry job revalidates the other external grants of the project. The grant that expired is
+  itself ended by its expiry, and its notice is owed from that moment.
+- **A5.** Grants are not refused at grant time for RESTRICTED or for a role outside the allowance. Revalidation
+  ends them later, so those grants can exist for a while (SHR-3).
+- **A6.** Agreements and classification are not revalidated; PLM stores no agreement reference (SHR-4).
+- **A7.** The notice payload and the Data Sharing authentication are placeholders until the contract is agreed
+  (SHR-2).

@@ -27,7 +27,7 @@ erDiagram
 | `project_origins` | Immutable provenance. Only `approved_at` and `approval_ref` may be filled in once. | Project repository | Project detail, approval projections |
 | `project_ownership_history` | Effective-dated owner and primary department periods. One open period per project (unique partial index). | Project repository on create and on owner or department change | Not exposed by the API |
 | `project_roles` | Role catalog. Eleven roles seeded by the migration. | Migration only | Membership catalog, authorization |
-| `project_members` | Memberships with validity, removal and expiry. Overlapping periods for the same person and role are refused by an exclusion constraint. | Membership repository | Authorization, member lists, point-in-time member lists |
+| `project_members` | Memberships with validity, removal and expiry. Overlapping periods for the same person and role are refused by an exclusion constraint. `sharing_notice_pending` (migration 0009) is set when an external grant ends and cleared when Data Sharing has been told (SHR-1). | Membership repository | Authorization, member lists, point-in-time member lists, Data Sharing notices |
 | `project_department_participation` | Participating departments with effective period. | Written by the join and leave endpoints | Project list filter, reconciliation |
 | `approvals` | Approval requests and decisions. One pending approval per project and kind, except `membership.external_access`. A decider may not equal the requester (check constraint). | Governance repository | Approval queue and detail |
 | `project_events` | Append-only journal, hash-chained per project. Snapshots are stored on project events. | `platform/database` (`Append`) | History, point-in-time reads, integrity check |

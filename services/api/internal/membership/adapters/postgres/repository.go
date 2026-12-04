@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
@@ -24,22 +25,23 @@ var (
 )
 
 const cols = `id, project_id, user_id, role_key, relationship, status, valid_from, valid_until, added_by, sponsor_id,
-	justification, approval_ref, removed_at, removed_by, removal_reason, version, created_at`
+	justification, approval_ref, removed_at, removed_by, removal_reason, version, created_at, sharing_notice_pending`
 
 func scan(row interface{ Scan(...any) error }) (*domain.Membership, error) {
 	m := &domain.Membership{}
 	err := row.Scan(&m.ID, &m.ProjectID, &m.UserID, &m.RoleKey, &m.Relationship, &m.Status, &m.ValidFrom, &m.ValidUntil,
 		&m.AddedBy, &m.SponsorID, &m.Justification, &m.ApprovalRef, &m.RemovedAt, &m.RemovedBy, &m.RemovalReason,
-		&m.Version, &m.CreatedAt)
+		&m.Version, &m.CreatedAt, &m.SharingNoticePending)
 	return m, err
 }
 
 func (r *Repository) Create(ctx context.Context, m *domain.Membership) error {
 	return r.DB.Do(ctx, func(ctx context.Context) error {
 		if _, err := r.DB.Q(ctx).Exec(ctx, `INSERT INTO project_members (`+cols+`) VALUES
-			($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+			($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
 			m.ID, m.ProjectID, m.UserID, m.RoleKey, m.Relationship, m.Status, m.ValidFrom, m.ValidUntil, m.AddedBy,
-			m.SponsorID, m.Justification, m.ApprovalRef, m.RemovedAt, m.RemovedBy, m.RemovalReason, m.Version, m.CreatedAt); err != nil {
+			m.SponsorID, m.Justification, m.ApprovalRef, m.RemovedAt, m.RemovedBy, m.RemovalReason, m.Version, m.CreatedAt,
+			m.SharingNoticePending); err != nil {
 			return database.MapError(err, "membership")
 		}
 		err := r.DB.Append(ctx, m.PendingEvents(), nil)
@@ -51,8 +53,8 @@ func (r *Repository) Create(ctx context.Context, m *domain.Membership) error {
 func (r *Repository) Save(ctx context.Context, m *domain.Membership, expectedVersion int64) error {
 	return r.DB.Do(ctx, func(ctx context.Context) error {
 		tag, err := r.DB.Q(ctx).Exec(ctx, `UPDATE project_members SET status=$3, removed_at=$4, removed_by=$5,
-			removal_reason=$6, version=$7 WHERE id=$1 AND version=$2`,
-			m.ID, expectedVersion, m.Status, m.RemovedAt, m.RemovedBy, m.RemovalReason, m.Version)
+			removal_reason=$6, version=$7, sharing_notice_pending=$8 WHERE id=$1 AND version=$2`,
+			m.ID, expectedVersion, m.Status, m.RemovedAt, m.RemovedBy, m.RemovalReason, m.Version, m.SharingNoticePending)
 		if err != nil {
 			return database.MapError(err, "membership")
 		}
@@ -125,6 +127,45 @@ func (r *Repository) DueForExpiry(ctx context.Context, now time.Time, limit int)
 func (r *Repository) ProjectsOf(ctx context.Context, user kernel.ExternalRef, at time.Time) ([]kernel.ID, error) {
 	rows, err := r.DB.Q(ctx).Query(ctx, `SELECT DISTINCT project_id FROM project_members WHERE user_id=$1
 		AND valid_from <= $2 AND (valid_until IS NULL OR valid_until > $2) AND (removed_at IS NULL OR removed_at > $2)`, user, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []kernel.ID
+	for rows.Next() {
+		var id kernel.ID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ActiveExternal lists the ACTIVE external grants of a project, the set revalidation checks (SHR-1).
+func (r *Repository) ActiveExternal(ctx context.Context, projectID kernel.ID) ([]kernel.ID, error) {
+	return r.ids(ctx, `SELECT id FROM project_members WHERE project_id=$1 AND status='ACTIVE'
+		AND relationship<>'INTERNAL' ORDER BY id`, projectID)
+}
+
+// NoticeDue lists up to limit memberships whose Data Sharing notice is owed. It takes no lock.
+func (r *Repository) NoticeDue(ctx context.Context, limit int) ([]kernel.ID, error) {
+	return r.ids(ctx, `SELECT id FROM project_members WHERE sharing_notice_pending ORDER BY id LIMIT $1`, limit)
+}
+
+// ClaimNotice locks one membership whose notice is owed. It returns nil when another worker holds it or
+// the notice has already been sent.
+func (r *Repository) ClaimNotice(ctx context.Context, id kernel.ID) (*domain.Membership, error) {
+	m, err := scan(r.DB.Q(ctx).QueryRow(ctx, `SELECT `+cols+` FROM project_members WHERE id=$1
+		AND sharing_notice_pending FOR UPDATE SKIP LOCKED`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return m, database.MapError(err, "membership")
+}
+
+func (r *Repository) ids(ctx context.Context, sql string, args ...any) ([]kernel.ID, error) {
+	rows, err := r.DB.Q(ctx).Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}

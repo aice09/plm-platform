@@ -34,5 +34,5 @@ summarises the shape and points to the decisions behind it.
 | Talaan | Read-only HTTP search with a service account; polling reconciliation | ADR-0005 |
 | Downstream consumers | Signed CloudEvents webhooks from the outbox | ADR-0003 |
 | RMS | Port and in-memory mock; no real adapter | ADR-0010, ADR-0016 |
-| Data Sharing | Not present; port added when its phase starts | ADR-0010 |
+| Data Sharing | Port and fake; no real adapter. External grants are revalidated in PLM | ADR-0010, ADR-0018 |
 | Temporal | Not present; PostgreSQL state machines | ADR-0002 |

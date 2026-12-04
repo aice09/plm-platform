@@ -68,7 +68,7 @@ See [Data model](data-model.md) and [Integrations](integrations.md).
 
 - Changes inside one PLM operation are atomic: state, journal and outbox commit together.
 - Integration with Talaan is read-only and synchronous during requests. Reconciliation is a periodic full comparison. The adapter also has a change-feed method, but nothing calls it.
-- There are no cross-system transactions. Nothing in PLM waits for RMS or Data Sharing: RMS requests are asynchronous (see [Resource management](rms.md)), and Data Sharing is not implemented.
+- There are no cross-system transactions. Nothing in PLM waits for RMS or Data Sharing: RMS requests are asynchronous (see [Resource management](rms.md)), and Data Sharing has no real adapter yet (only its port, a fake and the revalidation that runs inside PLM).
 
 ## Where to read next
 
