@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
 
 - Helm chart: SLOs for API availability (99.5 % non-5xx) and read latency (95 % of `GET` under 0.25 s), with
@@ -12,25 +14,22 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
   `monitoring.dashboard`). OPS-4, except the load test.
 - Helm chart: optional LAN access to the web UI (`web.lan`): a LoadBalancer Service on 443, a cert-manager
   Certificate, and an nginx sidecar that terminates TLS. Off by default.
+- API: a department that participates in a project can't become its primary department (409) (DEP-2).
+- API: only one pending cross-organization participation request per department and project (409) (DEP-3).
 
 ### Changed
 
 - Web image and CI run on Node 26 (was 22). pnpm is installed with npm, because Node 25+ images no longer ship
   corepack. Supersedes Dependabot PR #1.
 
-### Security
-
-- API: go-jose/v4 4.1.8 → 4.1.9. Supersedes Dependabot PR #2.
-
 ### Fixed
 
 - API: list filters and directory reconciliation use the injected clock instead of database `now()` (PLT-1).
 - API: withdrawing or returning a proposal cancels its pending project approval, so it can be resubmitted (GOV-5).
 
-### Added
+### Security
 
-- API: a department that participates in a project can't become its primary department (409) (DEP-2).
-- API: only one pending cross-organization participation request per department and project (409) (DEP-3).
+- API: go-jose/v4 4.1.8 → 4.1.9. Supersedes Dependabot PR #2.
 
 ## [0.1.2] - 2026-12-05
 
