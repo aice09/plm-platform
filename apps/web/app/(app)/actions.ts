@@ -183,3 +183,62 @@ export async function listDepartmentsAction(orgId: string): Promise<ActionResult
     return page.items ?? [];
   });
 }
+
+export interface BudgetChangeInput {
+  /** Minor units as a JSON number; the form refuses values above Number.MAX_SAFE_INTEGER. */
+  amountMinor: number;
+  currency: string;
+  baseVersion: number;
+  impactAssessment: string;
+  reason: string;
+}
+
+/** 202 with the pending approval. The budget changes only when an approver approves it. */
+export async function requestBudgetChangeAction(
+  ref: string,
+  input: BudgetChangeInput,
+  idempotencyKey: string,
+): Promise<ActionResult<Approval>> {
+  return runAction(() =>
+    plm<Approval>(`/v1/projects/${enc(ref)}/budget-change-requests`, {
+      method: "POST",
+      idempotencyKey,
+      body: {
+        amount_minor: input.amountMinor,
+        currency: input.currency,
+        base_version: input.baseVersion,
+        impact_assessment: input.impactAssessment,
+        reason: input.reason,
+      },
+    }),
+  );
+}
+
+export interface CostAllocationLineInput {
+  costCenter: string;
+  departmentId: string;
+  basisPoints: number;
+}
+
+/** 202 with the pending approval. The new plan replaces the current one only when approved. */
+export async function requestCostAllocationAction(
+  ref: string,
+  lines: CostAllocationLineInput[],
+  reason: string,
+  idempotencyKey: string,
+): Promise<ActionResult<Approval>> {
+  return runAction(() =>
+    plm<Approval>(`/v1/projects/${enc(ref)}/cost-allocation-requests`, {
+      method: "POST",
+      idempotencyKey,
+      body: {
+        lines: lines.map((l) => ({
+          cost_center: l.costCenter,
+          department_id: l.departmentId,
+          basis_points: l.basisPoints,
+        })),
+        reason,
+      },
+    }),
+  );
+}

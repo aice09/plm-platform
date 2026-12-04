@@ -2,13 +2,26 @@ import type { Metadata } from "next";
 import { LifecycleActions } from "@/components/lifecycle-actions";
 import { ErrorState } from "@/components/error-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BudgetSection } from "@/components/budget-section";
+import { CostAllocationSection } from "@/components/cost-allocation-section";
 import { explainUnavailable } from "@/lib/domain/availability";
-import { getProject, listDepartments, listOrganizations } from "@/lib/api/endpoints";
+import {
+  getProject,
+  getProjectBudget,
+  listCostAllocations,
+  listDepartments,
+  listOrganizations,
+  listPendingFinanceApprovals,
+} from "@/lib/api/endpoints";
 import { load } from "@/lib/api/load";
 import { orEmpty, type ProjectView } from "@/lib/api/types";
 import { formatDate, formatDateTime, orDash } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Project overview" };
+
+function one(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[0] : v;
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -19,15 +32,32 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export default async function ProjectOverviewPage({ params }: { params: Promise<{ ref: string }> }) {
+export default async function ProjectOverviewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ ref: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { ref } = await params;
+  const sp = await searchParams;
+  const rawAsOf = one(sp.at) ?? "";
+  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(rawAsOf) ? rawAsOf : ""; // UTC day for the cost allocation view
   const view = await load(() => getProject(ref));
   if (!view.ok) return <ErrorState error={view.error} />;
   const p: ProjectView = view.data;
+  const perms = new Set(orEmpty(p.permissions));
 
-  const [orgs, depts] = await Promise.all([
+  const [orgs, depts, finance] = await Promise.all([
     load(listOrganizations),
     load(() => listDepartments(p.owner_organization_id)),
+    perms.has("finance.read")
+      ? Promise.all([
+          load(() => getProjectBudget(ref)),
+          load(() => listCostAllocations(ref, asOf ? `${asOf}T23:59:59Z` : undefined)),
+          load(() => listPendingFinanceApprovals(ref)),
+        ])
+      : Promise.resolve(null),
   ]);
   const orgName = (id: string) => (orgs.ok ? orgs.data.find((o) => o.id === id)?.name : undefined) ?? id;
   const deptName = (id: string) =>
@@ -35,6 +65,10 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
   const origin = p.origin;
   const unavailable = explainUnavailable(p);
   const canSeeLifecycle = orEmpty(p.permissions).includes("project.lifecycle");
+  const canRequestFinance = perms.has("finance.request");
+  const blockedReason = p.governance_frozen
+    ? "Governance is frozen on this project. Requests are blocked until it is lifted."
+    : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -57,6 +91,36 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
             </dl>
           </CardContent>
         </Card>
+
+        {finance ? (
+          <>
+            <BudgetSection
+              projectRef={ref}
+              budget={finance[0]}
+              pending={finance[2]}
+              canRequest={canRequestFinance}
+              blockedReason={blockedReason}
+            />
+            <CostAllocationSection
+              projectRef={ref}
+              asOf={asOf}
+              lines={finance[1]}
+              pending={finance[2]}
+              departments={depts.ok ? depts.data.filter((d) => d.active) : []}
+              orgName={orgName}
+              deptName={deptName}
+              canRequest={canRequestFinance}
+              blockedReason={blockedReason}
+            />
+          </>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle>Budget and cost allocation</CardTitle>
+              <CardDescription>Your role on this project does not include finance reads.</CardDescription>
+            </CardHeader>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

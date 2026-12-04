@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { getMe, listApprovals } from "@/lib/api/endpoints";
 import { load } from "@/lib/api/load";
 import { PLATFORM_ROLE_APPROVER } from "@/lib/api/types";
+import { approvalKindLabel, summarizeFinancePayload } from "@/lib/domain/finance-approvals";
 import { formatDateTime, orDash, statusLabel } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Approvals" };
@@ -86,8 +87,14 @@ export default async function ApprovalsPage({
                   </thead>
                   <tbody className="divide-y">
                     {(page.data.items ?? []).map((a) => (
-                      <tr key={a.id} className="align-top">
-                        <td className="px-3 py-2 font-mono text-xs">{a.kind}</td>
+                      <tr key={a.id} id={`approval-${a.id}`} className="align-top">
+                        <td className="px-3 py-2">
+                          <span className="font-medium">{approvalKindLabel(a.kind)}</span>
+                          <div className="font-mono text-xs text-muted-foreground">{a.kind}</div>
+                          {(summarizeFinancePayload(a.kind, a.payload) ?? []).map((line, i) => (
+                            <div key={i} className="text-xs">{line}</div>
+                          ))}
+                        </td>
                         <td className="px-3 py-2">
                           <Link className="underline underline-offset-4" href={`/projects/${a.project_id}/governance`}>
                             Open project
@@ -110,7 +117,7 @@ export default async function ApprovalsPage({
                           )}
                         </td>
                         <td className="px-3 py-2">
-                          {canDecide && a.status === "PENDING" ? <ApprovalDecision approvalId={a.id} label={a.kind} /> : null}
+                          {canDecide && a.status === "PENDING" ? <ApprovalDecision approvalId={a.id} label={approvalKindLabel(a.kind)} /> : null}
                         </td>
                       </tr>
                     ))}

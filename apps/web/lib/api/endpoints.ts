@@ -3,6 +3,8 @@ import { cache } from "react";
 import { plm } from "@/lib/api/server";
 import type {
   Approval,
+  BudgetView,
+  CostAllocation,
   Department,
   DirectoryUser,
   Me,
@@ -43,6 +45,16 @@ export const getStateAt = (ref: string, timestamp: string) =>
 export const listApprovals = (q: { status?: string; project?: string; cursor?: string; limit?: number }) =>
   plm<Page<Approval>>("/v1/approvals", { query: q });
 
+export const getProjectBudget = (ref: string) =>
+  plm<BudgetView>(`/v1/projects/${encodeURIComponent(ref)}/budgets`);
+
+export const listCostAllocations = async (ref: string, at?: string): Promise<CostAllocation[]> =>
+  orEmpty(
+    (await plm<{ items: CostAllocation[] | null }>(`/v1/projects/${encodeURIComponent(ref)}/cost-allocations`, {
+      query: { at },
+    })).items,
+  );
+
 export const getRoles = async (): Promise<Role[]> => {
   // The API returns a map keyed by role key.
   const map = await plm<Record<string, Role>>("/v1/roles");
@@ -60,3 +72,9 @@ export const listDepartments = async (orgId: string): Promise<Department[]> =>
 
 export const searchUsers = async (q: string): Promise<DirectoryUser[]> =>
   orEmpty((await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", { query: { q } })).items);
+
+/** Pending budget and cost allocation approvals for one project (at most one pending per kind). */
+export const listPendingFinanceApprovals = async (ref: string): Promise<Approval[]> =>
+  orEmpty((await listApprovals({ project: ref, status: "PENDING", limit: 50 })).items).filter(
+    (a) => a.kind === "finance.budget_change" || a.kind === "finance.cost_allocation",
+  );
