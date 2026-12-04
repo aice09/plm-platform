@@ -14,7 +14,11 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/project/domain"
 )
 
-type Repository struct{ DB *database.DB }
+// Repository persists projects. Clock supplies business time for list filters.
+type Repository struct {
+	DB    *database.DB
+	Clock kernel.Clock
+}
 
 var _ application.Repository = (*Repository)(nil)
 
@@ -159,14 +163,21 @@ func (r *Repository) GetByCode(ctx context.Context, code string) (*domain.Projec
 func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel.Page[domain.State], error) {
 	args := []any{f.Cursor, f.Limit + 1}
 	where := "p.code > $1"
+	// ph binds v and returns its placeholder. Only clauses that are added bind a
+	// value, so the parameter count always matches the SQL.
+	ph := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
 	add := func(cond string, v any) {
 		args = append(args, v)
 		where += fmt.Sprintf(" AND "+cond, len(args))
 	}
 	if f.VisibleTo != "" {
-		add(`(p.sponsor_id=$%[1]d OR p.manager_id=$%[1]d OR p.technical_lead_id=$%[1]d OR EXISTS (
-			SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$%[1]d AND m.status='ACTIVE'
-			AND m.valid_from <= now() AND (m.valid_until IS NULL OR m.valid_until > now())))`, string(f.VisibleTo))
+		u, now := ph(string(f.VisibleTo)), ph(r.Clock.Now()) // business "now" from the injected clock
+		where += fmt.Sprintf(` AND (p.sponsor_id=%[1]s OR p.manager_id=%[1]s OR p.technical_lead_id=%[1]s OR EXISTS (
+			SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=%[1]s AND m.status='ACTIVE'
+			AND m.valid_from <= %[2]s AND (m.valid_until IS NULL OR m.valid_until > %[2]s)))`, u, now)
 	}
 	if f.Status != "" {
 		add("p.status=$%d", f.Status)
@@ -175,8 +186,9 @@ func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel
 		add("p.owner_organization_id=$%d", f.OwnerOrgID)
 	}
 	if f.DepartmentID != "" {
-		add(`(p.primary_department_id=$%[1]d OR EXISTS (SELECT 1 FROM project_department_participation d
-			WHERE d.project_id=p.id AND d.department_id=$%[1]d AND (d.valid_until IS NULL OR d.valid_until > now())))`, f.DepartmentID)
+		dept, now := ph(f.DepartmentID), ph(r.Clock.Now())
+		where += fmt.Sprintf(` AND (p.primary_department_id=%[1]s OR EXISTS (SELECT 1 FROM project_department_participation d
+			WHERE d.project_id=p.id AND d.department_id=%[1]s AND (d.valid_until IS NULL OR d.valid_until > %[2]s)))`, dept, now)
 	}
 	if f.Classification != "" {
 		add("p.classification=$%d", f.Classification)
