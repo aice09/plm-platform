@@ -155,6 +155,10 @@ migration:
   enabled: true
   activeDeadlineSeconds: 600
   backoffLimit: 3
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
   resources:
     requests:
       cpu: 10m

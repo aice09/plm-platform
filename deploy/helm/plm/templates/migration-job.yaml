@@ -36,6 +36,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- include "plm.scheduling" .Values.migration | nindent 6 }}
       containers:
         - name: migrate
           image: {{ include "plm.image" (dict "registry" .Values.image.registry "image" .Values.api.image "appVersion" .Chart.AppVersion) | quote }}
