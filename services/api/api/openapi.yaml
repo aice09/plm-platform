@@ -2315,7 +2315,7 @@ components:
       properties:
         role:
           type: string
-          description: A platform role such as plm-approver. plm-admin cannot decide approvals.
+          description: A decision role (plm-approver or plm-security today; list in code). plm-auditor and plm-admin are refused.
         quorum:
           type: integer
           minimum: 1
@@ -2383,6 +2383,7 @@ components:
             type: string
         external_allowed:
           type: boolean
+          description: When true, permissions are limited to project.read and resources.read (422 otherwise).
         reason:
           type: string
           minLength: 1

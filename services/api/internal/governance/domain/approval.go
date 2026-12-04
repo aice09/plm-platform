@@ -5,7 +5,6 @@
 package domain
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -49,7 +48,10 @@ const (
 	MaxQuorum = 10
 )
 
-var roleRE = regexp.MustCompile(`^plm-[a-z][a-z0-9-]{1,40}$`)
+// DecisionRoles are the platform roles that may decide a step. Each is an explicit
+// decision right: adding one is a code change and a review, never a policy edit (threat model T-26).
+// plm-auditor is read-only and plm-admin administers policies, so neither appears here.
+var DecisionRoles = []string{"plm-approver", "plm-security"}
 
 // Step is one ordered decision of a policy: quorum distinct holders of Role must approve it.
 type Step struct {
@@ -57,14 +59,14 @@ type Step struct {
 	Quorum int    `json:"quorum"`
 }
 
-// ValidateSteps checks the shape of a policy. Who may hold a role is decided by the application.
+// ValidateSteps checks a policy: its shape, and that every step role is a decision role.
 func ValidateSteps(steps []Step) error {
 	if len(steps) < 1 || len(steps) > MaxSteps {
 		return kernel.Errf(kernel.CodeValidation, "a policy has 1 to %d steps", MaxSteps)
 	}
 	for i, s := range steps {
-		if !roleRE.MatchString(s.Role) {
-			return kernel.Errf(kernel.CodeValidation, "step %d: role must be a platform role like plm-approver", i+1)
+		if !slices.Contains(DecisionRoles, s.Role) {
+			return kernel.Errf(kernel.CodeValidation, "step %d: %q cannot decide approvals (allowed: %v)", i+1, s.Role, DecisionRoles)
 		}
 		if s.Quorum < 1 || s.Quorum > MaxQuorum {
 			return kernel.Errf(kernel.CodeValidation, "step %d: quorum must be between 1 and %d", i+1, MaxQuorum)

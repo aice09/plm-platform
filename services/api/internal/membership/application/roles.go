@@ -47,6 +47,13 @@ func validateRole(in RoleInput, reason string) error {
 			return kernel.Errf(kernel.CodeValidation, "unknown permission %q", p)
 		}
 	}
+	if in.ExternalAllowed {
+		for _, p := range in.Permissions {
+			if !slices.Contains(authz.ExternalPermissions, authz.Permission(p)) {
+				return kernel.Errf(kernel.CodeValidation, "external-allowed role cannot carry %q (allowed: %v)", p, authz.ExternalPermissions)
+			}
+		}
+	}
 	if reason == "" {
 		return kernel.Errf(kernel.CodeValidation, "a role change needs a reason")
 	}

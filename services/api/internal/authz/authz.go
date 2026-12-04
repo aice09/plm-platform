@@ -37,6 +37,10 @@ var AllPermissions = []Permission{ProjectRead, ProjectUpdate, ProjectLifecycle, 
 	DepartmentsManage, HistoryRead, HistoryExport, FinanceRead, FinanceRequest, ResourcesRead, ResourcesRequest,
 	GovernanceRequest}
 
+// ExternalPermissions are the only permissions an external-allowed role may carry: external
+// collaborators read the project and its resources, and never change or manage anything (threat model T-28).
+var ExternalPermissions = []Permission{ProjectRead, ResourcesRead}
+
 // readOnly permissions never change state and stay available on terminal projects.
 var readOnly = map[Permission]bool{ProjectRead: true, MembersRead: true, HistoryRead: true,
 	HistoryExport: true, FinanceRead: true, ResourcesRead: true}

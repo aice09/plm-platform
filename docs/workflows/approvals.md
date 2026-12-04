@@ -65,7 +65,8 @@ For a rejection the decision is recorded and the executor's reject step runs. On
 
 Each kind has a policy: ordered steps, each with a `role` and a `quorum`. A kind with no stored policy uses one step, `plm-approver` with quorum 1, which is the behaviour before policies existed.
 
-- A step's role is a platform role such as `plm-approver` or `plm-security`. `plm-admin` cannot decide approvals.
+- A step's role must be a decision role: `plm-approver` or `plm-security` today. The list is in code (`DecisionRoles`, `services/api/internal/governance/domain`), so adding a decider is a code change and a review. `plm-auditor` (read-only) and `plm-admin` (policy administration) are refused, and so is any other role. A policy with an unlisted role returns `422`.
+- The platform cannot check that a decision role has active holders. Platform roles come from Keycloak, which PLM does not query. Check the holders before saving (see below).
 - An approval copies the steps current when it is opened. Changing a policy affects only approvals opened afterwards.
 - Administrators read and replace policies (`plm-admin` only; every change is written to the admin audit log):
 
@@ -84,7 +85,7 @@ An approval waits forever when its current step has no decider. This happens whe
 - An administrator cannot cancel someone else's approval: there is no admin cancel endpoint yet. If the requester has left, escalate as described in the [approval-stuck runbook](../operations/runbooks/approval-stuck.md).
 - Before saving a policy, check that every step's role has active holders and that each quorum is at most their number.
 
-Policy administrators should not also hold `plm-approver`. See the recommendation in DECISIONS, ADR-0017.
+Policy administrators should not also hold `plm-approver`. See the recommendation in DECISIONS, ADR-0017. Dual control for policy changes is not enforced (known gap, ADR-0017).
 
 Policies are not seeded with the section 11.6 decision-makers. Those rows need the owner's decision on who holds each role (see the assumption in DECISIONS, ADR-0015).
 

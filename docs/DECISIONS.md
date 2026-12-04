@@ -301,7 +301,10 @@ quorum of 1 to 10 distinct approvers.
 - The queue (`GET /v1/approvals`) shows a holder of a non-approver platform role the approvals whose current step
   needs that role. `GET /v1/approvals/{id}` allows the current step's role.
 - Administrators read and replace policies through `/v1/admin/approval-policies`. A policy change is audited.
-  `plm-admin` cannot be a step role, so the administrator who edits policies does not decide them.
+- A step role must be in the code allowlist `DecisionRoles` (`plm-approver`, `plm-security`). `plm-auditor` (read-only)
+  and `plm-admin` (policy administration) are not in it, so neither can gain decision rights through a policy (T-26).
+  The platform cannot check that a decision role has holders, because platform roles come from Keycloak. Operators
+  check holders before saving a policy.
 
 **Consequences.** Steps use platform roles, not project roles or scopes. The §11.6 rows are not seeded, because
 they name business decision-makers that the owner has not confirmed. Approvals opened before migration 0005 have one
@@ -338,6 +341,8 @@ taxonomy (GOV-4) has not been provided.
 - Every administrative change writes one row to `admin_audit` in the same transaction: actor, action, target,
   reason, before and after state. The table is append-only.
 - All administration needs the `plm-admin` role (`authz.CanAdminister`).
+- An external-allowed role may carry only `project.read` and `resources.read` (`authz.ExternalPermissions`). Any other
+  permission returns `422`, so an external collaborator's role cannot manage members or request governance (T-28).
 
 **Assumption (GOV-4 pending).** The owner has not confirmed the classification taxonomy. The seed is the existing
 four values and nothing else, so no business classification is invented. Administrators add values through the API.
@@ -351,6 +356,12 @@ Hash-chaining `admin_audit` is part of AUD-2.
 
 **Consequences.** Catalog changes are not project events, so they are not in the journal and are not published.
 Role changes take effect in this instance at once and in other instances within the 30-second catalog cache TTL.
+
+**Known gap: dual control for policy changes (SEC-12).** A single `plm-admin` can change a policy and no second
+person approves it. The hash chain of `admin_audit` is not anchored outside the database either, so a privileged
+database user could alter it. The compensating controls are: `plm-admin` is held by the owner only, and every change
+is recorded in `admin_audit` with actor, reason and before and after state. Dual control and chain anchoring belong
+to AUD-2 (anchor chain heads outside the database). Until then this gap stays open.
 
 **Recommendation.** Hold `plm-admin` and `plm-approver` with different people. The platform does not enforce this. It
 only forbids `plm-admin` as a step role, so one person holding both can edit a policy and then decide approvals.

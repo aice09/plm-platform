@@ -173,12 +173,14 @@ func TestApprovalPolicyDefaultsAndValidation(t *testing.T) {
 		body map[string]any
 		want int
 	}{
-		"platform admin cannot decide": {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-admin", "quorum": 1}}, "reason": "x"}, 422},
-		"quorum zero":                  {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-approver", "quorum": 0}}, "reason": "x"}, 422},
-		"too many steps":               {"project.approval", map[string]any{"steps": make6(), "reason": "x"}, 422},
-		"no steps":                     {"project.approval", map[string]any{"steps": []map[string]any{}, "reason": "x"}, 422},
-		"no reason":                    {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-approver", "quorum": 1}}}, 422},
-		"unknown kind":                 {"project.nothing", map[string]any{"steps": []map[string]any{{"role": "plm-approver", "quorum": 1}}, "reason": "x"}, 404},
+		"platform admin cannot decide":    {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-admin", "quorum": 1}}, "reason": "x"}, 422},
+		"read-only auditor cannot decide": {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-auditor", "quorum": 1}}, "reason": "x"}, 422},
+		"unlisted role cannot decide":     {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-finance", "quorum": 1}}, "reason": "x"}, 422},
+		"quorum zero":                     {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-approver", "quorum": 0}}, "reason": "x"}, 422},
+		"too many steps":                  {"project.approval", map[string]any{"steps": make6(), "reason": "x"}, 422},
+		"no steps":                        {"project.approval", map[string]any{"steps": []map[string]any{}, "reason": "x"}, 422},
+		"no reason":                       {"project.approval", map[string]any{"steps": []map[string]any{{"role": "plm-approver", "quorum": 1}}}, 422},
+		"unknown kind":                    {"project.nothing", map[string]any{"steps": []map[string]any{{"role": "plm-approver", "quorum": 1}}, "reason": "x"}, 404},
 	}
 	for name, tc := range bad {
 		t.Run(name, func(t *testing.T) {

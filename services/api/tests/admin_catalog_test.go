@@ -46,11 +46,24 @@ func TestRoleAdministration(t *testing.T) {
 	e.must(e.do(admin, "POST", "/v1/admin/roles", map[string]any{"key": "scratch_role", "name": "Scratch",
 		"permissions": []string{"project.read"}, "reason": "x"}), 201)
 	e.must(e.do(admin, "PUT", "/v1/admin/roles/scratch_role", map[string]any{"name": "Scratch 2",
-		"permissions": []string{"project.read", "history.read"}, "external_allowed": true, "reason": "widen"}), 200)
+		"permissions": []string{"project.read", "history.read"}, "external_allowed": false, "reason": "widen"}), 200)
 	e.must(e.do(admin, "DELETE", "/v1/admin/roles/scratch_role", map[string]any{"reason": "unused"}), 204)
 	if _, ok := roles()["scratch_role"]; ok {
 		t.Fatal("deleted role must leave the catalog")
 	}
+
+	// external-allowed roles carry only read permissions (T-28); internal roles may carry more
+	ext := func(key string, perms []string) resp {
+		return e.do(admin, "POST", "/v1/admin/roles", map[string]any{"key": key, "name": "Ext",
+			"permissions": perms, "external_allowed": true, "reason": "external desk"})
+	}
+	e.must(ext("ext_manage", []string{"project.read", "members.manage"}), 422)
+	e.must(ext("ext_govern", []string{"project.read", "governance.request"}), 422)
+	e.must(ext("ext_read", []string{"project.read", "resources.read"}), 201)
+	e.must(e.do(admin, "PUT", "/v1/admin/roles/ext_read", map[string]any{"name": "Ext",
+		"permissions": []string{"project.read", "history.read"}, "external_allowed": true, "reason": "widen"}), 422)
+	e.must(e.do(admin, "POST", "/v1/admin/roles", map[string]any{"key": "internal_mgr", "name": "Internal",
+		"permissions": []string{"members.manage"}, "external_allowed": false, "reason": "internal"}), 201)
 
 	// non-administrators cannot change the catalog
 	e.must(e.do(carol, "POST", "/v1/admin/roles", map[string]any{"key": "x_role", "name": "X",
