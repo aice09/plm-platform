@@ -98,3 +98,4 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-25 | Documentation corrections found by SEC-1 (`security.md`, ADR-0012 consequences) | — | todo |
 | SEC-26 | Token hygiene: `azp` check; audience mapper in the realm export | — | todo |
 | SEC-27 | CI hygiene: `id-token` scope; read-only export token | — | todo |
+| SEC-28 | A role flipped from external-allowed to internal-only while external people hold it: refuse with 422, or document that their memberships stop being effective; test either way | GOV-3 | todo |
