@@ -5,6 +5,31 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- API: closure checklist (CLS-1). `GET /v1/projects/{ref}/closure-checklist` lists the checks the spec names
+  for closure. Blocking checks: open or allocated RMS resources (`not_checked` when RMS is off), external
+  access that has not ended (including access that starts later), and other pending approvals. Deliverables,
+  commitments, retention, backup and contractual obligations are manual, non-blocking items. A close request
+  or close approval is refused with 409 while a blocking check fails; the refusal and the passing evaluation
+  are journaled.
+- API: resolve an RMS `project_conflict` finding with a reason, `plm-admin` only, journaled (RMS-3).
+- Database: a budget version's currency must equal its budget's (migration 0008, FIN-4).
+
+### Changed
+
+- API: approving an access request whose requester has left the directory returns 409 and leaves the approval
+  pending (was 404) (SEC-32).
+- Web: the approvals page keeps pagination when a page comes back empty with a cursor.
+
+### Security
+
+- API: the approval queue `?project=` filter skips the membership check only for internal approvers and
+  auditors; a missing and an unreadable project both return 404 (SEC-30). Each queue request scans a bounded
+  number of rows (SEC-31).
+
 ## [0.3.0] - 2026-12-05
 
 ### Added
