@@ -56,11 +56,12 @@ func TestInitiateValidation(t *testing.T) {
 	base := InitiateInput{Code: "PRJ-2026-0001", Name: "A", Objective: "o", Justification: "j",
 		Classification: "INTERNAL", OwnerOrgID: "org-a", PrimaryDeptID: "d", SponsorID: "s"}
 	cases := map[string]func(*InitiateInput){
-		"bad code":        func(i *InitiateInput) { i.Code = "prj-1" },
-		"no name":         func(i *InitiateInput) { i.Name = " " },
-		"no objective":    func(i *InitiateInput) { i.Objective = "" },
-		"no sponsor":      func(i *InitiateInput) { i.SponsorID = "" },
-		"bad class":       func(i *InitiateInput) { i.Classification = "TOP" },
+		"bad code":     func(i *InitiateInput) { i.Code = "prj-1" },
+		"no name":      func(i *InitiateInput) { i.Name = " " },
+		"no objective": func(i *InitiateInput) { i.Objective = "" },
+		"no sponsor":   func(i *InitiateInput) { i.SponsorID = "" },
+		// which keys exist is the classification catalog's rule (application layer), so only the shape is checked here
+		"bad class":       func(i *InitiateInput) { i.Classification = "top secret!" },
 		"bad currency":    func(i *InitiateInput) { b := int64(5); i.OriginalBudgetMinor = &b; i.BudgetCurrency = "pesos" },
 		"negative budget": func(i *InitiateInput) { b := int64(-1); i.OriginalBudgetMinor = &b; i.BudgetCurrency = "PHP" },
 	}

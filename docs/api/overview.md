@@ -106,6 +106,10 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `POST /v1/approvals/{id}/decision` | Body `{"decision": "approve" or "reject", "reason"}` |
 | `POST /v1/approvals/{id}/cancel` | Requester cancels a pending approval. Optional `reason`. |
 | `GET /v1/roles` | Project role catalog |
+| `GET /v1/admin/approval-policies`, `GET`/`PUT /v1/admin/approval-policies/{kind}` | Approval policy (ordered steps with role and quorum). Platform administrators only. |
+| `POST /v1/admin/roles`, `PUT`/`DELETE /v1/admin/roles/{key}` | Configurable project roles. System roles cannot be changed or deleted. Administrators only. |
+| `GET`/`POST /v1/admin/classifications`, `PUT /v1/admin/classifications/{key}` | Classification catalog. System values cannot be deactivated. Administrators only. |
+| `GET`/`POST /v1/admin/project-types`, `PUT /v1/admin/project-types/{key}` | Project type catalog, checked on project create and details update. Administrators only. |
 | `GET /v1/directory/organizations` | Organizations from the directory |
 | `GET /v1/directory/organizations/{id}/departments` | Departments of one organization |
 | `GET /v1/directory/users?q=...` | User search for internal users. `q` needs at least 2 characters. Returns up to 20 results. |

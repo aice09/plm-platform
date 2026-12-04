@@ -71,6 +71,8 @@ type Service struct {
 	Authz          *authz.Authorizer
 	Approvals      ApprovalRequester
 	Participations Participations
+	Catalog        CatalogStore
+	Audit          kernel.Auditor
 	Clock          kernel.Clock
 	CodePrefix     string
 }
@@ -98,6 +100,14 @@ func (s *Service) Create(ctx context.Context, sub identity.Subject, in CreateInp
 		// would collide with a future allocated number (ADR-0008)
 		return View{}, kernel.Errf(kernel.CodeValidation, "codes with prefix %s are allocated by PLM; leave code empty", s.CodePrefix)
 	}
+	if err := s.requireActive(ctx, ClassificationCatalog, strings.ToUpper(in.Classification)); err != nil {
+		return View{}, err
+	}
+	t, err := s.typeKey(ctx, in.Type)
+	if err != nil {
+		return View{}, err
+	}
+	in.Type = t
 	dept, err := s.Directory.Department(ctx, in.PrimaryDeptID)
 	if err != nil {
 		return View{}, err
@@ -252,6 +262,13 @@ func (s *Service) mutate(ctx context.Context, sub identity.Subject, ref string, 
 }
 
 func (s *Service) UpdateDetails(ctx context.Context, sub identity.Subject, ref string, version int64, in domain.DetailsInput) (View, error) {
+	if in.Type != nil {
+		t, err := s.typeKey(ctx, *in.Type)
+		if err != nil {
+			return View{}, err
+		}
+		in.Type = &t
+	}
 	return s.mutate(ctx, sub, ref, authz.ProjectUpdate, version, func(ctx context.Context, p *domain.Project) error {
 		return p.UpdateDetails(in, s.meta(ctx, sub, "details updated"))
 	})
@@ -416,6 +433,9 @@ func (s *Service) apply(ctx context.Context, p *domain.Project, kind gdomain.Kin
 	case gdomain.KindReopen:
 		return p.Apply(domain.ActReopen, m)
 	case gdomain.KindClassification:
+		if err := s.requireActive(ctx, ClassificationCatalog, strings.ToUpper(str("classification"))); err != nil {
+			return err
+		}
 		return p.Reclassify(str("classification"), m)
 	case gdomain.KindUnfreeze:
 		return p.Unfreeze(m)

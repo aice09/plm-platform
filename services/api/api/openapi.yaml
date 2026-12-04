@@ -990,6 +990,300 @@ paths:
                   $ref: '#/components/schemas/Role'
         "401":
           $ref: '#/components/responses/Unauthorized'
+  /v1/admin/approval-policies:
+    get:
+      tags: [Administration]
+      operationId: listApprovalPolicies
+      summary: The approval policy of every kind (stored or default). Platform administrators only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: One policy per approval kind.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PolicyView'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/approval-policies/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ApprovalKind'
+    get:
+      tags: [Administration]
+      operationId: getApprovalPolicy
+      summary: The approval policy of one kind. Platform administrators only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyView'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Administration]
+      operationId: replaceApprovalPolicy
+      summary: Replace the steps of a kind. Approvals opened from now on use them; open approvals keep their own steps. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyChangeRequest'
+      responses:
+        "200":
+          description: The new policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyView'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/admin/roles:
+    post:
+      tags: [Administration]
+      operationId: createRole
+      summary: Add a configurable project role. Platform administrators only. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleChangeRequest'
+      responses:
+        "201":
+          description: The role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/admin/roles/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Administration]
+      operationId: replaceRole
+      summary: Change a configurable role's name, permissions or external access. System roles cannot be changed. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleChangeRequest'
+      responses:
+        "200":
+          description: The role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: [Administration]
+      operationId: deleteRole
+      summary: Delete a configurable role that no membership holds. System roles cannot be deleted. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        $ref: '#/components/requestBodies/OptionalReason'
+      responses:
+        "204":
+          description: Deleted.
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+  /v1/admin/classifications:
+    get:
+      tags: [Administration]
+      operationId: listClassifications
+      summary: The classification catalog, active and inactive. Platform administrators only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Catalog entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntryPage'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Administration]
+      operationId: createClassification
+      summary: Add a classification. Platform administrators only. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogChangeRequest'
+      responses:
+        "201":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/admin/classifications/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Administration]
+      operationId: updateClassification
+      summary: Rename or (for non-system entries) deactivate a classification. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogChangeRequest'
+      responses:
+        "200":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/admin/project-types:
+    get:
+      tags: [Administration]
+      operationId: listProjectTypes
+      summary: The project type catalog, active and inactive. Platform administrators only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: Catalog entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntryPage'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Administration]
+      operationId: createProjectType
+      summary: Add a project type. Platform administrators only. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogChangeRequest'
+      responses:
+        "201":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/admin/project-types/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Administration]
+      operationId: updateProjectType
+      summary: Rename or (for non-system entries) deactivate a project type. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogChangeRequest'
+      responses:
+        "200":
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
   /v1/directory/organizations:
     get:
       tags: [Directory]
@@ -1368,7 +1662,7 @@ components:
       enum: [INTERNAL, EXTERNAL, RESEARCHER]
     Classification:
       type: string
-      enum: [PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED]
+      description: A key of the classification catalog (GET /v1/admin/classifications). The seeded keys are PUBLIC, INTERNAL, CONFIDENTIAL and RESTRICTED; RESTRICTED drives access control and cannot be deactivated.
     ProjectStatus:
       type: string
       enum: [DRAFT, PROPOSED, UNDER_REVIEW, APPROVED, ACTIVE, ON_HOLD, SUSPENDED, CLOSING, CLOSED, ARCHIVED, REJECTED, CANCELLED, SPLIT, MERGED]
@@ -1982,6 +2276,15 @@ components:
           type: string
         required_role:
           type: string
+          description: The role of the current step.
+        steps:
+          type: array
+          description: The policy steps this approval was opened with. A later policy change does not alter them.
+          items:
+            $ref: '#/components/schemas/ApprovalStep'
+        current_step:
+          type: integer
+          description: 1-based index of the step being decided.
         requested_by:
           type: string
         requested_at:
@@ -2000,6 +2303,127 @@ components:
         version:
           type: integer
           format: int64
+        decisions:
+          type: array
+          description: Every decision so far. Only the single-approval read includes them; queue lists omit them.
+          items:
+            $ref: '#/components/schemas/ApprovalDecision'
+    ApprovalStep:
+      type: object
+      required: [role, quorum]
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          description: A decision role (plm-approver or plm-security today; list in code). plm-auditor and plm-admin are refused.
+        quorum:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: Distinct holders of role who must approve this step.
+    ApprovalDecision:
+      type: object
+      required: [step, decided_by, decision, reason, decided_at]
+      properties:
+        step:
+          type: integer
+        decided_by:
+          type: string
+        decision:
+          type: string
+          enum: [APPROVE, REJECT]
+        reason:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+    PolicyView:
+      type: object
+      required: [kind, steps, default]
+      properties:
+        kind:
+          $ref: '#/components/schemas/ApprovalKind'
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/ApprovalStep'
+        default:
+          type: boolean
+          description: True when no policy is stored and the single-step default (plm-approver, quorum 1) applies.
+    PolicyChangeRequest:
+      type: object
+      required: [steps, reason]
+      additionalProperties: false
+      properties:
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/ApprovalStep'
+        reason:
+          type: string
+          minLength: 1
+    RoleChangeRequest:
+      type: object
+      required: [name, permissions, reason]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          description: Required when creating; ignored on update (the path carries the key).
+        name:
+          type: string
+        permissions:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        external_allowed:
+          type: boolean
+          description: When true, permissions are limited to project.read and resources.read (422 otherwise).
+        reason:
+          type: string
+          minLength: 1
+    CatalogEntry:
+      type: object
+      required: [key, name, active, system]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+        system:
+          type: boolean
+          description: Seeded platform value. It keeps its key and cannot be deactivated.
+    CatalogEntryPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogEntry'
+    CatalogChangeRequest:
+      type: object
+      required: [name, active, reason]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          description: Required when creating; ignored on update (the path carries the key).
+        name:
+          type: string
+        active:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
     ApprovalKind:
       type: string
       enum:

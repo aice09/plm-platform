@@ -29,14 +29,16 @@ const (
 // Classification is the data/security classification of a project.
 type Classification string
 
-var classifications = []Classification{"PUBLIC", "INTERNAL", "CONFIDENTIAL", "RESTRICTED"}
+var classificationKeyRE = regexp.MustCompile(`^[A-Z][A-Z_]{1,30}$`)
 
+// ParseClassification checks the shape of a classification key. Which keys exist is
+// the classification catalog's decision (application layer, GOV-3).
 func ParseClassification(s string) (Classification, error) {
-	c := Classification(strings.ToUpper(s))
-	if !slices.Contains(classifications, c) {
-		return "", kernel.Errf(kernel.CodeValidation, "classification must be one of %v", classifications)
+	c := strings.ToUpper(s)
+	if !classificationKeyRE.MatchString(c) {
+		return "", kernel.Errf(kernel.CodeValidation, "classification must be a key like INTERNAL")
 	}
-	return c, nil
+	return Classification(c), nil
 }
 
 // Responsibility roles held directly on the project record.

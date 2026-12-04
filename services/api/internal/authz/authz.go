@@ -32,6 +32,15 @@ const (
 	GovernanceRequest Permission = "governance.request"
 )
 
+// AllPermissions is every permission a project role may carry; the role catalog validates against it.
+var AllPermissions = []Permission{ProjectRead, ProjectUpdate, ProjectLifecycle, MembersRead, MembersManage,
+	DepartmentsManage, HistoryRead, HistoryExport, FinanceRead, FinanceRequest, ResourcesRead, ResourcesRequest,
+	GovernanceRequest}
+
+// ExternalPermissions are the only permissions an external-allowed role may carry: external
+// collaborators read the project and its resources, and never change or manage anything (threat model T-28).
+var ExternalPermissions = []Permission{ProjectRead, ResourcesRead}
+
 // readOnly permissions never change state and stay available on terminal projects.
 var readOnly = map[Permission]bool{ProjectRead: true, MembersRead: true, HistoryRead: true,
 	HistoryExport: true, FinanceRead: true, ResourcesRead: true}
@@ -122,6 +131,15 @@ func (a *Authorizer) Require(ctx context.Context, s identity.Subject, perm Permi
 func CanCreateProject(s identity.Subject) error {
 	if !s.Active || s.UserID == "" || s.Relationship != identity.Internal {
 		return kernel.Errf(kernel.CodeForbidden, "only active internal users may initiate projects")
+	}
+	return nil
+}
+
+// CanAdminister gates the administrative catalogs and policies (roles, classifications,
+// project types, approval policies): platform administrators only.
+func CanAdminister(s identity.Subject) error {
+	if !s.Active || !s.HasRole(identity.RolePlatformAdmin) {
+		return kernel.Errf(kernel.CodeForbidden, "administration requires the %s role", identity.RolePlatformAdmin)
 	}
 	return nil
 }

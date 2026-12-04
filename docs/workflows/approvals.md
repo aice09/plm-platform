@@ -20,7 +20,8 @@ Kinds `project.approval` and `membership.external_access` cannot be requested th
 ## Rules
 
 - **One pending approval per project and kind.** A second request while one is pending returns `409`. External access approvals are exempt, so several can be pending.
-- **Decision rights.** The decider needs the required role (`plm-approver` under the current policy). The initiator of the project, the requester of the approval and the requester of the change cannot decide it. Those checks return `403`.
+- **Decision rights.** The decider needs the role of the current step (`plm-approver` under the default policy). The initiator of the project, the requester of the approval and the requester of the change cannot decide it at any step. A person decides an approval once: they cannot count for two steps or twice for one step. Those checks return `403`.
+- **Steps and quorum.** A policy is an ordered list of 1 to 5 steps, each with a role and a quorum of 1 to 10 distinct approvers (see [Policy](#policy)). An approve that does not meet the quorum is recorded and the approval stays `PENDING`. A rejection at any step rejects the whole approval. The change executes only when the last step is met.
 - **Execution is atomic.** The decision, the execution of the change and the approval status update commit together. If the change can no longer be applied (for example the project changed state), the whole decision is rolled back, and the approval stays `PENDING`.
 - **Precheck at request time.** When a change is requested, the change is applied to a copy of the project first. An impossible request is refused immediately, so approvers never approve an impossible change.
 - **Cancellation.** Only the requester may cancel a pending approval (`POST /v1/approvals/{id}/cancel`). There is no expiry.
@@ -62,10 +63,33 @@ For a rejection the decision is recorded and the executor's reject step runs. On
 
 ## Policy
 
-The policy maps every kind to the `plm-approver` role (`DefaultPolicy`). Approval policies are not configurable and have a single decision step.
+Each kind has a policy: ordered steps, each with a `role` and a `quorum`. A kind with no stored policy uses one step, `plm-approver` with quorum 1, which is the behaviour before policies existed.
 
-!!! warning "Not implemented yet"
-    The specification requires configurable approval policies, multi-step approval matrices (section 11.6), delegation and separation-of-duties rules per change type, and approval timeouts. Only the single-step default exists. see BACKLOG (the code comment refers to this as GOV-2).
+- A step's role must be a decision role: `plm-approver` or `plm-security` today. The list is in code (`DecisionRoles`, `services/api/internal/governance/domain`), so adding a decider is a code change and a review. `plm-auditor` (read-only) and `plm-admin` (policy administration) are refused, and so is any other role. A policy with an unlisted role returns `422`.
+- The platform cannot check that a decision role has active holders. Platform roles come from Keycloak, which PLM does not query. Check the holders before saving (see below).
+- An approval copies the steps current when it is opened. Changing a policy affects only approvals opened afterwards.
+- Administrators read and replace policies (`plm-admin` only; every change is written to the admin audit log):
+
+| Method and path | Purpose |
+|---|---|
+| `GET /v1/admin/approval-policies` | Policy of every kind; `default: true` where none is stored |
+| `GET /v1/admin/approval-policies/{kind}` | Policy of one kind |
+| `PUT /v1/admin/approval-policies/{kind}` | Body `{"steps": [{"role", "quorum"}], "reason"}`. Replaces the steps. |
+
+### Steps nobody can decide
+
+An approval waits forever when its current step has no decider. This happens when the step's role is held by nobody active, or when the step's quorum is higher than the number of active holders. The platform does not detect or report this.
+
+- Changing the policy fixes new approvals only. Pending approvals keep the steps they copied when they opened.
+- To unblock a pending approval, the requester cancels it (`POST /v1/approvals/{id}/cancel`) and submits the change again. For a proposal, `withdraw` also cancels the pending approval, then `submit` opens a new one under the current policy.
+- An administrator cannot cancel someone else's approval: there is no admin cancel endpoint yet. If the requester has left, escalate as described in the [approval-stuck runbook](../operations/runbooks/approval-stuck.md).
+- Before saving a policy, check that every step's role has active holders and that each quorum is at most their number.
+
+Policy administrators should not also hold `plm-approver`. See the recommendation in DECISIONS, ADR-0017. Dual control for policy changes is not enforced (known gap, ADR-0017).
+
+Policies are not seeded with the section 11.6 decision-makers. Those rows need the owner's decision on who holds each role (see the assumption in DECISIONS, ADR-0015).
+
+Visibility of the queue follows the steps: a holder of a platform role other than `plm-approver` or `plm-auditor` sees the pending approvals whose current step needs that role, without a project filter.
 
 ## Related
 

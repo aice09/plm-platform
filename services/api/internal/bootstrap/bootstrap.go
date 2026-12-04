@@ -67,12 +67,13 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}
 	projRepo := &ppg.Repository{DB: db, Clock: clock}
 	govRepo := &gpg.Repository{DB: db}
-	gov := &gapp.Service{UoW: db, Repo: govRepo, Policy: gapp.DefaultPolicy, Clock: clock}
+	gov := &gapp.Service{UoW: db, Repo: govRepo, Policies: govRepo, Audit: db, Clock: clock}
 	partRepo := &ptpg.Repository{DB: db}
 	projects := &papp.Service{UoW: db, Repo: projRepo, Events: db, Codes: &ppg.Codes{DB: db}, Directory: dir,
-		Authz: az, Approvals: gov, Participations: partRepo, Clock: clock, CodePrefix: codePrefix}
-	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, Directory: dir,
-		Authz: az, Approvals: gov, Clock: clock}
+		Authz: az, Approvals: gov, Participations: partRepo, Catalog: &ppg.Catalog{DB: db}, Audit: db,
+		Clock: clock, CodePrefix: codePrefix}
+	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, RoleWrites: catalog, Audit: db,
+		Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Projects = projectFacts{repo: projRepo, az: az}
 	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}

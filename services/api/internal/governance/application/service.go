@@ -1,11 +1,12 @@
 // Package application holds Governance use cases: opening approvals, deciding
-// them under separation of duties and executing the approved change exactly
-// once, in the same transaction as the decision.
+// them step by step under separation of duties and executing the approved change
+// exactly once, in the same transaction as the last decision.
 package application
 
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
 	"github.com/aice09/plm-platform/services/api/internal/governance/domain"
@@ -16,6 +17,7 @@ import (
 type Repository interface {
 	Create(ctx context.Context, a *domain.Approval) error
 	Save(ctx context.Context, a *domain.Approval, expectedVersion int64) error
+	// Get loads the approval with its decisions.
 	Get(ctx context.Context, id kernel.ID) (*domain.Approval, error)
 	List(ctx context.Context, f ListFilter) (kernel.Page[domain.Approval], error)
 	// PendingFor reports an open approval of kind on the project, if any.
@@ -25,8 +27,21 @@ type Repository interface {
 type ListFilter struct {
 	ProjectID *kernel.ID
 	Status    string
-	Cursor    string
-	Limit     int
+	// RequiredRoles restricts the queue to approvals whose current step needs one of these roles.
+	RequiredRoles []string
+	Cursor        string
+	Limit         int
+}
+
+// PolicyStore holds the approval policy table. Kinds without a row use DefaultSteps.
+type PolicyStore interface {
+	// Steps returns the stored steps of kind; found is false when the kind has no policy.
+	Steps(ctx context.Context, kind domain.Kind) (steps []domain.Step, found bool, err error)
+	// All returns every stored policy by kind.
+	All(ctx context.Context) (map[domain.Kind][]domain.Step, error)
+	Put(ctx context.Context, kind domain.Kind, steps []domain.Step, m kernel.Meta) error
+	// Lock serializes policy changes of one kind until the caller's transaction ends.
+	Lock(ctx context.Context, kind domain.Kind) error
 }
 
 // ProjectFacts gives governance what it needs about a project for SoD and visibility.
@@ -41,18 +56,17 @@ type Executor interface {
 	RejectApproval(ctx context.Context, a *domain.Approval, m kernel.Meta) error
 }
 
-// Policy returns the platform role required to decide an approval of a kind.
-// shortcut: one decision step per kind; multi-step matrices (spec §11.6) are backlog GOV-2.
-type Policy func(kind domain.Kind) string
-
-func DefaultPolicy(domain.Kind) string { return identity.RoleApprover }
+// DefaultSteps is the policy of a kind without a stored policy: one decision by a plm-approver.
+// It is the behaviour before the approval matrix existed.
+func DefaultSteps() []domain.Step { return []domain.Step{{Role: identity.RoleApprover, Quorum: 1}} }
 
 type Service struct {
 	UoW       kernel.UnitOfWork
 	Repo      Repository
 	Projects  ProjectFacts
 	Executors map[string]Executor // by kind prefix: "project", "membership"
-	Policy    Policy
+	Policies  PolicyStore
+	Audit     kernel.Auditor
 	Clock     kernel.Clock
 }
 
@@ -60,7 +74,20 @@ func (s *Service) meta(ctx context.Context, sub identity.Subject, reason string)
 	return kernel.Meta{Actor: sub.Actor(), Now: s.Clock.Now(), Reason: reason, CorrelationID: kernel.CorrelationID(ctx)}
 }
 
+// StepsOf returns the policy of kind: the stored steps, or the default.
+func (s *Service) StepsOf(ctx context.Context, kind domain.Kind) ([]domain.Step, error) {
+	steps, found, err := s.Policies.Steps(ctx, kind)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return DefaultSteps(), nil
+	}
+	return steps, nil
+}
+
 // Open creates a pending approval; callers have already authorized the request.
+// The approval takes the policy steps current at this moment and keeps them.
 // At most one pending approval per project and kind, except parallel kinds.
 func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kind, payload map[string]any, m kernel.Meta) (*domain.Approval, error) {
 	// Requests that are independent per person or department may run in parallel (see migration 0003).
@@ -79,7 +106,11 @@ func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kin
 			return nil, kernel.Errf(kernel.CodeConflict, "a request for this department is already pending (%s)", dup.ID)
 		}
 	}
-	a, err := domain.Request(projectID, kind, payload, s.Policy(kind), m)
+	steps, err := s.StepsOf(ctx, kind)
+	if err != nil {
+		return nil, err
+	}
+	a, err := domain.Request(projectID, kind, payload, steps, m)
 	if err != nil {
 		return nil, err
 	}
@@ -120,8 +151,9 @@ func (s *Service) executor(k domain.Kind) (Executor, error) {
 	return nil, kernel.Errf(kernel.CodeValidation, "no executor for %s", k)
 }
 
-// Decide approves or rejects. On approval the change is applied in the same
-// transaction; if it can no longer be applied, nothing is recorded.
+// Decide records a decision on the current step. A rejection ends the approval and
+// applies its effect. An approval that meets a step's quorum moves on; the change is
+// applied in the same transaction as the decision that meets the last step.
 func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID, approve bool, reason string) (*domain.Approval, error) {
 	var out *domain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
@@ -133,6 +165,7 @@ func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID
 		if err != nil {
 			return err
 		}
+		// Checked at every step: RequiredRole is the role of the current step.
 		if err := authz.CanDecideApproval(sub, a.RequiredRole, a.RequestedBy, initiator); err != nil {
 			return err
 		}
@@ -146,15 +179,18 @@ func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID
 			return err
 		}
 		m.ApprovalRef = a.ID.String()
-		if approve {
+		switch a.Status {
+		case domain.Approved:
 			if err := ex.ExecuteApproval(ctx, a, m); err != nil {
 				return err
 			}
 			if err := a.MarkExecuted(m); err != nil {
 				return err
 			}
-		} else if err := ex.RejectApproval(ctx, a, m); err != nil {
-			return err
+		case domain.Rejected:
+			if err := ex.RejectApproval(ctx, a, m); err != nil {
+				return err
+			}
 		}
 		out = a
 		return s.Repo.Save(ctx, a, before)
@@ -198,7 +234,7 @@ func (s *Service) CancelPending(ctx context.Context, projectID kernel.ID, kind d
 	return s.Repo.Save(ctx, a, before)
 }
 
-// Get returns an approval visible to the caller (approvers, or readers of its project).
+// Get returns an approval visible to the caller (current-step deciders, approvers, auditors, or readers of its project).
 func (s *Service) Get(ctx context.Context, sub identity.Subject, id kernel.ID) (*domain.Approval, error) {
 	a, err := s.Repo.Get(ctx, id)
 	if err != nil {
@@ -217,22 +253,119 @@ func (s *Service) Get(ctx context.Context, sub identity.Subject, id kernel.ID) (
 	return a, nil
 }
 
-// List: approvers and auditors see the queue; others must filter by a project they can read.
+// List: approvers and auditors see the queue. Holders of other platform roles see the
+// approvals whose current step needs one of their roles. Anyone else must filter by a project they can read.
 func (s *Service) List(ctx context.Context, sub identity.Subject, f ListFilter) (kernel.Page[domain.Approval], error) {
 	if f.Limit <= 0 || f.Limit > 200 {
 		f.Limit = 50
 	}
 	if !sub.HasRole(identity.RoleApprover) && !sub.HasRole(identity.RoleAuditor) {
-		if f.ProjectID == nil {
+		switch {
+		case f.ProjectID != nil:
+			ok, err := s.Projects.CanRead(ctx, sub, *f.ProjectID)
+			if err != nil {
+				return kernel.Page[domain.Approval]{}, err
+			}
+			if !ok {
+				return kernel.Page[domain.Approval]{}, kernel.Errf(kernel.CodeNotFound, "project not found")
+			}
+		case len(sub.PlatformRoles) > 0:
+			f.RequiredRoles = slices.Clone(sub.PlatformRoles)
+		default:
 			return kernel.Page[domain.Approval]{}, kernel.Errf(kernel.CodeForbidden, "filter by a project you can read")
-		}
-		ok, err := s.Projects.CanRead(ctx, sub, *f.ProjectID)
-		if err != nil {
-			return kernel.Page[domain.Approval]{}, err
-		}
-		if !ok {
-			return kernel.Page[domain.Approval]{}, kernel.Errf(kernel.CodeNotFound, "project not found")
 		}
 	}
 	return s.Repo.List(ctx, f)
+}
+
+// PolicyView is one kind's approval policy as administrators see it.
+type PolicyView struct {
+	Kind    domain.Kind   `json:"kind"`
+	Steps   []domain.Step `json:"steps"`
+	Default bool          `json:"default"` // no policy is stored: the single-step default applies
+}
+
+// ListPolicies lists the policy of every approval kind. Administrators only.
+func (s *Service) ListPolicies(ctx context.Context, sub identity.Subject) ([]PolicyView, error) {
+	if err := authz.CanAdminister(sub); err != nil {
+		return nil, err
+	}
+	stored, err := s.Policies.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PolicyView, 0, len(domain.Kinds))
+	for _, k := range domain.Kinds {
+		out = append(out, s.view(k, stored))
+	}
+	return out, nil
+}
+
+// GetPolicy returns the policy of one kind. Administrators only.
+func (s *Service) GetPolicy(ctx context.Context, sub identity.Subject, kind domain.Kind) (PolicyView, error) {
+	if err := authz.CanAdminister(sub); err != nil {
+		return PolicyView{}, err
+	}
+	if !slices.Contains(domain.Kinds, kind) {
+		return PolicyView{}, kernel.Errf(kernel.CodeNotFound, "approval kind %s not found", kind)
+	}
+	steps, err := s.StepsOf(ctx, kind)
+	if err != nil {
+		return PolicyView{}, err
+	}
+	_, found, err := s.Policies.Steps(ctx, kind)
+	if err != nil {
+		return PolicyView{}, err
+	}
+	return PolicyView{Kind: kind, Steps: steps, Default: !found}, nil
+}
+
+func (s *Service) view(k domain.Kind, stored map[domain.Kind][]domain.Step) PolicyView {
+	steps, found := stored[k]
+	if !found {
+		return PolicyView{Kind: k, Steps: DefaultSteps(), Default: true}
+	}
+	return PolicyView{Kind: k, Steps: steps}
+}
+
+// SetPolicy replaces the steps of one kind for approvals opened from now on. Approvals
+// already open keep the steps they were opened with. Administrators only; audited.
+func (s *Service) SetPolicy(ctx context.Context, sub identity.Subject, kind domain.Kind, steps []domain.Step, reason string) (PolicyView, error) {
+	if err := authz.CanAdminister(sub); err != nil {
+		return PolicyView{}, err
+	}
+	if !slices.Contains(domain.Kinds, kind) {
+		return PolicyView{}, kernel.Errf(kernel.CodeNotFound, "approval kind %s not found", kind)
+	}
+	if err := domain.ValidateSteps(steps); err != nil {
+		return PolicyView{}, err
+	}
+	for i, st := range steps {
+		// The administrator who edits policies never decides the approvals they govern.
+		if st.Role == identity.RolePlatformAdmin {
+			return PolicyView{}, kernel.Errf(kernel.CodeValidation, "step %d: %s cannot decide approvals", i+1, st.Role)
+		}
+	}
+	if reason == "" {
+		return PolicyView{}, kernel.Errf(kernel.CodeValidation, "a policy change needs a reason")
+	}
+	var out PolicyView
+	err := s.UoW.Do(ctx, func(ctx context.Context) error {
+		// Lock first, then read: `before` is the policy this change replaces, and the audit row must show it exactly.
+		if err := s.Policies.Lock(ctx, kind); err != nil {
+			return err
+		}
+		before, err := s.GetPolicy(ctx, sub, kind)
+		if err != nil {
+			return err
+		}
+		m := s.meta(ctx, sub, reason)
+		if err := s.Policies.Put(ctx, kind, steps, m); err != nil {
+			return err
+		}
+		out = PolicyView{Kind: kind, Steps: steps}
+		return s.Audit.Audit(ctx, kernel.AuditEntry{OccurredAt: m.Now, Actor: m.Actor, Action: "approval_policy.set",
+			Target: string(kind), Reason: reason, Before: before, After: out, CorrelationID: m.CorrelationID})
+	})
+	return out, err
 }

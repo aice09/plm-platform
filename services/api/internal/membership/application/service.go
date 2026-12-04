@@ -35,14 +35,16 @@ type ApprovalOpener interface {
 }
 
 type Service struct {
-	UoW       kernel.UnitOfWork
-	Repo      Repository
-	Projects  ProjectReader
-	Catalog   authz.RoleCatalog
-	Directory organization.Directory
-	Authz     *authz.Authorizer
-	Approvals ApprovalOpener
-	Clock     kernel.Clock
+	UoW        kernel.UnitOfWork
+	Repo       Repository
+	Projects   ProjectReader
+	Catalog    authz.RoleCatalog
+	RoleWrites RoleStore
+	Audit      kernel.Auditor
+	Directory  organization.Directory
+	Authz      *authz.Authorizer
+	Approvals  ApprovalOpener
+	Clock      kernel.Clock
 }
 
 type AddInput struct {
