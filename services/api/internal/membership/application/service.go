@@ -3,6 +3,8 @@ package application
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
@@ -34,6 +36,12 @@ type ApprovalOpener interface {
 	Open(ctx context.Context, projectID kernel.ID, kind gdomain.Kind, payload map[string]any, m kernel.Meta) (*gdomain.Approval, error)
 }
 
+// Revalidator re-checks a project's external grants against the authorization rules (SHR-1). It returns how
+// many grants it ended. Membership calls it after an expiry; transfer (TRF-1) calls it directly.
+type Revalidator interface {
+	RevalidateProject(ctx context.Context, projectID kernel.ID, reason string) (int, error)
+}
+
 type Service struct {
 	UoW        kernel.UnitOfWork
 	Repo       Repository
@@ -45,6 +53,8 @@ type Service struct {
 	Authz      *authz.Authorizer
 	Approvals  ApprovalOpener
 	Clock      kernel.Clock
+	// Revalidator is optional; nil skips revalidation after expiry (unit tests only).
+	Revalidator Revalidator
 }
 
 type AddInput struct {
@@ -256,6 +266,8 @@ func (s *Service) List(ctx context.Context, sub identity.Subject, projectID kern
 // emit plm.project.member_expired.v1 for downstream revocation (acceptance 14).
 func (s *Service) ExpireDue(ctx context.Context, batch int) (int, error) {
 	n := 0
+	var projects []kernel.ID
+	seen := map[kernel.ID]bool{}
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
 		due, err := s.Repo.DueForExpiry(ctx, s.Clock.Now(), batch)
 		if err != nil {
@@ -269,11 +281,26 @@ func (s *Service) ExpireDue(ctx context.Context, batch int) (int, error) {
 			if err := s.Repo.Save(ctx, ms, before); err != nil {
 				return err
 			}
+			if ms.IsExternal() && !seen[ms.ProjectID] {
+				seen[ms.ProjectID] = true
+				projects = append(projects, ms.ProjectID)
+			}
 			n++
 		}
 		return nil
 	})
-	return n, err
+	if err != nil || s.Revalidator == nil {
+		return n, err
+	}
+	// Revalidation runs after the expiry commits, so a failing dependency cannot hold back the expiry itself.
+	// A project whose revalidation fails is reported here and checked again at its next revalidation.
+	var errs []error
+	for _, pid := range projects {
+		if _, err := s.Revalidator.RevalidateProject(ctx, pid, "membership expiry"); err != nil {
+			errs = append(errs, fmt.Errorf("revalidate project %s after expiry: %w", pid, err))
+		}
+	}
+	return n, errors.Join(errs...)
 }
 
 // Roles lists the role catalog.

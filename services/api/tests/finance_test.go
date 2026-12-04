@@ -454,7 +454,8 @@ func TestBudgetVersionCurrencyBackstop(t *testing.T) {
 	}
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if n, err := database.Migrate(ctx, e.db, migrations.FS, log); err != nil || n != 1 {
+	// 0008 and every later migration apply (0009 added with SHR-1), so the count is not pinned.
+	if n, err := database.Migrate(ctx, e.db, migrations.FS, log); err != nil || n < 1 {
 		t.Fatalf("0008 must apply to existing budgets: %d %v", n, err)
 	}
 	if n, err := database.Migrate(ctx, e.db, migrations.FS, log); err != nil || n != 0 {

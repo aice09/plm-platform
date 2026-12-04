@@ -47,7 +47,7 @@ flowchart LR
 | Partner | Intended responsibility | Status |
 |---|---|---|
 | RMS | Resource requests, quota validation, allocation status | Port and in-memory mock only; no real RMS adapter (ADR-0016). See [Resource management](rms.md). |
-| Data Sharing | Sharing grants, expiry and revocation | Not implemented. Membership expiry emits an event that a consumer could use. see BACKLOG |
+| Data Sharing | Sharing grants, expiry and revocation | Port and fake exist; no real adapter. External grants are revalidated on expiry and (TRF-1) transfer, and each ended grant owes a notice (SHR-1, [Integrations](integrations.md#data-sharing)). see BACKLOG SHR-2 |
 | MLP | Consumes approved projects and resources | Not implemented. see BACKLOG |
 
 ## Related

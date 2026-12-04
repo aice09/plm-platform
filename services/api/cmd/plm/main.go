@@ -95,6 +95,11 @@ func setup(ctx context.Context, cfg config.Config) (*bootstrap.App, func(context
 		return nil, nil, err
 	}
 	app.ConnectRMS(rmsPort)
+	sharingPort, err := bootstrap.DataSharingPort(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	app.ConnectDataSharing(sharingPort)
 	return app, func(ctx context.Context) error { db.Pool.Close(); return shutdown(ctx) }, nil
 }
 
@@ -205,6 +210,16 @@ func work(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 				log.Warn("RMS drift", "findings", r.Drift, "projects_affected", r.Projects)
 			}
 			return err
+		})
+	}
+	if app.Sharing.Enabled() { // Data Sharing notices run only when an adapter is configured (SHR-1)
+		every(cfg.WorkerInterval, "sharing-notices", func(ctx context.Context) error {
+			for { // drain full batches before sleeping
+				n, err := app.Sharing.Dispatch(ctx, 50)
+				if err != nil || n < 50 {
+					return err
+				}
+			}
 		})
 	}
 	log.Info("worker started")

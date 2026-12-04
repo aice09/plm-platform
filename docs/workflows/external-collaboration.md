@@ -33,7 +33,8 @@ External collaborators (identity relationship `EXTERNAL` or `RESEARCHER`) can be
 2. An approver decides the approval (`POST /v1/approvals/{id}/decision`). Approval creates the membership with `valid_from` set to the approval time or the requested start, whichever is later.
 3. The collaborator can read the project (`GET /v1/projects/{ref}`) but cannot list members or read history. They also cannot use the directory search, which is limited to internal users.
 4. The membership expiry check runs every minute in the worker. When `valid_until` has passed, the membership becomes `EXPIRED` and a `member_expired` event is written to the journal and the outbox. The topic is `plm.project.member_expired.v1`.
-5. Downstream systems that hold grants must revoke access when they receive this event. PLM does not call them. Data Sharing and RMS are not integrated yet.
+5. Downstream systems that hold grants must revoke access when they receive this event. PLM also owes Data Sharing a notice for each ended external grant and sends it through the Data Sharing port, once an adapter is configured (`PLM_DATA_SHARING_MODE`, see [Integrations](../architecture/integrations.md#data-sharing)). No real Data Sharing adapter exists yet, and RMS is not integrated.
+6. When another external grant on the same project is due for revalidation, the expiry job checks it against the authorization rules (role, RESTRICTED, grantee and sponsor status, and the requester's rights). A grant that fails is ended with a `member_revoked` event. Project transfer will run the same check (SHR-1).
 
 ## Sequence
 
@@ -67,7 +68,7 @@ sequenceDiagram
 ## Not implemented yet
 
 !!! warning "Not implemented yet"
-    Data sharing agreements, grants and their revocation, classification and legal approvals for external access beyond the approval record, and sponsor revalidation when the sponsor leaves the company. see BACKLOG
+    Data sharing agreements, classification and legal approvals for external access beyond the approval record. Grant revocation and sponsor revalidation are implemented (SHR-1), but the Data Sharing system itself is not integrated, and agreements are not modelled. see BACKLOG SHR-2 and SHR-4
 
 ## Related
 

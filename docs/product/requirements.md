@@ -39,7 +39,7 @@ PLM provides one trusted record for each project: its identity, provenance, curr
 - Split, merge and spin-off (spec section 12). see BACKLOG
 - Correction and reversal events (spec section 14.3). The schema has a `correction_of` column, but no code writes it. see BACKLOG
 - Multi-step approval policies per change type (spec section 11.6). Each approval kind currently needs one decision by a `plm-approver`. The code comment in the approval service refers to this as GOV-2. see BACKLOG
-- Data sharing and external access revocation beyond the expiry event (spec sections 4.4 and 18.4). see BACKLOG
+- A real Data Sharing adapter, and revalidation of agreements and classification. External grant revalidation and the Data Sharing port exist (SHR-1). Spec sections 4.4, 11.5 and 18.4. see BACKLOG SHR-2 and SHR-4
 - Durable workflow engine (spec section 19.4). The current design uses PostgreSQL tables and the outbox only. see BACKLOG
 
 ## Related pages

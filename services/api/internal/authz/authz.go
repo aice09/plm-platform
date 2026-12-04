@@ -172,6 +172,25 @@ func (a *Authorizer) CanGrant(ctx context.Context, actor identity.Subject, targe
 	return nil
 }
 
+// ExternalRoleWithinAllowance reports whether role may still be held by an external subject: it is marked
+// external-allowed and carries nothing beyond ExternalPermissions (SEC-13, SEC-28). Revalidation uses it to
+// find grants whose role was changed after they were made.
+func ExternalRoleWithinAllowance(role mdomain.Role) bool {
+	if !role.ExternalAllowed {
+		return false
+	}
+	allowed := map[string]bool{}
+	for _, p := range ExternalPermissions {
+		allowed[string(p)] = true
+	}
+	for _, p := range role.Permissions {
+		if !allowed[p] {
+			return false
+		}
+	}
+	return true
+}
+
 // CanAdminister gates the administrative catalogs and policies (roles, classifications,
 // project types, approval policies): platform administrators only.
 func CanAdminister(s identity.Subject) error {

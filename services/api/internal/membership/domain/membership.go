@@ -16,6 +16,10 @@ const (
 	EvMemberAdded   = "member_added"
 	EvMemberRemoved = "member_removed"
 	EvMemberExpired = "member_expired"
+	// EvMemberRevoked is an external grant ended by revalidation (SHR-1), with the rule that failed.
+	EvMemberRevoked = "member_revoked"
+	// EvSharingNoticeSent records that Data Sharing has been told an external grant ended (SHR-1).
+	EvSharingNoticeSent = "sharing_notice_sent"
 )
 
 // Role is a configurable project role from the role catalog.
@@ -54,9 +58,15 @@ type Membership struct {
 	RemovalReason string             `json:"removal_reason,omitempty"`
 	Version       int64              `json:"version"`
 	CreatedAt     time.Time          `json:"created_at"`
+	// SharingNoticePending is set when an external grant ends and Data Sharing has not been told yet (SHR-1).
+	// It is internal bookkeeping, so it is not part of the API representation.
+	SharingNoticePending bool `json:"-"`
 
 	pending []kernel.Event
 }
+
+// IsExternal reports whether the grant was made to someone outside the company (spec 4.4).
+func (ms *Membership) IsExternal() bool { return ms.Relationship != "INTERNAL" }
 
 func (m *Membership) PendingEvents() []kernel.Event { return m.pending }
 func (m *Membership) ClearEvents()                  { m.pending = nil }
@@ -151,6 +161,7 @@ func (ms *Membership) Remove(m kernel.Meta) error {
 	at := m.Now
 	ms.Status, ms.RemovedAt, ms.RemovedBy, ms.RemovalReason = StatusRemoved, &at, m.Actor.UserID, m.Reason
 	ms.Version++
+	ms.noticeIfExternal()
 	ms.record(m, EvMemberRemoved, map[string]any{"before": "ACTIVE", "after": ms.snapshot(), "reason": m.Reason})
 	return nil
 }
@@ -163,6 +174,45 @@ func (ms *Membership) Expire(m kernel.Meta) error {
 	}
 	ms.Status = StatusExpired
 	ms.Version++
+	ms.noticeIfExternal()
 	ms.record(m, EvMemberExpired, map[string]any{"after": ms.snapshot()})
 	return nil
+}
+
+// Revoke ends an external grant that no longer satisfies the authorization rules (SHR-1, spec 7.3 and 18.4).
+// rule names the failed check and is kept as the removal reason, so the journal shows why access ended.
+func (ms *Membership) Revoke(m kernel.Meta, rule string) error {
+	if ms.Status != StatusActive {
+		return kernel.Errf(kernel.CodeInvalidTransition, "membership is already %s", ms.Status)
+	}
+	if !ms.IsExternal() {
+		return kernel.Errf(kernel.CodeInvalidTransition, "only external grants are revalidated")
+	}
+	if strings.TrimSpace(rule) == "" {
+		return kernel.Errf(kernel.CodeValidation, "a revocation needs the rule that failed")
+	}
+	at := m.Now
+	ms.Status, ms.RemovedAt, ms.RemovedBy, ms.RemovalReason = StatusRemoved, &at, m.Actor.UserID, rule
+	ms.Version++
+	ms.noticeIfExternal()
+	ms.record(m, EvMemberRevoked, map[string]any{"before": "ACTIVE", "after": ms.snapshot(), "rule": rule})
+	return nil
+}
+
+// MarkNoticeSent clears the owed Data Sharing notice once the port has accepted it.
+func (ms *Membership) MarkNoticeSent(m kernel.Meta) error {
+	if !ms.SharingNoticePending {
+		return kernel.Errf(kernel.CodeInvalidTransition, "no sharing notice is owed for this membership")
+	}
+	ms.SharingNoticePending = false
+	ms.Version++
+	ms.record(m, EvSharingNoticeSent, map[string]any{"membership_id": ms.ID, "status": ms.Status})
+	return nil
+}
+
+// noticeIfExternal owes Data Sharing a notice whenever an external grant ends (SHR-1).
+func (ms *Membership) noticeIfExternal() {
+	if ms.IsExternal() {
+		ms.SharingNoticePending = true
+	}
 }

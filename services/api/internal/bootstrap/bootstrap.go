@@ -34,6 +34,8 @@ import (
 	rmsmock "github.com/aice09/plm-platform/services/api/internal/rms/adapters/mock"
 	rmspg "github.com/aice09/plm-platform/services/api/internal/rms/adapters/postgres"
 	rmsapp "github.com/aice09/plm-platform/services/api/internal/rms/application"
+	sharingmock "github.com/aice09/plm-platform/services/api/internal/sharing/adapters/mock"
+	sharingapp "github.com/aice09/plm-platform/services/api/internal/sharing/application"
 	transport "github.com/aice09/plm-platform/services/api/internal/transport/http"
 )
 
@@ -47,6 +49,8 @@ type App struct {
 	Finance    *fapp.Service
 	Governance *gapp.Service
 	RMS        *rmsapp.Service
+	Sharing    *sharingapp.Service
+	Catalog    *mpg.Catalog
 	GovRepo    *gpg.Repository
 	ProjRepo   *ppg.Repository
 	Clock      kernel.Clock
@@ -80,16 +84,34 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 		Authz: az, Approvals: gov, Participations: partRepo, Catalog: &ppg.Catalog{DB: db}, Audit: db,
 		Clock: clock, CodePrefix: codePrefix, Journal: db,
 		Closure: closureFacts{members: memRepo, rms: rms, rmsRepo: rms.Repo, gov: govRepo}}
+	// Data Sharing revalidates external grants; the port stays nil (no notices are sent) until ConnectDataSharing.
+	sharing := &sharingapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, Directory: dir,
+		Approvals: govRepo, Authz: az, Clock: clock}
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, RoleWrites: catalog, Audit: db,
-		Directory: dir, Authz: az, Approvals: gov, Clock: clock}
+		Directory: dir, Authz: az, Approvals: gov, Clock: clock, Revalidator: sharing}
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	// The RMS port stays nil (requests answer 503) until ConnectRMS is called.
 	gov.Projects = projectFacts{repo: projRepo}
 	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts, "finance": fin}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
-		RMS: rms, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
+		RMS: rms, Sharing: sharing, Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
+
+// DataSharingPort builds the Data Sharing adapter selected by PLM_DATA_SHARING_MODE.
+// "disabled" yields nil: revocations are still made in PLM, and their notices wait until a port is connected.
+func DataSharingPort(cfg config.Config) (sharingapp.Port, error) {
+	switch cfg.DataSharingMode {
+	case "disabled", "":
+		return nil, nil
+	case "mock":
+		return sharingmock.New(), nil
+	}
+	return nil, fmt.Errorf("unknown PLM_DATA_SHARING_MODE %q", cfg.DataSharingMode)
+}
+
+// ConnectDataSharing installs the Data Sharing adapter. Call it before the worker starts.
+func (a *App) ConnectDataSharing(p sharingapp.Port) { a.Sharing.Port = p }
 
 // RMSPort builds the Resource Management adapter selected by PLM_RMS_MODE.
 // "disabled" yields nil, which makes resource endpoints answer 503.

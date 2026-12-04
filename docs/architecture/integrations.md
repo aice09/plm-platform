@@ -86,7 +86,7 @@ Body (JSON envelope):
 
 ### Topics emitted today
 
-All journal events use the prefix `plm.project.` and the schema version 1. Examples of the event types in code: `created`, `details_updated`, `status_changed`, `responsibility_changed`, `primary_department_changed`, `classification_changed`, `governance_frozen`, `governance_unfrozen`, `approval_requested`, `approval_step_recorded` (an approve that does not finish the approval), `approval_decided`, `approval_cancelled`, `approval_executed`, `member_added`, `member_removed`, `member_expired`, and `directory_drift_detected`, `resource_requested`, `resource_request_status_changed`, `resource_drift_detected` and `resource_drift_resolved` (RMS, see above), `closure_refused` (a close request refused by the closure checklist) and `closure_checklist_evaluated` (the checklist at the moment a close executes). The event type `owner_changed` is defined in the domain but only the unreachable transfer method emits it today.
+All journal events use the prefix `plm.project.` and the schema version 1. Examples of the event types in code: `created`, `details_updated`, `status_changed`, `responsibility_changed`, `primary_department_changed`, `classification_changed`, `governance_frozen`, `governance_unfrozen`, `approval_requested`, `approval_step_recorded` (an approve that does not finish the approval), `approval_decided`, `approval_cancelled`, `approval_executed`, `member_added`, `member_removed`, `member_expired`, `member_revoked` (an external grant ended by revalidation, with the failed rule), `sharing_notice_sent` (Data Sharing accepted the notice of an ended grant), and `directory_drift_detected`, `resource_requested`, `resource_request_status_changed`, `resource_drift_detected` and `resource_drift_resolved` (RMS, see above), `closure_refused` (a close request refused by the closure checklist) and `closure_checklist_evaluated` (the checklist at the moment a close executes). The event type `owner_changed` is defined in the domain but only the unreachable transfer method emits it today.
 
 Because the topic prefix is the same for every event, subscribers filter on the suffix of `type` as well. The specification's list (section 18.5) uses different names, for example `plm.project.owner_changed.v1`. The names above are the ones the code emits.
 
@@ -149,7 +149,46 @@ dates, or the approval that authorized a request. PLM does not send or store the
 
 ## Data Sharing
 
-No code calls Data Sharing. The chart has a network policy placeholder for it (see [Helm chart](../deployment/helm.md)). The contract in specification section 18.4 is not defined in the repository. see BACKLOG
+Data Sharing owns sharing agreements and the grant lifecycle, and enforces expiry and revocation on its side (specification sections 3.1, 7.3 and 18.4). PLM stays authoritative for project membership. It ends an external grant that no longer satisfies the authorization rules, and it tells Data Sharing that the grant ended. Decision record: ADR-0018.
+
+**Status.** The port and an in-memory fake exist (`services/api/internal/sharing/application/ports.go`, `services/api/internal/sharing/adapters/mock`). There is no real adapter: the Data Sharing contract is not defined in this repository (see BACKLOG SHR-2). `PLM_DATA_SHARING_MODE` selects the adapter. `disabled` (the default) sends nothing. Grants are still ended in PLM, and each notice waits in the database (`project_members.sharing_notice_pending`) until an adapter is connected. `mock` needs `PLM_ALLOW_MOCKS=true` and must not run in a deployed environment.
+
+### Port contract
+
+| Operation | Purpose | Success | Errors |
+|---|---|---|---|
+| `Revoke(revocation)` | Tell Data Sharing that an external grant ended: membership id, project id, user id, role, status (`REMOVED` or `EXPIRED`), reason, end time | Accepted | Any error: the notice stays owed and the worker sends it again. The membership id is the idempotency key. |
+
+### External grant revalidation
+
+`sharing.Service.RevalidateProject(ctx, projectID, reason)` checks every ACTIVE external grant of a project whose validity has not ended. It is the entry point for two triggers:
+
+- **Expiry.** When an external grant expires, the expiry job revalidates the project after its own commit, so the other external grants of that project are checked in the same run.
+- **Transfer.** Project transfer (TRF-1) will call the same entry point. TRF-1 is not built, so the entry point is tested directly.
+
+The rules run in this order. The first one that fails ends the grant: status `REMOVED`, the rule text as removal reason, a `member_revoked` journal event, and a notice owed to Data Sharing.
+
+| Rule | Source | The grant ends when |
+|---|---|---|
+| Role external-allowed | SEC-13 and SEC-28; `authz.ExternalRoleWithinAllowance` | the role is no longer external-allowed, or carries a permission beyond `ExternalPermissions` |
+| RESTRICTED | Security, Attribute rules (`authz.Permissions`) | the project is classified RESTRICTED |
+| Subject active | Specification 4.3 | the grantee is inactive in the directory or missing from it |
+| Sponsor | Specification 4.4 and 11.5 | the sponsor is missing, inactive, or not an active INTERNAL user |
+| Grant ceiling | SEC-2; `authz.CanGrant` | the requester of the grant's approval no longer may grant the role on the project |
+
+A failed dependency (directory or database) is returned as an error and ends nothing, so a directory outage does not revoke access by mistake. Each grant is checked in its own transaction, so one failure does not stop the others. A grant whose validity has already ended is left to the expiry job. Internal memberships are never revalidated.
+
+### Notices
+
+Every external grant that ends owes Data Sharing one notice: by expiry, by removal, or by revalidation. The worker sends owed notices every worker interval, in batches of 50 and only when an adapter is configured. Each notice is sent and cleared in one transaction, with the row locked, so a notice is never cleared unless the port accepted it. A refused notice stays owed. Delivery is journaled as `sharing_notice_sent`.
+
+### Known limits
+
+- The Data Sharing contract is not defined, so payload and authentication are placeholders until SHR-2 is decided.
+- A grant made after the project became RESTRICTED, or with a role outside the external allowance, is still accepted at grant time. Revalidation ends it at the next run.
+- Agreements and classification are not revalidated. No agreement model exists (specification 11.5 names them). see BACKLOG SHR-4
+- A revalidation that fails after an expiry is not retried. The grants it did not reach wait for the next expiry or transfer. see BACKLOG SHR-5
+- A refused notice is retried on every worker tick with no backoff. see BACKLOG SHR-7
 
 ## Database
 

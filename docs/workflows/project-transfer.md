@@ -1,7 +1,7 @@
 # Project transfer
 
 !!! warning "Not implemented yet"
-    Project transfer is specified in section 11 of the specification. The repository has no transfer request model, no transfer endpoints, no approval matrix for transfers, no resource disposition and no reconciliation with RMS or Data Sharing. see BACKLOG
+    Project transfer is specified in section 11 of the specification. The repository has no transfer request model, no transfer endpoints, no approval matrix for transfers, no resource disposition and no reconciliation with RMS or Data Sharing. The Data Sharing revalidation entry point (`RevalidateProject`) exists for the transfer executor to call (SHR-1); transfer itself is not built. see BACKLOG
 
 ## What exists today
 
