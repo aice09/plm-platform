@@ -47,3 +47,39 @@ func TestWithdrawOrReturnCancelsPendingProposalApproval(t *testing.T) {
 		})
 	}
 }
+
+// GOV-6: cancelling a proposal in PROPOSED or UNDER_REVIEW cancels its pending
+// project approval, like withdraw and return do (GOV-5).
+func TestCancelCancelsPendingProposalApproval(t *testing.T) {
+	cases := []struct {
+		name string
+		// review moves the submitted proposal to the state it is cancelled from.
+		review func(e *env, id string)
+	}{
+		{"proposed", func(e *env, id string) {}},
+		{"under_review", func(e *env, id string) {
+			e.must(e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/projects/"+id+"/start_review", nil), 200)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			id := newProject(e, e.token("alice", nil))
+			carol := e.token("carol", nil)
+			approver := e.token("approver", []string{"plm-approver"})
+
+			e.must(e.do(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+			items := e.must(e.do(approver, "GET", "/v1/approvals?status=PENDING", nil), 200).body["items"].([]any)
+			if len(items) != 1 {
+				t.Fatalf("want 1 pending approval, got %d", len(items))
+			}
+			aid := items[0].(map[string]any)["id"].(string)
+			tc.review(e, id)
+
+			e.must(e.do(carol, "POST", "/v1/projects/"+id+"/cancel", map[string]any{"reason": "no longer needed"}), 200)
+			if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "CANCELLED" {
+				t.Fatalf("pending proposal approval must be cancelled, got %v", st)
+			}
+		})
+	}
+}
