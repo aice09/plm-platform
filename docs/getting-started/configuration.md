@@ -1,0 +1,108 @@
+# Configuration
+
+PLM reads all configuration from environment variables in `services/api/internal/platform/config/config.go`. Secrets are injected as environment variables from Kubernetes Secrets. The repository commits no secret values. An environment value that is set but empty counts as unset.
+
+## Environment variables
+
+| Variable | Default | Used by | Purpose |
+|---|---|---|---|
+| `PLM_DATABASE_URL` | none | all commands (required) | PostgreSQL connection string in `pgx` URL format. Required by `migrate`, `serve` and `worker`. |
+| `PLM_HTTP_ADDR` | `:8080` | `serve` | Public API listen address. |
+| `PLM_ADMIN_ADDR` | `:9090` | `serve`, `worker` | Admin listen address: `/livez`, `/readyz`, `/metrics`. |
+| `PLM_LOG_LEVEL` | `info` | all | Log level for the JSON logger. Standard `slog` level names are accepted. |
+| `PLM_OIDC_ISSUER` | none | `serve` (required) | OIDC issuer URL. Discovery runs at startup. Authentication cannot be disabled. |
+| `PLM_OIDC_AUDIENCE` | `plm-api` | `serve` | Audience that access tokens must contain. |
+| `PLM_OIDC_TALAAN_CLAIM` | empty | `serve` | Optional token claim that carries the Talaan user ID. When empty, PLM maps the subject through its own link table (see below). |
+| `PLM_TALAAN_MODE` | `http` | `serve`, `worker` | `http` (Talaan API) or `mock` (fixtures). Any other value stops startup. |
+| `PLM_TALAAN_URL` | none | `http` mode (required) | Base URL of the Talaan HTTP API. |
+| `PLM_TALAAN_USERNAME` | none | `http` mode (required) | Read-only service account for Talaan. |
+| `PLM_TALAAN_PASSWORD` | none | `http` mode | Password of that account, sent as the basic-auth password. Secret. Startup validation does not check that it is set. |
+| `PLM_TALAAN_BASE_DN` | none | `http` mode (required) | Directory base distinguished name used in Talaan searches. |
+| `PLM_TALAAN_CA_FILE` | empty | `http` mode | PEM file with the CA certificate that signs the Talaan endpoint. |
+| `PLM_TALAAN_FIXTURES` | empty | `mock` mode | Path to a JSON fixture file. See the format below. |
+| `PLM_ALLOW_MOCKS` | `false` | `mock` mode (required) | Must be exactly `true` to allow `PLM_TALAAN_MODE=mock`. |
+| `PLM_OUTBOX_WEBHOOK_URLS` | empty | `worker` | Comma-separated subscriber URLs. Empty means no delivery. |
+| `PLM_OUTBOX_SIGNING_SECRET` | none | `worker` | HMAC key for webhook signatures. Must be at least 32 bytes when webhook URLs are set. |
+| `PLM_PROJECT_CODE_PREFIX` | `PRJ` | `serve` | Prefix of generated project codes. The resulting code must match `PREFIX-YYYY-NNNN`, so the prefix must start with an uppercase letter and be 2 to 10 characters long. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | all | When set, traces are exported over OTLP/HTTP. When empty, tracing is a no-op. |
+
+The following variables are set by the Helm chart or by test tooling, not by PLM code:
+
+| Variable | Set by | Notes |
+|---|---|---|
+| `OTEL_SERVICE_NAME` | Helm chart (`plm-api`, `plm-worker`) | Read by the OpenTelemetry SDK, not by PLM source. |
+| `PLM_TEST_DATABASE_URL` | test environment | Enables integration tests. The tests create and drop databases on that server. |
+
+## Validation rules
+
+`main.go` calls `Validate` before doing any work. An invalid configuration prints the error as a structured log entry and exits with code `2`. Runtime failures exit with code `1`.
+
+| Command | Checks |
+|---|---|
+| `migrate` | `PLM_DATABASE_URL` is set. Nothing else is checked. |
+| `serve` and `worker` | `PLM_DATABASE_URL` is set. `PLM_TALAAN_MODE=mock` requires `PLM_ALLOW_MOCKS=true`. `http` mode requires `PLM_TALAAN_URL`, `PLM_TALAAN_BASE_DN` and `PLM_TALAAN_USERNAME`. |
+| `serve` | `PLM_OIDC_ISSUER` is set. |
+| `worker` | When `PLM_OUTBOX_WEBHOOK_URLS` is set, `PLM_OUTBOX_SIGNING_SECRET` must be at least 32 bytes. |
+| `version` | No checks. Prints the build version. |
+
+## Fixed values (not configurable)
+
+These values are compiled into the binary. The repository provides no environment variable for them.
+
+| Setting | Value | Where |
+|---|---|---|
+| Database pool size | 10 connections | `config.Load` (`DBMaxConns`) |
+| Outbox polling interval | 2 seconds | `config.Load` (`WorkerInterval`) |
+| Outbox metrics refresh | every 15 seconds | `cmd/plm/main.go` |
+| Membership expiry check | every minute | `cmd/plm/main.go` |
+| Directory reconciliation | every 15 minutes | `cmd/plm/main.go` |
+| Outbox maximum retry wait | 1 hour | `bootstrap.Publisher` |
+| Webhook request timeout | 10 seconds per URL | `outbox.Publisher.deliver` |
+| Talaan HTTP timeout | 5 seconds | `talaan.New` |
+| Talaan lookup cache | 1 minute, up to 10,000 entries | `talaan.New`, `talaan.Client.search` |
+| Request body limit | 1 MiB | `transport/http/server.go` |
+| HTTP timeouts | header 5 s, read 30 s, write 60 s, idle 120 s | `cmd/plm/main.go` |
+| Shutdown grace | 20 seconds | `cmd/plm/main.go` |
+| Idempotency key length | 128 characters | `transport/http/server.go` |
+
+## Talaan directory settings
+
+In `http` mode PLM sends `GET {PLM_TALAAN_URL}/api/v1/search` with the query parameters `base`, `scope`, `filter` and `attrs`, using HTTP basic authentication with `PLM_TALAAN_USERNAME` and `PLM_TALAAN_PASSWORD`. The attribute mapping is described in [Integrations](../architecture/integrations.md).
+
+## Subject mapping
+
+PLM never treats the Keycloak `sub` claim as a user ID. The subject is resolved in this order:
+
+1. If `PLM_OIDC_TALAAN_CLAIM` is set and the token carries that claim as a non-empty string, its value is the Talaan user ID.
+2. Otherwise PLM looks up `(issuer, sub)` in the `identity_links` table.
+3. Otherwise PLM looks up `preferred_username` in the directory and stores the link. The first mapping wins.
+
+A subject that cannot be found in the directory is refused with `403` and the message that the account is not in the directory.
+
+## Mock directory fixtures
+
+`PLM_TALAAN_FIXTURES` points to a JSON document with three arrays. The field names come from the JSON tags of the organization types in `services/api/internal/organization/directory.go`.
+
+```json
+{
+  "organizations": [{"id": "org-example-a", "name": "Example Research Organization", "active": true}],
+  "departments": [{"id": "dept-example-rnd", "organization_id": "org-example-a", "name": "Research and Development", "active": true}],
+  "users": [{"id": "u-alice", "username": "alice", "display_name": "Alice Example", "email": "alice@example.org", "department_id": "dept-example-rnd", "relationship": "INTERNAL", "active": true}]
+}
+```
+
+| Array | Fields |
+|---|---|
+| `organizations` | `id`, `name`, `active` |
+| `departments` | `id`, `organization_id`, `name`, `active` |
+| `users` | `id`, `username`, `display_name`, `email` (optional), `organization_id` (optional, derived from the department when omitted), `department_id`, `relationship` (`INTERNAL`, `EXTERNAL` or `RESEARCHER`), `active` |
+
+Rules that follow from the code:
+
+- A project's primary department must exist and be `active: true`, or project creation fails.
+- `username` is the value PLM looks up when a token has no mapping yet, so it must equal the token's `preferred_username`.
+- The complete example is at `services/api/testdata/directory.example.json`.
+
+## Chart-level configuration
+
+The Helm chart renders most of these variables into a ConfigMap and references secrets by name. See [Configuration and secrets](../deployment/configuration-and-secrets.md) and [Helm chart](../deployment/helm.md).

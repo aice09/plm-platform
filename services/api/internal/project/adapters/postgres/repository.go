@@ -176,7 +176,7 @@ func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel
 	}
 	if f.DepartmentID != "" {
 		add(`(p.primary_department_id=$%[1]d OR EXISTS (SELECT 1 FROM project_department_participation d
-			WHERE d.project_id=p.id AND d.department_id=$%[1]d AND d.valid_until IS NULL))`, f.DepartmentID)
+			WHERE d.project_id=p.id AND d.department_id=$%[1]d AND (d.valid_until IS NULL OR d.valid_until > now())))`, f.DepartmentID)
 	}
 	if f.Classification != "" {
 		add("p.classification=$%d", f.Classification)

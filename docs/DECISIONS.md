@@ -1,0 +1,222 @@
+# Architecture Decision Records
+
+Each record states the context, the decision, the alternatives considered and the consequences.
+Status values: **Accepted**, **Superseded**, **Proposed**. New decisions are appended; accepted
+records are never rewritten. A superseding record links back.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](#adr-0001-modular-monolith-with-ddd-and-hexagonal-architecture) | Modular monolith with DDD and hexagonal architecture | Accepted |
+| [0002](#adr-0002-postgresql-backed-workflows-instead-of-temporal-for-now) | PostgreSQL-backed workflows instead of Temporal (for now) | Accepted |
+| [0003](#adr-0003-transactional-outbox-delivered-as-signed-webhooks) | Transactional outbox delivered as signed webhooks | Accepted |
+| [0004](#adr-0004-keycloak-subject-mapped-to-a-stable-talaan-identity) | Keycloak subject mapped to a stable Talaan identity | Accepted |
+| [0005](#adr-0005-talaan-directory-contract-and-reconciliation-by-polling) | Talaan directory contract and reconciliation by polling | Accepted |
+| [0006](#adr-0006-append-only-hash-chained-journal-with-state-snapshots) | Append-only, hash-chained journal with state snapshots | Accepted |
+| [0007](#adr-0007-governed-changes-execute-in-the-approval-transaction) | Governed changes execute in the approval transaction | Accepted |
+| [0008](#adr-0008-project-codes) | Project codes | Accepted |
+| [0009](#adr-0009-authorization-in-application-code-behind-one-policy-type) | Authorization in application code behind one policy type | Accepted |
+| [0010](#adr-0010-integrations-without-a-real-backend-are-ports-plus-test-doubles) | Integrations without a real backend are ports plus test doubles | Accepted |
+| [0011](#adr-0011-first-deployment-target) | First deployment target | Accepted |
+| [0012](#adr-0012-department-participation) | Department participation | Accepted |
+| [0013](#adr-0013-json-wire-format) | JSON wire format | Accepted |
+
+---
+
+## ADR-0001: Modular monolith with DDD and hexagonal architecture
+
+**Context.** The specification (§24, §30) mandates DDD and Ports and Adapters and warns against
+premature microservices. The team is small and the bounded contexts share one database.
+
+**Decision.** One Go module (`services/api`), one binary with three commands: `plm serve` (REST API),
+`plm worker` (outbox, expiry, reconciliation) and `plm migrate`. Each bounded context is a package tree
+`internal/<context>/{domain,application,adapters}`. A shared kernel (`internal/kernel`) holds ids, error
+codes, the event envelope and the unit-of-work port. The composition root (`internal/bootstrap`) is the only
+place that knows concrete adapters. `tests/architecture_test.go` fails the build when a domain or
+application package depends on adapters, transport, platform, SQL drivers, `net/http`, OIDC, Prometheus
+or OpenTelemetry.
+
+**Alternatives.** Service per context (rejected: operational cost, no ownership boundary yet). A
+layered-only structure (rejected: the spec requires bounded contexts).
+
+**Consequences.** A context can be extracted later behind its ports. Aggregates are kept small
+(Project, Membership, Approval, Participation are separate aggregates) so no operation loads the whole
+project graph.
+
+## ADR-0002: PostgreSQL-backed workflows instead of Temporal (for now)
+
+**Context.** The target cluster has no Temporal, and two of its nodes run at 91–100 % memory. The spec
+(§19.4) allows a PostgreSQL state machine if it is durable, retryable, idempotent and recoverable.
+
+**Decision.** Long-running processes (approvals now; project transfer later) are persisted state
+machines in PostgreSQL. The worker advances them with `FOR UPDATE SKIP LOCKED` polling. Every step is
+idempotent and recorded as a journal event. A `WorkflowEngine` port will be introduced with the transfer
+workflow (BACKLOG TRF-1) so Temporal can replace the implementation without touching the domain.
+
+**Consequences.** No new platform dependency. Workflow visibility comes from PLM's own tables and
+metrics, not from a Temporal UI. Revisit when transfer execution spans more than three external systems
+or needs timers longer than days (decision owner: system architect).
+
+## ADR-0003: Transactional outbox delivered as signed webhooks
+
+**Context.** Downstream systems (RMS, Data Sharing, MLP) need PLM events. There is no message broker,
+and the spec (§18.5) says not to add Kafka just because events exist.
+
+**Decision.** Each domain event is written to `project_events` and `outbox` in the same transaction as
+the state change. The worker posts each outbox row as a CloudEvents-shaped JSON envelope to the
+configured webhook URLs, with `X-PLM-Event-Id`, `X-PLM-Event-Type` and
+`X-PLM-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`. Failed deliveries back off
+exponentially, capped at one hour. Delivery is at-least-once: consumers deduplicate by event id and must
+tolerate out-of-order delivery. With no subscribers configured, rows are marked delivered (the journal
+remains the source for replay).
+
+**Consequences.** Lag and failures are observable (`plm_outbox_pending`,
+`plm_outbox_oldest_pending_seconds`, `plm_outbox_delivery_failures_total`). A broker can replace the
+HTTP delivery later without changing producers.
+
+## ADR-0004: Keycloak subject mapped to a stable Talaan identity
+
+**Context.** Keycloak `sub` is Keycloak's own identifier (spec §3.2, §18.2). The cluster's Keycloak does
+not federate users from Talaan, so no Talaan UUID is in the token by default.
+
+**Decision.** The API validates signature (JWKS), issuer, audience (`plm-api`) and expiry. It then
+resolves the caller to a Talaan `entryUUID`:
+
+1. a trusted claim if `PLM_OIDC_TALAAN_CLAIM` is configured (preferred once Keycloak carries it);
+2. otherwise the remembered link in `identity_links (issuer, subject) → talaan_user_id`;
+3. otherwise a one-time lookup of `preferred_username` as Talaan `uid`, stored as the link (first writer wins).
+
+Organization, department, relationship and active status always come from the directory, never from
+token claims. Platform roles (`plm-admin`, `plm-approver`, `plm-auditor`) come from realm roles. Project
+roles never go into tokens.
+
+**Consequences.** Step 3 trusts that usernames in the `plm` realm cannot be self-chosen. The realm must
+have self-registration off and `editUsernameAllowed=false`. A renamed Keycloak user keeps their link.
+
+## ADR-0005: Talaan directory contract and reconciliation by polling
+
+**Context.** Talaan is authoritative for people, organizations and departments. Its HTTP search API
+supports LDAP filters and `asOf`. Its change feed (`/api/v1/events`) is limited to the admin and directory
+managers, which a read-only service account must not be.
+
+**Decision.** Directory contract:
+
+- users: `inetOrgPerson` under `ou=people,<base>`; id = `entryUUID`; `employeeType` ∈
+  `INTERNAL|EXTERNAL|RESEARCHER` (missing = `EXTERNAL`, fail-safe); `departmentNumber` = the department's
+  `entryUUID`; disabled = `pwdAccountLockedTime` present;
+- organizations: `objectClass=organization` under `ou=organizations,<base>`;
+- departments: `objectClass=organizationalUnit` directly under an organization.
+
+PLM reads with a read-only service account and caches for 60 s. The worker reconciles every 15 minutes.
+It compares every department referenced by a live project with the directory, and records
+`directory_drift_detected` on affected projects when a department is missing or now belongs to another
+organization. It never rewrites ownership (spec §6).
+
+**Consequences.** Change detection has up to 15 minutes of latency and no push. When Talaan offers a
+scoped read-only change feed, `Directory.Changes` switches to it (BACKLOG ORG-3).
+
+## ADR-0006: Append-only, hash-chained journal with state snapshots
+
+**Context.** The spec requires immutable history, tamper evidence, corrections as new events and
+point-in-time reconstruction (§14). Full event sourcing of every table is not required.
+
+**Decision.**
+
+- Current-state tables serve queries.
+- `project_events` is append-only: update, delete and truncate are refused by triggers.
+- Each row carries `prev_hash` and `hash = sha256(prev_hash | event fields)`, computed by a trigger under a
+  per-project advisory lock. `GET /v1/projects/{ref}/integrity` recomputes the chain.
+- Project-aggregate events store a `snapshot` of the project after the change. `history/at` returns the
+  latest snapshot at or before the instant.
+- Memberships and participations are effective-dated rows queried "as of".
+- Projects, origins, memberships, participations and approvals are never deleted, which triggers enforce.
+- Provenance (`project_origins`) is immutable, except that the first approval date is filled in once.
+
+**Consequences.** The hash chain detects edits by anyone who bypasses the triggers but has no
+external anchor. A DBA who can rewrite the whole chain is not detected (BACKLOG AUD-2: periodic anchoring
+of chain heads outside the database).
+
+## ADR-0007: Governed changes execute in the approval transaction
+
+**Context.** Approvals must be separated from requesters (§20.15). A change must never be applied
+without its approval, and an approval must never be "used" twice.
+
+**Decision.** Governed changes are opened as an `Approval` (kind, payload, reason), and the request is
+validated against a copy of the aggregate first. An eligible approver's decision applies the change and
+marks the approval `EXECUTED` in the same transaction. If the change can no longer be applied, nothing is
+recorded and the approver sees why. Separation of duties: the requester and the project initiator can
+never decide, which a database `CHECK` also enforces for the requester. One step per kind with a required
+platform role (`plm-approver`). Multi-step approval matrices (§11.6) are BACKLOG GOV-2.
+
+**Consequences.** No "approval reference" strings travel through clients. The approval id is the
+reference recorded on the resulting events.
+
+## ADR-0008: Project codes
+
+**Decision.** PLM is the numbering authority. Format `PREFIX-YYYY-NNNN`, where the prefix is
+configurable (`PLM_PROJECT_CODE_PREFIX`, default `PRJ`). Client-supplied codes may not use that prefix, so an imported code can never collide with an allocated one. Numbers come from a counter row per prefix and
+year inside the creation transaction. Codes are unique, immutable (trigger) and never reused, because
+projects are never deleted. A client may supply a code that matches the format, for example when
+importing from a source system.
+
+## ADR-0009: Authorization in application code behind one policy type
+
+**Decision.** `internal/authz.Authorizer` combines RBAC and ABAC. RBAC is the configurable roles in
+`project_roles` (key → permissions; system roles seeded). ABAC covers active subject, relationship,
+effective membership dates, classification (external subjects never see `RESTRICTED`) and project state
+(terminal projects are read-only). Direct responsibilities (sponsor, manager, technical lead) carry the
+matching role. Department membership grants nothing. A project the caller cannot read answers
+`404`, not `403`, so its existence is not revealed. OPA can replace the implementation later without
+changing callers (§19.5).
+
+## ADR-0010: Integrations without a real backend are ports plus test doubles
+
+**Context.** RMS and Data Sharing do not exist in the target environment.
+
+**Decision.** Each gets a port in the inner layer and, when its phase starts, a contract-faithful mock
+adapter for tests and local development. The server refuses mock adapters unless
+`PLM_ALLOW_MOCKS=true`, and the Helm chart defaults to real adapters with `allowMocks: false`. No
+configuration exists for a capability before its code does.
+
+## ADR-0011: First deployment target
+
+**Context.** The owner's existing cluster has no staging environment.
+
+**Decision (owner, 2026-12-04).**
+
+- Deploy to the existing cluster in a dedicated non-production namespace `plm`, with its own
+  single-instance CloudNativePG cluster and Argo CD applications, synced selectively.
+- The first deployment is cluster/LAN-only; public exposure is a later, separate decision.
+- Identity uses a new Keycloak realm `plm` with clients `plm-web` and `plm-api`.
+- A read-only Talaan service account is created, and organization and department entries are seeded for
+  testing.
+- Object storage for database backups needs a further approval.
+
+## ADR-0012: Department participation
+
+**Context.** Spec §5 lets departments other than the primary one take part in a project. Joining a
+department of another organization crosses an organization boundary.
+
+**Decision.** Participation is its own aggregate with effective dates (`valid_from`, `valid_until`) and
+an exclusion constraint against overlapping periods.
+
+- The primary department cannot also participate.
+- A department of the owning organization joins directly (`201`).
+- A department of another organization needs an approval of kind `participation.cross_org` (`202`).
+  Such requests are independent per department, so several may be pending (migration 0003). The approved
+  join is validated again when it executes: the department must still be active, in the same organization,
+  with no overlap.
+- Leaving needs a reason, takes effect now and is never backdated. It sets `valid_until`; nothing is deleted
+  and ownership is unchanged.
+- Reads need `project.read`; writes need `departments.manage` (owner, manager). A frozen project
+  refuses join and leave (`423`).
+- The approver is recorded as the actor of an approved join; the requester stays on the approval.
+
+**Consequences.** `ChangePrimaryDepartment` does not yet refuse a department that currently participates
+(BACKLOG DEP-2).
+
+## ADR-0013: JSON wire format
+
+**Decision.** Every JSON key on the API, in webhooks and in stored snapshots is `snake_case` and set by
+explicit struct tags; Go field names never reach the wire. Journal events use `id`, `type`,
+`occurred_at`, … and omit empty optional strings. Set before the first release, so no client is broken.
+`services/api/tests/openapi_test.go` fails when the OpenAPI schemas and the Go tags drift.

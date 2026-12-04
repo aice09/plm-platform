@@ -88,7 +88,7 @@ func (s Status) Editable() bool { return !s.Terminal() && s != Closing }
 
 // AllowedActions lists the actions valid from s (used to explain unavailable actions in the UI).
 func AllowedActions(s Status) []Action {
-	var out []Action
+	out := []Action{} // [] not null on the wire
 	for _, a := range actionOrder {
 		for _, f := range transitions[a].from {
 			if f == s {

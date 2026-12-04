@@ -66,13 +66,6 @@ networkPolicy:
       ports:
         - port: 443
           protocol: TCP
-    rms:
-      to:
-        - ipBlock:
-            cidr: 192.0.2.0/24
-      ports:
-        - port: 443
-          protocol: TCP
     otlp:
       to:
         - namespaceSelector:

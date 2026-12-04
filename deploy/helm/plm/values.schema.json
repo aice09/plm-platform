@@ -553,7 +553,8 @@
         },
         "publicUrl": {
           "type": "string",
-          "pattern": "^(https://[^\\s]+)?$"
+          "pattern": "^(https://[^\\s]+|http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?)?$",
+          "description": "Public URL for Auth.js. https, or http on localhost only (port-forward access)."
         },
         "apiUrl": {
           "type": "string",
@@ -676,7 +677,6 @@
             "postgres",
             "keycloak",
             "talaan",
-            "rms",
             "otlp",
             "webhooks"
           ],
@@ -690,15 +690,18 @@
             "talaan": {
               "$ref": "#/$defs/egressDestination"
             },
-            "rms": {
-              "$ref": "#/$defs/egressDestination"
-            },
             "otlp": {
               "$ref": "#/$defs/egressDestination"
             },
             "webhooks": {
               "$ref": "#/$defs/egressDestination"
             }
+          }
+        },
+        "dnsExtraPeers": {
+          "type": "array",
+          "items": {
+            "type": "object"
           }
         }
       }

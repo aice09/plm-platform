@@ -1,0 +1,10 @@
+# Next.js / build output
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+coverage/
+
+# Local env: never commit secrets (.env.example is tracked)
+.env*
+!.env.example

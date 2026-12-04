@@ -1,0 +1,57 @@
+# Runbook: approval stuck
+
+**Symptoms:** a change request is rejected with `409` `conflict`; a governed action stays in `PENDING`; the requester cannot resubmit; a project is frozen (`423` `governance_frozen`) while the approval is open.
+
+**Audience:** requester, the approver with the required role, and the on-call operator. **Approval:** the decision itself is a human business decision. The operator does not decide approvals and does not edit `approvals` rows.
+
+## How approvals work
+
+- A governed action creates a row in `approvals` with `status` `PENDING`, a `kind`, the `required_role` and the `requested_by` identity.
+- A database rule allows only one `PENDING` approval per project and kind (`approvals_one_pending`). A second request of the same kind is refused with `409` `conflict` until the first is decided. Approvals of kind `membership.external_access` and `participation.cross_org` are excluded from this rule.
+- The decider must differ from the requester. The database enforces this with a check on `decided_by` and `requested_by`.
+- An executed approval has `executed_at` set.
+
+## Check
+
+1. List open approvals through the API with an authorized token: `GET /v1/approvals`. Read one with `GET /v1/approvals/{id}`.
+
+2. Or read the queue directly (read-only).
+
+    ```sql
+    SELECT id, project_id, kind, required_role, requested_by, requested_at
+    FROM approvals
+    WHERE status = 'PENDING'
+    ORDER BY requested_at;
+    ```
+
+3. Find the approver holding `required_role`. If nobody with that role is active, the request cannot be decided. Escalate to the governance owner.
+
+## Actions by role
+
+| Who | Action | Endpoint |
+|---|---|---|
+| Approver with `required_role` | Approve or reject | `POST /v1/approvals/{id}/decision` |
+| Requester | Cancel their own pending request | `POST /v1/approvals/{id}/cancel` (only the requester may cancel) |
+| Operator | Read the queue and report the case to the governance owner | Read-only queries above |
+
+## Known gap
+
+When a proposal is withdrawn or returned, its `project.approval` can remain `PENDING`. A pending approval blocks a resubmission of the same kind. Only the requester can cancel it. There is no operator path in the API. Report this case to the owner of the workflow. See [Approvals](../../workflows/approvals.md) and the open items in [BACKLOG](../../BACKLOG.md).
+
+## Mitigation
+
+- Ask the approver to decide, or the requester to cancel, through the API.
+- If the requester is unavailable and the approval blocks work, escalate to the governance owner. The owner decides whether another process is used. Do not change rows in `approvals` directly.
+- A freeze (`423` `governance_frozen`) is cleared through the approval flow described in [Approvals](../../workflows/approvals.md). Read `freeze_reason` on the project first.
+
+## Verify
+
+- The read-only queue no longer lists the case, or lists it with a recorded decision.
+- The project's `status` and `governance_frozen` fields show the expected state after the decision.
+- The requester can submit a new request if one is still needed.
+
+## References
+
+- [Approvals](../../workflows/approvals.md)
+- [Lifecycle](../../product/lifecycle.md)
+- [Troubleshooting](../troubleshooting.md)

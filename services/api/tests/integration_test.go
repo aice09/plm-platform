@@ -430,3 +430,31 @@ func TestDepartmentDissolution(t *testing.T) {
 		t.Fatal("reconciliation must never rewrite ownership")
 	}
 }
+
+// The project list applies the same ABAC rules as Get: an external member of a
+// RESTRICTED project must not see it listed (code, name, owner) either.
+func TestProjectListHidesRestrictedFromExternals(t *testing.T) {
+	e := setup(t)
+	alice := e.token("alice", nil)
+	carol := e.token("carol", nil)
+	approver := e.token("approver", []string{"plm-approver"})
+	mk := func(name, class string) string {
+		return e.must(e.do(alice, "POST", "/v1/projects", map[string]any{"name": name, "objective": "o",
+			"justification": "j", "classification": class, "owner_organization_id": "org-a",
+			"primary_department_id": "dept-a1", "sponsor_id": "u-bob", "manager_id": "u-carol"}), 201).body["id"].(string)
+	}
+	open, secret := mk("Open", "INTERNAL"), mk("Secret", "RESTRICTED")
+	until := e.clock.Now().Add(48 * time.Hour).Format(time.RFC3339)
+	for _, id := range []string{open, secret} {
+		acc := e.must(e.do(carol, "POST", "/v1/projects/"+id+"/members", map[string]any{"user_id": "u-ext",
+			"role": "external_collaborator", "sponsor_id": "u-bob", "justification": "study", "valid_until": until}), 202)
+		e.must(e.do(approver, "POST", "/v1/approvals/"+acc.body["approval"].(map[string]any)["id"].(string)+"/decision",
+			map[string]any{"decision": "approve"}), 200)
+	}
+	ext := e.token("ext", nil)
+	e.must(e.do(ext, "GET", "/v1/projects/"+secret, nil), 404)
+	items := e.must(e.do(ext, "GET", "/v1/projects", nil), 200).body["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != open {
+		t.Fatalf("external must list only the INTERNAL project, got %v", items)
+	}
+}

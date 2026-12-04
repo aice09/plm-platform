@@ -1,0 +1,119 @@
+# Security
+
+This page describes the security controls implemented in the repository and the gaps that remain. Threats and controls are reviewed against specification section 20.
+
+## Authentication
+
+- Every `/v1` endpoint requires `Authorization: Bearer <token>`. A missing or malformed header returns `401` with `WWW-Authenticate: Bearer realm="plm"`.
+- Tokens are verified by the OIDC library: signature (from the issuer's keys), issuer, audience and expiry. Any failure returns `401` with the message `invalid token`, without details.
+- The admin server (`/livez`, `/readyz`, `/metrics`) has no authentication. It listens on a separate port (`PLM_ADMIN_ADDR`) that the chart exposes only to the monitoring namespace. Keep it off public ingress.
+- PLM does not store passwords. Keycloak authenticates users.
+
+## Subject identity
+
+- A subject is a Talaan user, not a Keycloak account. See [Configuration](../getting-started/configuration.md), section "Subject mapping".
+- Directory state (active flag, relationship, department) is read on every request. Token claims for organization and department are not used.
+- Inactive users are refused by project creation and by project listing.
+
+## Authorization
+
+Authorization is enforced in the backend (`internal/authz`). Hiding UI controls is not a control.
+
+### Platform roles
+
+Realm roles from Keycloak that start with `plm-`:
+
+| Role | Effect |
+|---|---|
+| `plm-auditor` | Read access to all projects and their history; integrity checks; sees the whole approval queue |
+| `plm-admin` | Read access to all projects, like the auditor; integrity checks; may place a governance freeze |
+| `plm-approver` | Decides approvals (the current policy requires this role for every kind), starts or returns a proposal review, and may place a governance freeze |
+
+Approvers and admins do not gain project write permissions. Approval decisions are made through the approval queue. The directory search endpoint is available to any internal user, not to a platform role.
+
+### Project roles
+
+Project roles come from the role catalog (`project_roles`). Each role lists permissions. The authorizer checks the permission for each request:
+
+| Permission | Granted to (seeded roles) |
+|---|---|
+| `project.read` | all project roles, including `external_collaborator` |
+| `project.update` | sponsor, owner, manager, admin |
+| `project.lifecycle` | sponsor, owner, manager |
+| `members.read` | sponsor, owner, manager, technical lead, admin, contributor, security reviewer, data steward, auditor |
+| `members.manage` | owner, manager, admin |
+| `history.read` | sponsor, owner, manager, technical lead, admin, finance reviewer, security reviewer, data steward, auditor |
+| `history.export` | owner, auditor (no export endpoint exists yet) |
+| `governance.request` | sponsor, owner, manager |
+| `resources.*`, `finance.*`, `departments.manage` | defined in the catalog; no endpoint uses them yet |
+
+Responsibilities held directly on the project record (sponsor, manager, technical lead) add the matching role for that person.
+
+### Attribute rules
+
+- An external subject (relationship other than `INTERNAL`) gets only roles marked `external_allowed`, which is `external_collaborator` in the seed data.
+- An external subject gets no access to `RESTRICTED` projects. This rule is applied to single-project reads. The project list query does not yet apply it (see Known gaps).
+- Terminal projects (closed, archived, rejected, cancelled, split, merged) keep only read permissions for everyone.
+- A governance freeze blocks sensitive changes (responsibilities, classification, ownership, closure). Hold and suspend remain allowed.
+
+### Not found, not forbidden
+
+When a caller has no read permission on a project, the API returns `404` with `project not found`, so the existence of another project is not revealed. Subresources (members, history, events) use the same rule. Writes without a permission on a readable project return `403`.
+
+## Separation of duties
+
+- The initiator cannot approve a change they initiated.
+- The requester of an approval cannot decide it.
+- The initiator of a project cannot start or return its review. The check uses the initiator recorded at creation.
+- The database refuses an approval whose decider equals its requester.
+- Only the requester may cancel a pending approval.
+
+## Data protection in requests
+
+| Control | Behaviour |
+|---|---|
+| Unknown JSON fields | Refused with `422`, so clients cannot set protected fields such as `status` |
+| Body size | Limited to 1 MiB |
+| Identifiers | Parsed as UUIDs; invalid values return `404` or `422` |
+| Idempotency | `Idempotency-Key` (up to 128 characters) replays the stored response for the same subject, key and request. Reusing a key with a different body returns `422`. |
+| Concurrency | `If-Match` carries the project version. A mismatch returns `412`. |
+| Response headers | `X-Correlation-ID`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` |
+| Server errors | Return `500` with the message `internal error; quote the correlation id when reporting it`. Details go to the log only. |
+
+## Audit and integrity
+
+- Every material change writes an event to `project_events` in the same transaction as the state change.
+- Each event row stores a hash computed over its identifiers, actor, timestamps, reason, approval reference and payload, chained to the previous event of the same project.
+- Triggers prevent updates, deletes and truncation of events, and prevent deletes of projects, origins, memberships and participation rows.
+- `GET /v1/projects/{ref}/integrity` (auditor or admin) recomputes the chain and reports the first broken event.
+- Corrections are not yet implemented; history is never edited. see BACKLOG
+
+Reads are not audited. Specification section 20 item 11 requires auditing of sensitive reads and exports. see BACKLOG
+
+## Secrets
+
+- The chart references existing Kubernetes Secrets by name and never creates them. See [Configuration and secrets](../deployment/configuration-and-secrets.md).
+- Secrets used: database connection string, outbox signing key, Talaan password. The web-related secrets are not used by this repository's API.
+- `.gitignore` excludes environment files, private keys, kubeconfig files and local values overrides.
+- The CI database credentials are throwaway values for ephemeral CI services only.
+
+## Network
+
+The chart enables a default-deny NetworkPolicy for each component. Ingress to the API comes from web pods and from explicitly listed peers; admin ports are reachable only from the monitoring namespace. Egress is blocked except for DNS and the destinations listed in the values file. See [Helm chart](../deployment/helm.md).
+
+## Supply chain
+
+- Container images are built with `-trimpath`, run as UID 65532 on a distroless base, and are signed by digest with cosign in the release workflow.
+- CI runs `govulncheck`, `gitleaks`, Trivy filesystem and image scans, and `go mod verify`.
+- Third-party GitHub Actions are pinned to commit SHAs.
+
+## Known gaps
+
+| Gap | Reference |
+|---|---|
+| The project list query does not apply the rule that hides `RESTRICTED` projects from external subjects. Single-project reads do apply it, so the list and the detail can disagree for an external collaborator who is a member of a restricted project. | see BACKLOG |
+| No rate limiting or abuse controls on authentication or sensitive endpoints | see BACKLOG |
+| The API sets no CORS or CSP configuration. The web frontend's headers and CSRF handling are not verified in these pages. | see BACKLOG |
+| No break-glass access, time-bound elevation or audited exports | see BACKLOG |
+| No policy engine; permissions are coded in `internal/authz` | see BACKLOG |
+| No threat model document | see BACKLOG |

@@ -1,0 +1,85 @@
+site_name: PLM Platform Documentation
+site_description: Project Lifecycle Management platform - setup, architecture, API, deployment and operations
+docs_dir: docs
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+nav:
+  - Home: index.md
+  - Getting started:
+      - Prerequisites: getting-started/prerequisites.md
+      - Local development: getting-started/local-development.md
+      - Configuration: getting-started/configuration.md
+  - Product:
+      - Requirements: product/requirements.md
+      - Domain glossary: product/domain-glossary.md
+      - Lifecycle: product/lifecycle.md
+      - Acceptance criteria: product/acceptance-criteria.md
+  - Architecture:
+      - Overview: architecture/overview.md
+      - DDD and hexagonal architecture: architecture/ddd-and-hexagonal.md
+      - Bounded contexts: architecture/bounded-contexts.md
+      - Context map: architecture/context-map.md
+      - Data model: architecture/data-model.md
+      - Integrations: architecture/integrations.md
+      - Security: architecture/security.md
+      - Decisions: architecture/decisions/index.md
+  - Workflows:
+      - Project initiation: workflows/project-initiation.md
+      - Approvals: workflows/approvals.md
+      - Project transfer: workflows/project-transfer.md
+      - Budget change: workflows/budget-change.md
+      - External collaboration: workflows/external-collaboration.md
+      - Closure and reopening: workflows/closure-and-reopening.md
+  - API:
+      - Overview: api/overview.md
+      - OpenAPI contract: api/openapi.md
+  - Development:
+      - Contributing: development/contributing.md
+      - Testing: development/testing.md
+      - Coding standards: development/coding-standards.md
+      - Release process: development/release-process.md
+  - Deployment:
+      - Kubernetes: deployment/kubernetes.md
+      - Helm chart: deployment/helm.md
+      - GitOps: deployment/gitops.md
+      - Configuration and secrets: deployment/configuration-and-secrets.md
+      - Rollback: deployment/rollback.md
+  - Operations:
+      - Monitoring and alerting: operations/monitoring-and-alerting.md
+      - Backup and restore: operations/backup-and-restore.md
+      - Disaster recovery: operations/disaster-recovery.md
+      - Troubleshooting: operations/troubleshooting.md
+      - Runbooks:
+          - Outbox backlog: operations/runbooks/outbox-backlog.md
+          - Directory drift: operations/runbooks/directory-drift.md
+          - Migration failure: operations/runbooks/migration-failure.md
+          - Approval stuck: operations/runbooks/approval-stuck.md
+  - Project:
+      - Specification: PLM_Project_Requirements_and_Architecture.md
+      - Project assessment: PROJECT_ASSESSMENT.md
+      - Architecture notes: ARCHITECTURE.md
+      - Implementation plan: IMPLEMENTATION_PLAN.md
+      - Backlog: BACKLOG.md
+      - Decision log: DECISIONS.md
+      - Testing status: TESTING.md
+      - Operations status: OPERATIONS.md

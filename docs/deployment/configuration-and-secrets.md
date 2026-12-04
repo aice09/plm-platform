@@ -1,0 +1,63 @@
+# Configuration and secrets
+
+Configuration reaches the application as environment variables. The Helm chart renders non-secret values into ConfigMaps and reads secret values from Secrets that already exist in the namespace. This page lists which items are secret and how they are referenced. It contains no values.
+
+## Non-secret configuration
+
+The API and worker share the ConfigMap `<fullname>-api`, rendered from `values.yaml`. The web frontend has `<fullname>-web`.
+
+| Variable | Source value |
+|---|---|
+| `PLM_HTTP_ADDR` | `api.port` (rendered as `:<port>`) |
+| `PLM_ADMIN_ADDR` | `api.adminPort` (rendered as `:<port>`) |
+| `PLM_LOG_LEVEL` | `app.logLevel` |
+| `PLM_PROJECT_CODE_PREFIX` | `app.projectCodePrefix` |
+| `PLM_OIDC_ISSUER`, `PLM_OIDC_AUDIENCE`, `PLM_OIDC_TALAAN_CLAIM` | `oidc.*` |
+| `PLM_TALAAN_MODE`, `PLM_ALLOW_MOCKS`, `PLM_TALAAN_URL`, `PLM_TALAAN_USERNAME`, `PLM_TALAAN_BASE_DN` | `talaan.*` |
+| `PLM_TALAAN_CA_FILE` | Set to `/etc/plm/talaan/ca.crt` when `talaan.caConfigMap` is set |
+| `PLM_OUTBOX_WEBHOOK_URLS` | `outbox.webhookUrls`, comma-separated |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `otel.endpoint`, when set |
+| `OTEL_SERVICE_NAME` | Set in the Deployment: `plm-api` or `plm-worker` |
+
+The web ConfigMap sets `PLM_API_URL`, `AUTH_URL` (when `web.publicUrl` is set), `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID`.
+
+## Secret items
+
+| Variable | Secret (default name) | Key (default) | Used by |
+|---|---|---|---|
+| `PLM_DATABASE_URL` | `plm-api-secrets` | `database-url` | API, worker, migration Job |
+| `PLM_OUTBOX_SIGNING_SECRET` | `plm-api-secrets` | `outbox-signing-secret` | API, worker |
+| `PLM_TALAAN_PASSWORD` | `plm-api-secrets` | `talaan-password` | API, worker, only when `talaan.mode` is `http` |
+| `AUTH_SECRET` | `plm-web-secrets` | `auth-secret` | web |
+| `AUTH_KEYCLOAK_SECRET` | `plm-web-secrets` | `keycloak-secret` | web |
+
+The names and keys are configurable under `secrets.api` and `secrets.web`.
+
+Requirements that follow from the code:
+
+- `PLM_OUTBOX_SIGNING_SECRET` must be at least 32 bytes when webhook URLs are configured. The worker refuses to start otherwise. The chart always injects the variable, so the Secret must contain the key even when no webhooks are set.
+- `PLM_DATABASE_URL` is a PostgreSQL connection string. It contains the database password. Store it only in the Secret.
+- The chart injects `PLM_TALAAN_PASSWORD` only in `http` mode.
+
+## How the chart refers to secrets
+
+- The chart renders no Secret resources. Its `secret-reference` template fails the render when `secrets.api.existingSecret` is empty, and when `secrets.web.existingSecret` is empty while the web component is enabled.
+- Values reference the Secret by name and key with `secretKeyRef`.
+- The creation mechanism (External Secrets, Sealed Secrets or a manual Secret) is chosen by the environment. Keep it out of this repository.
+
+## Rotation
+
+- The Deployments carry a checksum of the non-secret ConfigMap only. A change to a Secret does not restart pods on its own. Restart the Deployments after rotating a value, for example with `kubectl -n <namespace> rollout restart deployment/<release>-api deployment/<release>-worker`.
+- Environment variables are read when a container starts, so a restart is required for the new value to take effect.
+- Rotating `PLM_OUTBOX_SIGNING_SECRET` changes the signature on new deliveries. Subscribers must accept the new key before the switch.
+- Rotating the database password: update the connection string in the Secret, then restart the API and worker. The migration Job reads the Secret when it starts, so it uses the new value on its next sync.
+
+## Local files
+
+- `.gitignore` excludes `.env` and `.env.*` (except `.env.example`), `*.pem`, `*.key`, `kubeconfig*` and `values-local*.yaml`.
+- Local development uses shell environment variables. See [Local development](../getting-started/local-development.md).
+
+## Not implemented yet
+
+!!! warning "Not implemented yet"
+    Automated secret rotation, a secret-manager integration inside the repository, and certificate rotation procedures are not implemented. see BACKLOG

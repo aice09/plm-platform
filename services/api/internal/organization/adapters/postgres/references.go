@@ -26,7 +26,7 @@ func (s *Store) References(ctx context.Context) ([]organization.Reference, error
 		 WHERE p.status NOT IN ('CLOSED','ARCHIVED','REJECTED','CANCELLED','SPLIT','MERGED')
 		UNION ALL
 		SELECT p.id, p.owner_organization_id, d.department_id, false FROM projects p
-		  JOIN project_department_participation d ON d.project_id=p.id AND d.valid_until IS NULL
+		  JOIN project_department_participation d ON d.project_id=p.id AND (d.valid_until IS NULL OR d.valid_until > now())
 		 WHERE p.status NOT IN ('CLOSED','ARCHIVED','REJECTED','CANCELLED','SPLIT','MERGED')`)
 	if err != nil {
 		return nil, err

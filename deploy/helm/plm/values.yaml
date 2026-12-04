@@ -173,6 +173,8 @@ networkPolicy:
   dnsNamespaceSelector:
     matchLabels:
       kubernetes.io/metadata.name: kube-system
+  # Extra DNS peers, e.g. a NodeLocal DNSCache address: [{ipBlock: {cidr: 169.254.25.10/32}}]
+  dnsExtraPeers: []
   ingress:
     # Extra peers (e.g. the Emissary gateway pods) allowed to reach web / api.
     # Empty = nothing outside the release may reach them.
@@ -192,11 +194,6 @@ networkPolicy:
         - port: 443
           protocol: TCP
     talaan:
-      to: []
-      ports:
-        - port: 443
-          protocol: TCP
-    rms:
       to: []
       ports:
         - port: 443

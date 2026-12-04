@@ -21,6 +21,8 @@ import (
 	orgpg "github.com/aice09/plm-platform/services/api/internal/organization/adapters/postgres"
 	"github.com/aice09/plm-platform/services/api/internal/organization/adapters/talaan"
 	"github.com/aice09/plm-platform/services/api/internal/outbox"
+	ptpg "github.com/aice09/plm-platform/services/api/internal/participation/adapters/postgres"
+	ptapp "github.com/aice09/plm-platform/services/api/internal/participation/application"
 	"github.com/aice09/plm-platform/services/api/internal/platform/config"
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
 	ppg "github.com/aice09/plm-platform/services/api/internal/project/adapters/postgres"
@@ -34,6 +36,7 @@ type App struct {
 	Directory  organization.Directory
 	Projects   *papp.Service
 	Members    *mapp.Service
+	Department *ptapp.Service
 	Governance *gapp.Service
 	GovRepo    *gpg.Repository
 	ProjRepo   *ppg.Repository
@@ -62,14 +65,16 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	projRepo := &ppg.Repository{DB: db}
 	govRepo := &gpg.Repository{DB: db}
 	gov := &gapp.Service{UoW: db, Repo: govRepo, Policy: gapp.DefaultPolicy, Clock: clock}
+	partRepo := &ptpg.Repository{DB: db}
 	projects := &papp.Service{UoW: db, Repo: projRepo, Events: db, Codes: &ppg.Codes{DB: db}, Directory: dir,
 		Authz: az, Approvals: gov, Clock: clock, CodePrefix: codePrefix}
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, Directory: dir,
 		Authz: az, Approvals: gov, Clock: clock}
+	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Projects = projectFacts{repo: projRepo, az: az}
-	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members}
-	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Governance: gov, GovRepo: govRepo,
-		ProjRepo: projRepo, Clock: clock}
+	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts}
+	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Governance: gov,
+		GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
 
 // projectFacts adapts the project repository and policy to governance's port.
@@ -97,7 +102,7 @@ func (f projectFacts) CanRead(ctx context.Context, sub identity.Subject, id kern
 
 // HTTPHandler builds the API handler.
 func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator) http.Handler {
-	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Governance: a.Governance, GovRepo: a.GovRepo,
+	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Governance: a.Governance, GovRepo: a.GovRepo,
 		Directory: a.Directory, Chain: a.DB, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
 			"talaan": func(ctx context.Context) error {

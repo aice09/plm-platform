@@ -60,11 +60,13 @@ func (s *Service) meta(ctx context.Context, sub identity.Subject, reason string)
 }
 
 // Open creates a pending approval; callers have already authorized the request.
-// At most one pending approval per project and kind.
+// At most one pending approval per project and kind, except parallel kinds.
 func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kind, payload map[string]any, m kernel.Meta) (*domain.Approval, error) {
+	// Requests that are independent per person or department may run in parallel (see migration 0003).
+	parallel := kind == domain.KindExternalAccess || kind == domain.KindCrossOrgParticipation
 	if existing, err := s.Repo.PendingFor(ctx, projectID, kind); err != nil {
 		return nil, err
-	} else if existing != nil && kind != domain.KindExternalAccess {
+	} else if existing != nil && !parallel {
 		return nil, kernel.Errf(kernel.CodeConflict, "an approval of kind %s is already pending (%s)", kind, existing.ID)
 	}
 	a, err := domain.Request(projectID, kind, payload, s.Policy(kind), m)
