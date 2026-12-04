@@ -173,3 +173,40 @@ func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
 		t.Fatalf("failed execution must leave the approval pending: %v", st)
 	}
 }
+
+// DEP-2: a participating department cannot become the primary department, neither
+// when the change is requested nor when an approved change is executed.
+func TestParticipatingDepartmentCannotBecomePrimary(t *testing.T) {
+	e := setup(t)
+	id := newProject(e, e.token("alice", nil))
+	carol := e.token("carol", nil)
+	approver := e.token("approver", []string{"plm-approver"})
+	joinPath := "/v1/projects/" + id + "/departments"
+	changePath := "/v1/projects/" + id + "/change-requests"
+	e.dir.PutDepartment(organization.Department{ID: "dept-a3", OrgID: "org-a", Name: "QA", Active: true})
+
+	e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-a2", "purpose": "build"}), 201)
+
+	// refused at request time
+	if code := errCode(e.do(carol, "POST", changePath, map[string]any{"kind": "project.primary_department",
+		"payload": map[string]any{"department_id": "dept-a2"}, "reason": "hand over"})); code != "conflict" {
+		t.Fatalf("request to a participating department: want conflict, got %q", code)
+	}
+
+	// a department that is not yet participating can be requested; it joins before the decision
+	req := e.must(e.do(carol, "POST", changePath, map[string]any{"kind": "project.primary_department",
+		"payload": map[string]any{"department_id": "dept-a3"}, "reason": "hand over"}), 201)
+	aid := req.body["id"].(string)
+	e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-a3", "purpose": "quality"}), 201)
+
+	// refused at execution time, and the approval stays pending
+	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"})); code != "conflict" {
+		t.Fatalf("approving a change to a participating department: want conflict, got %q", code)
+	}
+	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "PENDING" {
+		t.Fatalf("failed execution must leave the approval pending: %v", st)
+	}
+	if got := e.must(e.do(carol, "GET", "/v1/projects/"+id, nil), 200); got.body["primary_department_id"] != "dept-a1" {
+		t.Fatalf("primary department must be unchanged: %v", got.body)
+	}
+}

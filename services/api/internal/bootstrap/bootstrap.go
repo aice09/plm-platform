@@ -67,7 +67,7 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	gov := &gapp.Service{UoW: db, Repo: govRepo, Policy: gapp.DefaultPolicy, Clock: clock}
 	partRepo := &ptpg.Repository{DB: db}
 	projects := &papp.Service{UoW: db, Repo: projRepo, Events: db, Codes: &ppg.Codes{DB: db}, Directory: dir,
-		Authz: az, Approvals: gov, Clock: clock, CodePrefix: codePrefix}
+		Authz: az, Approvals: gov, Participations: partRepo, Clock: clock, CodePrefix: codePrefix}
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, Directory: dir,
 		Authz: az, Approvals: gov, Clock: clock}
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
