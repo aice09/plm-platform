@@ -13,12 +13,19 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ### Security
 
-- Journal hash version 2 (SEC-6, threat model F-2, migration 0007). The hash now covers every column in an
-  unambiguous `jsonb_build_array` encoding. Version 1 joined fields with `|` and skipped NULLs, so text could
-  move between `reason` and `approval_ref` unnoticed. Several columns weren't hashed: `effective_at`,
-  `correlation_id`, `causation_id`, `correction_of` and `snapshot`. The trigger and the integrity check share
-  one SQL function. Existing events stay on version 1 and still verify. A version-1 event after a version-2
-  event counts as tampering.
+- Journal hash version 2 (SEC-6, threat model F-2, migration 0007). The hash now covers every column, plus
+  the hash version, in an unambiguous `jsonb_build_array` encoding. Version 1 joined fields with `|` and
+  skipped NULLs, so text could move between `reason` and `approval_ref` unnoticed. Version 1 also didn't hash
+  `effective_at`, `correlation_id`, `causation_id`, `correction_of` or `snapshot`. The trigger and the integrity
+  check share one SQL function. Existing events stay on version 1 and still verify. Writers can't choose
+  version 1.
+  - Detected: a change to one row or part of a chain that doesn't recompute every later hash, including
+    relabeling a single version-2 event as version 1.
+  - Not detected: a database owner who disables the triggers can rewrite and re-hash a whole chain, or relabel
+    its whole version-2 suffix as version 1. Catching that needs anchoring outside the database (AUD-2, SEC-12).
+- Journal `seq` is drawn under the per-project lock (SEC-29, migration 0007). Before, a writer waiting for
+  the lock could get a lower `seq` than the row it then linked to, so the integrity check reported a valid
+  chain as broken.
 
 ## [0.2.0] - 2026-12-05
 
