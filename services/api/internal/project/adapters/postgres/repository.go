@@ -14,7 +14,11 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/project/domain"
 )
 
-type Repository struct{ DB *database.DB }
+// Repository persists projects. Clock supplies business time for list filters.
+type Repository struct {
+	DB    *database.DB
+	Clock kernel.Clock
+}
 
 var _ application.Repository = (*Repository)(nil)
 
@@ -157,7 +161,8 @@ func (r *Repository) GetByCode(ctx context.Context, code string) (*domain.Projec
 // List pages projects by code (keyset). VisibleTo restricts to projects where
 // the user holds an effective membership or a direct responsibility.
 func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel.Page[domain.State], error) {
-	args := []any{f.Cursor, f.Limit + 1}
+	// $3 is the business "now" from the injected clock (not the database clock).
+	args := []any{f.Cursor, f.Limit + 1, r.Clock.Now()}
 	where := "p.code > $1"
 	add := func(cond string, v any) {
 		args = append(args, v)
@@ -166,7 +171,7 @@ func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel
 	if f.VisibleTo != "" {
 		add(`(p.sponsor_id=$%[1]d OR p.manager_id=$%[1]d OR p.technical_lead_id=$%[1]d OR EXISTS (
 			SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$%[1]d AND m.status='ACTIVE'
-			AND m.valid_from <= now() AND (m.valid_until IS NULL OR m.valid_until > now())))`, string(f.VisibleTo))
+			AND m.valid_from <= $3 AND (m.valid_until IS NULL OR m.valid_until > $3)))`, string(f.VisibleTo))
 	}
 	if f.Status != "" {
 		add("p.status=$%d", f.Status)
@@ -176,7 +181,7 @@ func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel
 	}
 	if f.DepartmentID != "" {
 		add(`(p.primary_department_id=$%[1]d OR EXISTS (SELECT 1 FROM project_department_participation d
-			WHERE d.project_id=p.id AND d.department_id=$%[1]d AND (d.valid_until IS NULL OR d.valid_until > now())))`, f.DepartmentID)
+			WHERE d.project_id=p.id AND d.department_id=$%[1]d AND (d.valid_until IS NULL OR d.valid_until > $3)))`, f.DepartmentID)
 	}
 	if f.Classification != "" {
 		add("p.classification=$%d", f.Classification)

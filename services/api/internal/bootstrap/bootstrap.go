@@ -62,7 +62,7 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	memRepo := &mpg.Repository{DB: db}
 	catalog := &mpg.Catalog{DB: db, TTL: 30 * time.Second}
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}
-	projRepo := &ppg.Repository{DB: db}
+	projRepo := &ppg.Repository{DB: db, Clock: clock}
 	govRepo := &gpg.Repository{DB: db}
 	gov := &gapp.Service{UoW: db, Repo: govRepo, Policy: gapp.DefaultPolicy, Clock: clock}
 	partRepo := &ptpg.Repository{DB: db}
@@ -121,5 +121,5 @@ func (a *App) Publisher(cfg config.Config, log *slog.Logger) *outbox.Publisher {
 
 // Reconcile runs one directory reconciliation pass.
 func (a *App) Reconcile(ctx context.Context) (organization.ReconcileResult, error) {
-	return organization.Reconcile(ctx, a.Directory, &orgpg.Store{DB: a.DB}, a.Clock)
+	return organization.Reconcile(ctx, a.Directory, &orgpg.Store{DB: a.DB, Clock: a.Clock}, a.Clock)
 }

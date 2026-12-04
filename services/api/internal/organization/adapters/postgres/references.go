@@ -16,7 +16,12 @@ var driftTotal = prometheus.NewCounter(prometheus.CounterOpts{Name: "plm_reconci
 
 func init() { prometheus.MustRegister(driftTotal) }
 
-type Store struct{ DB *database.DB }
+// Store reads references and records drift. Clock supplies business time for
+// the "still valid" check on participations.
+type Store struct {
+	DB    *database.DB
+	Clock kernel.Clock
+}
 
 var _ organization.ReferenceStore = (*Store)(nil)
 
@@ -26,8 +31,8 @@ func (s *Store) References(ctx context.Context) ([]organization.Reference, error
 		 WHERE p.status NOT IN ('CLOSED','ARCHIVED','REJECTED','CANCELLED','SPLIT','MERGED')
 		UNION ALL
 		SELECT p.id, p.owner_organization_id, d.department_id, false FROM projects p
-		  JOIN project_department_participation d ON d.project_id=p.id AND (d.valid_until IS NULL OR d.valid_until > now())
-		 WHERE p.status NOT IN ('CLOSED','ARCHIVED','REJECTED','CANCELLED','SPLIT','MERGED')`)
+		  JOIN project_department_participation d ON d.project_id=p.id AND (d.valid_until IS NULL OR d.valid_until > $1)
+		 WHERE p.status NOT IN ('CLOSED','ARCHIVED','REJECTED','CANCELLED','SPLIT','MERGED')`, s.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
