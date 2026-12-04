@@ -41,6 +41,8 @@ type CodeAllocator interface {
 // ApprovalRequester opens governance approvals (implemented by the governance service).
 type ApprovalRequester interface {
 	Open(ctx context.Context, projectID kernel.ID, kind gdomain.Kind, payload map[string]any, m kernel.Meta) (*gdomain.Approval, error)
+	// CancelPending withdraws the open approval of kind on the project, if there is one.
+	CancelPending(ctx context.Context, projectID kernel.ID, kind gdomain.Kind, m kernel.Meta) error
 }
 
 type ListFilter struct {
@@ -272,6 +274,9 @@ func (s *Service) Transition(ctx context.Context, sub identity.Subject, ref stri
 			_, err := s.Approvals.Open(ctx, p.ID(), gdomain.KindProjectApproval, nil, s.meta(ctx, sub, "project proposal submitted"))
 			return err
 		}
+		if a == domain.ActWithdraw { // a withdrawn proposal no longer waits for its decision
+			return s.Approvals.CancelPending(ctx, p.ID(), gdomain.KindProjectApproval, s.meta(ctx, sub, reason))
+		}
 		return nil
 	})
 }
@@ -300,6 +305,11 @@ func (s *Service) reviewAction(ctx context.Context, sub identity.Subject, ref st
 		before := p.Version()
 		if err := p.Apply(a, s.meta(ctx, sub, reason)); err != nil {
 			return err
+		}
+		if a == domain.ActReturn { // a returned proposal no longer waits for its decision
+			if err := s.Approvals.CancelPending(ctx, p.ID(), gdomain.KindProjectApproval, s.meta(ctx, sub, reason)); err != nil {
+				return err
+			}
 		}
 		if err := s.Repo.Save(ctx, p, before); err != nil {
 			return err

@@ -34,7 +34,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | DEP-1 | Participating departments, primary department invariant | PRJ-1 | tested | AC 3 (`tests/participation_test.go`) |
 | DEP-2 | Refuse a participating department as the new primary department | DEP-1 | tested | `tests/participation_test.go` (TestParticipatingDepartmentCannotBecomePrimary) |
 | DEP-3 | Refuse a second pending cross-organization request for the same department | DEP-1 | todo | Integration test |
-| GOV-5 | Withdrawn or returned proposals cancel their pending project approval (today only the requester can cancel it) | GOV-1 | todo (verify first) | Integration test |
+| GOV-5 | Withdrawn or returned proposals cancel their pending project approval (today only the requester can cancel it) | GOV-1 | tested | `tests/governance_test.go` (TestWithdrawOrReturnCancelsPendingProposalApproval) |
 | WEB-2 | Live login check: chunked session cookies, concurrent token refresh against the realm's refresh-token rotation, deep-link `callbackUrl` (same-origin only) | WEB-1, OPS-3 | todo | Manual login on n1, then a Playwright test |
 | PLT-1 | Use the injected clock instead of database `now()` in reconciliation and list filters | — | todo | Tests with an advanced clock |
 | API-1 | OpenAPI 3.1 contract kept in sync with the router by a test | PRJ-3 | tested | `tests/openapi_test.go`, Redocly lint |

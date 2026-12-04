@@ -78,7 +78,7 @@ sequenceDiagram
 
 ## Known limitations
 
-- `withdraw` and `return` leave the pending `project.approval` request open. A later submit then fails with `409`, and a later decision on the stale request fails with an invalid transition. Only the requester can cancel it (`POST /v1/approvals/{id}/cancel`). See [Approval stuck](../operations/runbooks/approval-stuck.md). Tracked as a defect; see BACKLOG.
+- `withdraw` and `return` cancel the pending `project.approval` request in the same change (status `CANCELLED`), so a later submit is accepted and a decision on the stale request is refused. The requester can also cancel a pending request directly (`POST /v1/approvals/{id}/cancel`).
 - The specification's approval matrix (section 11.6) and configurable approval policies are not implemented. Each approval needs one decision by a `plm-approver`. see BACKLOG
 
 ## Related
