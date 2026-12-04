@@ -200,12 +200,14 @@ func (r *Repository) ProjectsWithResources(ctx context.Context) ([]kernel.ID, er
 }
 
 // RecordDrift follows the directory reconciliation pattern for one project:
-// its open findings not seen in this pass are resolved. Other projects are not touched.
+// its open findings not seen in this pass are resolved. project_conflict findings are never
+// resolved here: only a person closes them. Other projects are not touched.
 func (r *Repository) RecordDrift(ctx context.Context, projectID kernel.ID, found []domain.Drift, m kernel.Meta) (int, error) {
 	n := 0
 	err := r.DB.Do(ctx, func(ctx context.Context) error {
 		q := r.DB.Q(ctx)
-		if _, err := q.Exec(ctx, `UPDATE rms_drift SET seen=false WHERE resolved_at IS NULL AND project_id=$1`, projectID); err != nil {
+		if _, err := q.Exec(ctx, `UPDATE rms_drift SET seen=false WHERE resolved_at IS NULL AND project_id=$1
+			AND kind <> 'project_conflict'`, projectID); err != nil {
 			return err
 		}
 		k, err := r.openDrift(ctx, found, m)
@@ -213,7 +215,8 @@ func (r *Repository) RecordDrift(ctx context.Context, projectID kernel.ID, found
 		if err != nil {
 			return err
 		}
-		_, err = q.Exec(ctx, `UPDATE rms_drift SET resolved_at=$2 WHERE resolved_at IS NULL AND NOT seen AND project_id=$1`,
+		_, err = q.Exec(ctx, `UPDATE rms_drift SET resolved_at=$2 WHERE resolved_at IS NULL AND NOT seen AND project_id=$1
+			AND kind <> 'project_conflict'`,
 			projectID, m.Now)
 		return err
 	})
