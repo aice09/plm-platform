@@ -41,7 +41,9 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | WEB-1 | Web app: projects, members, history, approvals (Keycloak via Auth.js) | API-1 | tested (unit; live login pending, WEB-2) | Build, lint, tests |
 | DOC-1 | MkDocs site, `mkdocs build --strict` in CI | — | tested (local strict build) | CI docs job |
 | OPS-1 | Helm chart (api, web, worker, migration Job, NetworkPolicy, monitoring) | FND-1 | implemented | lint, template, kubeconform |
-| OPS-3 | Deploy to the `plm` namespace via GitOps; smoke tests | OPS-1, IDN-1, ORG-1 | todo | Health, migrations, login, Talaan, API, UI, metrics, traces |
+| OPS-3 | Deploy to the `plm` namespace via GitOps; smoke tests | OPS-1, IDN-1, ORG-1 | deployed, verified (except a user login, OPS-7) | Health, migrations, login, Talaan, API, UI, metrics, traces |
+| OPS-6 | Registry pull token with `read:packages` for `aice09/plm-*`; then unpin pods from the control-plane node (logs reach Loki again) | OPS-3 | todo (owner) | Pods pull from GHCR on workers |
+| OPS-7 | PLM people in Talaan and matching Keycloak users; then a browser login test | OPS-3 | todo (owner) | Sign in, create a project, approve it |
 
 ## Next phases
 
