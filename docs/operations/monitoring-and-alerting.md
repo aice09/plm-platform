@@ -1,6 +1,6 @@
 # Monitoring and alerting
 
-This page lists the metrics, alerts, endpoints and log fields that the code provides. Dashboards and service-level objectives are not defined in the repository.
+This page lists the metrics, alerts, service-level objectives (SLOs), dashboard, endpoints and log fields that the code and chart provide.
 
 ## Endpoints
 
@@ -55,6 +55,50 @@ The PrometheusRule (`deploy/helm/plm/templates/prometheusrule.yaml`) defines the
 
 The `PLMAPI*` and `PLMWorker*` down alerts are rendered only when that component is enabled. Otherwise `absent()` would fire permanently.
 
+## Service-level objectives
+
+Proposed defaults, set in `monitoring.slo` (the owner has not confirmed them yet; see [Project assessment](../PROJECT_ASSESSMENT.md)). They are rendered only when the API is enabled.
+
+| SLO | Indicator | Default target | Window |
+|---|---|---|---|
+| Availability | Share of API requests that are not 5xx | `availabilityTarget` = 0.995 | 30 days |
+| Read latency | Share of `GET` requests faster than `latencyThresholdSeconds` (0.25 s) | `latencyTarget` = 0.95 | 30 days |
+
+`latencyThresholdSeconds` is a string and must be one of the histogram buckets; the schema enforces this.
+
+Recording rules (group `plm.slo`), each for the windows `5m`, `30m`, `1h` and `6h`:
+
+- `plm:api_errors:ratio_rate<window>`: 5xx share. It is 0, not empty, when there were no 5xx responses.
+- `plm:api_read_slow:ratio_rate<window>`: share of `GET` requests slower than the threshold.
+
+With no traffic in a window the ratio is `NaN`, and no alert fires.
+
+Multi-window burn-rate alerts, where the budget is `1 - target`:
+
+| Alert | Severity | Condition | For |
+|---|---|---|---|
+| `PLMAPIAvailabilityBudgetBurnFast` | critical | 1h and 5m error ratio above 14.4 × budget (budget gone in about 2 days) | 2 minutes |
+| `PLMAPIAvailabilityBudgetBurnSlow` | warning | 6h and 30m error ratio above 6 × budget (budget gone in about 5 days) | 15 minutes |
+| `PLMAPILatencyBudgetBurnFast` | critical | 1h and 5m slow-read ratio above 14.4 × budget | 2 minutes |
+| `PLMAPILatencyBudgetBurnSlow` | warning | 6h and 30m slow-read ratio above 6 × budget | 15 minutes |
+
+## Dashboard
+
+The chart ships a Grafana dashboard "PLM" (uid `plm-overview`) as a ConfigMap labelled for the Grafana sidecar (`monitoring.dashboard.labels`, default `grafana_dashboard: "1"`), in the folder set by `monitoring.dashboard.folder`.
+
+Panels:
+
+- 30-day availability and fast-read SLIs, with the error budget left for each.
+- Error and slow-read ratios.
+- Requests by route, latency p50/p95/p99, responses by status.
+- `up` for api and worker.
+- Outbox backlog and delivery.
+- Reconciliation drift.
+
+Choose the namespace with the dashboard's `namespace` variable.
+
+The sidecar only reads the namespaces it is configured for. If the release namespace is not one of them, set `monitoring.dashboard.namespace` to one that is; the ConfigMap is then created there.
+
 !!! note "Alert wording"
     The `PLMReconciliationDrift` description refers to a downstream system. The drift the metric counts is between PLM's references and the Talaan directory (see [Directory drift](runbooks/directory-drift.md)).
 
@@ -77,4 +121,4 @@ Tracing is enabled when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. The API wraps its 
 ## Not implemented yet
 
 !!! warning "Not implemented yet"
-    Grafana dashboards, service-level objectives and error budgets, alerts for failed workflows, approval backlog age, integration failures and Talaan availability, and audit-log export are not implemented. Specification section 19.6 and 34.3 list these. see BACKLOG
+    Alerts for failed workflows, approval backlog age, integration failures and Talaan availability, and audit-log export are not implemented. Specification section 19.6 and 34.3 list these. see BACKLOG

@@ -66,7 +66,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | AUD-3 | Retention and legal-hold rules (owner decision), permission-controlled export | AUD-1 | todo |
 | ORG-3 | Event-driven directory sync when Talaan offers a scoped change feed | ORG-2 | todo |
 | OPS-2 | CNPG backups to object storage and a tested restore (**needs owner approval** for a bucket and user) | OPS-3 | todo (owner) |
-| OPS-4 | SLOs, Grafana dashboard, load test | OPS-3 | todo |
+| OPS-4 | SLOs, Grafana dashboard, load test | OPS-3 | implemented (SLO rules, burn-rate alerts, dashboard; load test todo) |
 | OPS-5 | Public exposure via the tunnel (**owner decision**) | OPS-3 | todo (owner) |
 | DOC-2 | Documentation hosting decision (private repo: Pages unavailable on the plan; Backstage TechDocs?) | DOC-1 | todo (owner) |
 | SEC-1 | Threat model: transfer, ownership change, role escalation, cross-organization exposure | TRF-1 | todo |

@@ -48,6 +48,44 @@ spec:
           annotations:
             summary: PLM API p95 latency above threshold
             description: p95 request latency has stayed above {{ $a.apiP95LatencySeconds }}s for 10 minutes.
+    {{- if .Values.monitoring.slo.enabled }}
+    {{- $slo := .Values.monitoring.slo }}
+    {{- $sel := printf "job=\"api\",namespace=\"%s\"" $ns }}
+    - name: plm.slo
+      rules:
+        {{- range list "5m" "30m" "1h" "6h" }}
+        - record: plm:api_errors:ratio_rate{{ . }}
+          expr: |
+            (sum(rate(plm_http_requests_total{ {{- $sel -}} ,code=~"5.."}[{{ . }}])) or vector(0))
+              / sum(rate(plm_http_requests_total{ {{- $sel -}} }[{{ . }}]))
+        - record: plm:api_read_slow:ratio_rate{{ . }}
+          expr: |
+            1 - sum(rate(plm_http_request_duration_seconds_bucket{ {{- $sel -}} ,method="GET",le="{{ $slo.latencyThresholdSeconds }}"}[{{ . }}]))
+              / sum(rate(plm_http_request_duration_seconds_count{ {{- $sel -}} ,method="GET"}[{{ . }}]))
+        {{- end }}
+        {{- $budgets := dict "Availability" (subf 1.0 $slo.availabilityTarget) "Latency" (subf 1.0 $slo.latencyTarget) }}
+        {{- $series := dict "Availability" "plm:api_errors:ratio_rate" "Latency" "plm:api_read_slow:ratio_rate" }}
+        {{- range $name := list "Availability" "Latency" }}
+        {{- $b := get $budgets $name }}
+        {{- $r := get $series $name }}
+        - alert: PLMAPI{{ $name }}BudgetBurnFast
+          expr: {{ $r }}1h > {{ mulf 14.4 $b | printf "%.4g" }} and {{ $r }}5m > {{ mulf 14.4 $b | printf "%.4g" }}
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: PLM API {{ lower $name }} error budget burning fast
+            description: At this rate the 30-day {{ lower $name }} error budget is gone in about 2 days.
+        - alert: PLMAPI{{ $name }}BudgetBurnSlow
+          expr: {{ $r }}6h > {{ mulf 6 $b | printf "%.4g" }} and {{ $r }}30m > {{ mulf 6 $b | printf "%.4g" }}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: PLM API {{ lower $name }} error budget burning
+            description: At this rate the 30-day {{ lower $name }} error budget is gone in about 5 days.
+        {{- end }}
+    {{- end }}
     {{- end }}
     {{- if .Values.worker.enabled }}
     - name: plm.worker

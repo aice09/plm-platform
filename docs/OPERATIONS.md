@@ -36,7 +36,6 @@ infrastructure repository.
 
 - No database backups yet: object storage needs owner approval (BACKLOG OPS-2). Take a `pg_dump`
   before risky releases.
-- No SLOs or dashboard yet (BACKLOG OPS-4). Alerts ship with the chart's PrometheusRule.
 - OIDC discovery and token validation reach Keycloak through its public hostname, so the API egress
   allows Cloudflare's published IPv4 ranges on port 443.
 - **Images are imported, not pulled.** The cluster's pull token cannot read these GHCR packages, so the
