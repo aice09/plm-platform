@@ -90,7 +90,8 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `POST /v1/projects/{ref}/reject` | Reject the pending proposal. Requires `reason`. |
 | `POST /v1/projects/{ref}/responsibilities` | Hand over `sponsor`, `manager` or `technical_lead`: body `{"responsibility", "user_id", "reason"}` |
 | `POST /v1/projects/{ref}/freeze` | Place a governance freeze. Body `{"reason"}`. Approvers and admins only. |
-| `POST /v1/projects/{ref}/change-requests` | Open a governed change: body `{"kind", "payload", "reason"}`. Returns `201` with the approval. |
+| `POST /v1/projects/{ref}/change-requests` | Open a governed change: body `{"kind", "payload", "reason"}`. Returns `201` with the approval. Lineage kinds `project.split`, `project.merge` and `project.spin_off` are described in [Lineage](../workflows/lineage.md). |
+| `GET /v1/projects/{ref}/lineage` | Lineage graph: ancestors and descendants. Query: `depth` (default 3, at most 10). Only projects the caller can read are included. |
 | `GET /v1/projects/{ref}/members` | Members. Query: `at` (effective at an instant), `include_ended=true`. |
 | `POST /v1/projects/{ref}/members` | Add a member: body `user_id`, `role`, optional `valid_from`, `valid_until`, `sponsor_id`, `justification`, `reason`. `201` for internal users, `202` with an approval for external users. |
 | `DELETE /v1/projects/{ref}/members/{id}` | End a membership. Reason in the query string: `?reason=...` (required). |

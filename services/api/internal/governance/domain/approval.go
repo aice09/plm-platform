@@ -37,10 +37,46 @@ const (
 	KindCrossOrgParticipation Kind = "participation.cross_org"    // payload: department and validity of a cross-organization join
 	KindBudgetChange          Kind = "finance.budget_change"      // payload: proposed budget amount and impact assessment
 	KindCostAllocation        Kind = "finance.cost_allocation"    // payload: cost center lines totalling 100%
+	KindSplit                 Kind = "project.split"              // payload: child_ids; the project is the source (spec 12)
+	KindMerge                 Kind = "project.merge"              // payload: predecessor_ids; the project is the survivor
+	KindSpinOff               Kind = "project.spin_off"           // payload: child_ids (one); the project is the parent
 )
 
 var Kinds = []Kind{KindProjectApproval, KindReinstate, KindClose, KindReopen, KindPrimaryDepartment,
-	KindClassification, KindUnfreeze, KindExternalAccess, KindCrossOrgParticipation, KindBudgetChange, KindCostAllocation}
+	KindClassification, KindUnfreeze, KindExternalAccess, KindCrossOrgParticipation, KindBudgetChange, KindCostAllocation,
+	KindSplit, KindMerge, KindSpinOff}
+
+// ProjectIDsKey is the payload key that lists every project a change involves, the anchor included.
+// Approvals of lineage kinds set it, so the other projects see the pending change and decide under SoD.
+const ProjectIDsKey = "project_ids"
+
+// IsLineage reports whether k changes project lineage (spec section 12). Such approvals involve several projects.
+func IsLineage(k Kind) bool { return k == KindSplit || k == KindMerge || k == KindSpinOff }
+
+// InvolvedProjectIDs returns the projects named by a payload under ProjectIDsKey, accepting both the
+// in-memory form ([]string) and the form loaded from JSON ([]any). Malformed entries are skipped:
+// the application validated them when the approval was opened.
+func InvolvedProjectIDs(payload map[string]any) []kernel.ID {
+	var out []kernel.ID
+	add := func(v any) {
+		if s, ok := v.(string); ok {
+			if id, err := kernel.ParseID(s); err == nil {
+				out = append(out, id)
+			}
+		}
+	}
+	switch v := payload[ProjectIDsKey].(type) {
+	case []string:
+		for _, s := range v {
+			add(s)
+		}
+	case []any:
+		for _, s := range v {
+			add(s)
+		}
+	}
+	return out
+}
 
 // Limits of a policy. The steps of one approval are sequential.
 const (

@@ -31,6 +31,7 @@ erDiagram
 | `project_department_participation` | Participating departments with effective period. | Written by the join and leave endpoints | Project list filter, reconciliation |
 | `approvals` | Approval requests and decisions. One pending approval per project and kind, except `membership.external_access`. A decider may not equal the requester (check constraint). | Governance repository | Approval queue and detail |
 | `project_events` | Append-only journal, hash-chained per project. Snapshots are stored on project events. | `platform/database` (`Append`) | History, point-in-time reads, integrity check |
+| `project_lineage` | Lineage links from approved split, merge and spin-off changes (`SPLIT_FROM`, `MERGED_INTO`, `SPUN_OFF_FROM`). Each names an ancestor, a descendant and the approval that made it. Append-only. | Project repository (lineage store) | Lineage graph |
 | `outbox` | One row per journal event, with delivery state and retry data. | `platform/database` (`Append`) | Outbox publisher in the worker |
 | `idempotency_keys` | Stored responses for `Idempotency-Key` requests, per subject. | HTTP transport | HTTP transport |
 | `identity_links` | Maps `(issuer, subject)` to a Talaan user ID. | OIDC adapter | OIDC adapter |
@@ -53,6 +54,7 @@ Tables marked "No code yet" exist so later work can build on them. They carry no
 | Project code and ID are immutable | `BEFORE UPDATE` trigger on `projects` |
 | Provenance is immutable except the first approval | `BEFORE UPDATE` trigger on `project_origins` |
 | Journal rows are never updated, deleted or truncated | Triggers on `project_events` |
+| Lineage links are never updated, deleted or truncated | Triggers on `project_lineage` |
 | Journal rows form a hash chain per project | Insert trigger computes `hash` with `plm_event_hash` over the previous hash and every column, under a per-project advisory lock. `VerifyChain` calls the same function. New rows use `hash_version` 2, a `jsonb_build_array` encoding. Rows from before migration 0007 keep version 1, the older `concat_ws('\|')` encoding over fewer columns. `seq` is drawn under the lock, so it follows chain order (SEC-29). `VerifyChain` catches a change to one row, or to part of a chain, that doesn't recompute every later hash, including a single row relabeled to version 1. It doesn't catch a database owner who rewrites and re-hashes a whole chain; that needs external anchoring (AUD-2, SEC-12) |
 | One role per person per project at any instant | Exclusion constraint on `project_members` |
 | One open owner period per project | Partial unique index on `project_ownership_history` |

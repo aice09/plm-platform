@@ -16,7 +16,7 @@ The implementation covers the first vertical slices of the specification:
 - A transactional outbox delivered as signed webhooks.
 - Directory reconciliation that records department drift without rewriting ownership.
 
-Not implemented yet: finance and budgets, a real RMS adapter and resource approval (the port and mock exist, see [Resource management](architecture/rms.md)), project transfer, lineage (split, merge, spin-off), a real data sharing adapter (the port, its fake and external grant revalidation exist, see [Integrations](architecture/integrations.md#data-sharing)), a durable workflow engine, and the multi-step approval matrix. Each page that depends on these carries a "Not implemented yet" notice.
+Not implemented yet: finance and budgets, a real RMS adapter and resource approval (the port and mock exist, see [Resource management](architecture/rms.md)), project transfer, a real data sharing adapter (the port, its fake and external grant revalidation exist, see [Integrations](architecture/integrations.md#data-sharing)), a durable workflow engine, and the multi-step approval matrix. Each page that depends on these carries a "Not implemented yet" notice.
 
 ## Read by role
 

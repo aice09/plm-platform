@@ -23,6 +23,10 @@ type Repository interface {
 	List(ctx context.Context, f ListFilter) (kernel.Page[domain.Approval], error)
 	// PendingFor reports an open approval of kind on the project, if any.
 	PendingFor(ctx context.Context, projectID kernel.ID, kind domain.Kind) (*domain.Approval, error)
+	// PendingInvolving reports an open approval on any of the projects, as its project or among its involved projects.
+	PendingInvolving(ctx context.Context, ids []kernel.ID) (*domain.Approval, error)
+	// PendingLineageOn reports an open lineage approval that involves the project, if any.
+	PendingLineageOn(ctx context.Context, id kernel.ID) (*domain.Approval, error)
 }
 
 type ListFilter struct {
@@ -98,6 +102,21 @@ func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kin
 	} else if existing != nil && !parallel {
 		return nil, kernel.Errf(kernel.CodeConflict, "an approval of kind %s is already pending (%s)", kind, existing.ID)
 	}
+	// A lineage change and an open change on any project it involves would decide each other's outcome:
+	// a split or merge ends the source's life, so the two cannot both stand. Refused both ways.
+	if domain.IsLineage(kind) {
+		ids := append(domain.InvolvedProjectIDs(payload), projectID)
+		if other, err := s.Repo.PendingInvolving(ctx, ids); err != nil {
+			return nil, err
+		} else if other != nil {
+			return nil, kernel.Errf(kernel.CodeConflict, "a pending approval (%s, %s) involves one of these projects", other.Kind, other.ID)
+		}
+	}
+	if other, err := s.Repo.PendingLineageOn(ctx, projectID); err != nil {
+		return nil, err
+	} else if other != nil {
+		return nil, kernel.Errf(kernel.CodeConflict, "a lineage change (%s) involving this project is pending", other.ID)
+	}
 	if kind == domain.KindCrossOrgParticipation {
 		dup, err := s.pendingForDepartment(ctx, projectID, kind, payload["department_id"])
 		if err != nil {
@@ -166,8 +185,20 @@ func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID
 		if err != nil {
 			return err
 		}
-		// Checked at every step: RequiredRole is the role of the current step.
-		if err := authz.CanDecideApproval(sub, a.RequiredRole, a.RequestedBy, p.Origin.InitiatorID, subjectOf(a)); err != nil {
+		// Checked at every step: RequiredRole is the role of the current step. A lineage change involves
+		// more projects, and the initiator of each of them is a party to it.
+		excluded := []kernel.ExternalRef{a.RequestedBy, p.Origin.InitiatorID, subjectOf(a)}
+		for _, id := range domain.InvolvedProjectIDs(a.Payload) {
+			if id == a.ProjectID {
+				continue
+			}
+			other, err := s.Projects.State(ctx, id)
+			if err != nil {
+				return err
+			}
+			excluded = append(excluded, other.Origin.InitiatorID)
+		}
+		if err := authz.CanDecideApproval(sub, a.RequiredRole, excluded...); err != nil {
 			return err
 		}
 		before := a.Version

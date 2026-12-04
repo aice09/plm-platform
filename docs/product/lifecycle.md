@@ -4,7 +4,7 @@ The lifecycle is implemented as a transition table in `services/api/internal/pro
 
 ## State diagram
 
-Labels show the action name. `(approval)` means the transition needs an approval reference. `(reason)` means a non-empty reason is required. `(lineage)` marks transitions that only the lineage workflow may perform; that workflow is not implemented, so those edges cannot be taken today.
+Labels show the action name. `(approval)` means the transition needs an approval reference. `(reason)` means a non-empty reason is required. `(lineage)` marks transitions that only the lineage workflow may perform. A split marks its source `SPLIT`, and a merge marks each predecessor `MERGED`. Both happen only as the approved execution of a `project.split` or `project.merge` change request (see [Lineage](../workflows/lineage.md)).
 
 ```mermaid
 stateDiagram-v2
@@ -73,7 +73,7 @@ Who may call an action follows the project roles. `lifecycle` means the caller n
 | `reopen` | CLOSED | ACTIVE | change request `project.reopen` | yes | yes |
 | `archive` | CLOSED, REJECTED or CANCELLED | ARCHIVED | lifecycle | no | no |
 | `cancel` | any state before CLOSING | CANCELLED | lifecycle | no | yes |
-| `mark_split`, `mark_merged` | ACTIVE, ON_HOLD or SUSPENDED | SPLIT or MERGED | lineage workflow only | yes | yes |
+| `mark_split`, `mark_merged` | ACTIVE, ON_HOLD or SUSPENDED | SPLIT or MERGED | change request `project.split` or `project.merge` (lineage workflow only) | yes | yes |
 
 Notes that come from the code:
 

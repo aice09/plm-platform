@@ -82,7 +82,7 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	rms := &rmsapp.Service{UoW: db, Repo: &rmspg.Repository{DB: db}, Projects: projRepo, Authz: az, Clock: clock}
 	projects := &papp.Service{UoW: db, Repo: projRepo, Events: db, Codes: &ppg.Codes{DB: db}, Directory: dir,
 		Authz: az, Approvals: gov, Participations: partRepo, Catalog: &ppg.Catalog{DB: db}, Audit: db,
-		Clock: clock, CodePrefix: codePrefix, Journal: db,
+		Clock: clock, CodePrefix: codePrefix, Journal: db, LineageRepo: &ppg.Lineage{DB: db},
 		Closure: closureFacts{members: memRepo, rms: rms, rmsRepo: rms.Repo, gov: govRepo}}
 	// Data Sharing revalidates external grants; the port stays nil (no notices are sent) until ConnectDataSharing.
 	sharing := &sharingapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, Directory: dir,

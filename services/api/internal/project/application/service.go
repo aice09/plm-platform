@@ -77,6 +77,7 @@ type Service struct {
 	CodePrefix     string
 	Closure        ClosureSources
 	Journal        Journal
+	LineageRepo    LineageStore
 }
 
 // View is a project with what the caller may do with it.
@@ -364,6 +365,9 @@ func (s *Service) RequestChange(ctx context.Context, sub identity.Subject, ref s
 	if kind == gdomain.KindProjectApproval || kind == gdomain.KindExternalAccess {
 		return nil, kernel.Errf(kernel.CodeValidation, "%s approvals are opened by their own workflow", kind)
 	}
+	if gdomain.IsLineage(kind) {
+		return s.requestLineage(ctx, sub, ref, kind, payload, reason)
+	}
 	if kind == gdomain.KindClose {
 		if err := s.refuseClosure(ctx, sub, ref, reason); err != nil {
 			return nil, err
@@ -399,6 +403,9 @@ func (s *Service) precheck(ctx context.Context, p *domain.Project, kind gdomain.
 
 // ExecuteApproval applies an approved project change (registered as a governance executor).
 func (s *Service) ExecuteApproval(ctx context.Context, a *gdomain.Approval, m kernel.Meta) error {
+	if gdomain.IsLineage(a.Kind) {
+		return s.executeLineage(ctx, a, m)
+	}
 	p, err := s.Repo.Get(ctx, a.ProjectID)
 	if err != nil {
 		return err

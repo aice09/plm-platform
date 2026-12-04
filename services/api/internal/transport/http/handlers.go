@@ -62,6 +62,7 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("GET /v1/projects/{ref}/cost-allocations", a(h.costAllocations))
 	mux.HandleFunc("POST /v1/projects/{ref}/cost-allocation-requests", a(h.requestCostAllocation))
 	mux.HandleFunc("GET /v1/projects/{ref}/closure-checklist", a(h.closureChecklist))
+	mux.HandleFunc("GET /v1/projects/{ref}/lineage", a(h.lineage))
 	mux.HandleFunc("GET /v1/projects/{ref}/history", a(h.history))
 	mux.HandleFunc("GET /v1/projects/{ref}/history/at", a(h.historyAt))
 	mux.HandleFunc("GET /v1/projects/{ref}/integrity", a(h.integrity))
@@ -486,6 +487,24 @@ func (h *Handlers) closureChecklist(w http.ResponseWriter, r *http.Request, sub 
 		return err
 	}
 	writeJSON(w, 200, c)
+	return nil
+}
+
+// lineage returns the ancestors and descendants of a project (spec section 12). depth defaults to 3 and is capped.
+func (h *Handlers) lineage(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	depth := 0
+	if q := r.URL.Query().Get("depth"); q != "" {
+		d, err := strconv.Atoi(q)
+		if err != nil {
+			return kernel.Errf(kernel.CodeValidation, "depth must be an integer")
+		}
+		depth = d
+	}
+	g, err := h.Projects.Lineage(r.Context(), sub, r.PathValue("ref"), depth)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, g)
 	return nil
 }
 
