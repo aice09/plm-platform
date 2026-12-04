@@ -24,7 +24,11 @@ None of these is reachable without authentication.
   reason, approval_ref and payload, but not `effective_at`, `snapshot`, `schema_version`, `correlation_id`,
   `causation_id` or `correction_of`. Someone able to bypass the append-only triggers (database-owner access)
   could change those columns without `GET /integrity` noticing. This is a detection gap, not a remote path.
-  Fix: SEC-6, SEC-7.
+  The encoding is weak too: both hash `concat_ws('|', …)`. The `|` separator isn't escaped, so text can move
+  between `reason`, `approval_ref` and `payload` without changing the hash, and `concat_ws` skips NULLs, so
+  field positions are ambiguous. Fix: SEC-6 (a canonical `jsonb_build_array(...)::text` encoding over every
+  column, a `hash_version` with old rows kept on v1, one shared SQL function used by both the trigger and
+  `VerifyChain`, and tamper tests including the `|` shift), and SEC-7.
 - **F-3 (Medium, conditional). Approval decisions and the approval queue ignore relationship and
   classification.** `authz.CanDecideApproval` checks only that the subject is active and holds the platform
   role; `governance` `Decide` and `List` don't check project readability. An external identity that held the

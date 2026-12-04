@@ -72,11 +72,11 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | OPS-5 | Public exposure via the tunnel (**owner decision**) | OPS-3 | todo (owner) |
 | DOC-2 | Documentation hosting decision (private repo: Pages unavailable on the plan; Backstage TechDocs?) | DOC-1 | todo (owner) |
 | SEC-1 | Threat model: transfer, ownership change, role escalation, cross-organization exposure | — | implemented ([threat model](architecture/threat-model.md)) |
-| SEC-2 | Membership role ceiling: grant only roles within your own permissions; only owners grant `owner`; no self-grant (F-1) | — | todo |
-| SEC-3 | Approval eligibility: INTERNAL relationship and project readability to decide or see a queue row; SoD also excludes the change's subject (F-3) | GOV-2 | todo |
+| SEC-2 | Membership role ceiling: grant only roles within your own permissions; only owners grant `owner`; no self-grant; checked at request and again when an approval executes the change (F-1) | — | todo |
+| SEC-3 | Approval eligibility: INTERNAL relationship and project readability, inside `CanDecideApproval` so every matrix step checks it, and the same filter in approval Get and List; SoD also excludes the change's subject (F-3) | GOV-2 | todo |
 | SEC-4 | Transfer executor verifies the approval aggregate (kind, status, project, payload, version, single use) and revalidates the receiving org and department | TRF-1 | todo |
 | SEC-5 | Transfer SoD: decisions by the current and the receiving organization's owners, requester excluded | TRF-1 | todo |
-| SEC-6 | Journal hash covers every column, with `hash_version`; `VerifyChain` matches; per-column mutation tests (F-2) | — | todo |
+| SEC-6 | Journal hash: canonical `jsonb_build_array` encoding over every column, `hash_version`, one shared SQL function for trigger and `VerifyChain`, tamper tests incl. separator shift (F-2) | — | todo |
 | SEC-7 | Database role split: migrator role for the Job only, app role without DDL, TRUNCATE or trigger rights, separate secrets | — | todo |
 | SEC-8 | Access audit for sensitive reads and exports (spec §20.11) | — | todo |
 | SEC-9 | Cross-organization participation and transfer need the receiving organization's owner | SEC-3 | todo |
