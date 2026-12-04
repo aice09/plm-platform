@@ -138,6 +138,28 @@ func TestDepartmentParticipationAccessAndFreeze(t *testing.T) {
 	e.must(e.do(carol, "GET", joinPath, nil), 200)
 }
 
+// DEP-3: one pending cross-organization request per department and project. The
+// request is allowed again once the pending one is decided.
+func TestSinglePendingCrossOrgRequestPerDepartment(t *testing.T) {
+	e := setup(t)
+	id := newProject(e, e.token("alice", nil))
+	carol := e.token("carol", nil)
+	approver := e.token("approver", []string{"plm-approver"})
+	joinPath := "/v1/projects/" + id + "/departments"
+
+	first := e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "lab tests"}), 202)
+	e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "again"}), 409)
+
+	// other cross-organization departments may still be pending together
+	e.dir.PutDepartment(organization.Department{ID: "dept-b2", OrgID: "org-b", Name: "Field", Active: true})
+	e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b2", "purpose": "field tests"}), 202)
+
+	// once the pending request is rejected, a new one for the department is accepted
+	aid := first.body["approval"].(map[string]any)["id"].(string)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "reject", "reason": "not now"}), 200)
+	e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "retry"}), 202)
+}
+
 // Review fixes: a bounded participation can end early, Leave picks the current
 // period when a later one is booked, and an approved cross-org join re-checks the freeze.
 func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
