@@ -105,6 +105,8 @@ Because the topic prefix is the same for every event, subscribers filter on the 
 RMS provisions resources and owns quota, capacity and allocation status. PLM only requests resources and
 keeps references and a read-only projection (spec sections 10 and 18.3). Decision record: ADR-0016.
 
+RMS is built as a separate project. It connects to PLM as a driven adapter behind this port, the same way Talaan does behind the directory port. PLM does not change shape when RMS arrives: only a new adapter and its configuration (BACKLOG RMS-4).
+
 **Status.** The port and an in-memory mock exist (`services/api/internal/rms/application/ports.go`,
 `services/api/internal/rms/adapters/mock`). There is no real adapter: RMS does not exist in the target
 environment. `PLM_RMS_MODE` selects the adapter. `disabled` (the default) answers every resource endpoint
