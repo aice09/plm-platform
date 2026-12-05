@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-05
+
 ### Added
 
 - Helm: `web.lan.externalTrafficPolicy` (`Cluster` or `Local`; unset keeps the Kubernetes default). `Local` keeps the
