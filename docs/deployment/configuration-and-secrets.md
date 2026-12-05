@@ -42,6 +42,7 @@ Requirements that follow from the code:
 
 - `PLM_OUTBOX_SIGNING_SECRET` must be at least 32 bytes when webhook URLs are configured. The worker refuses to start otherwise. The chart always injects the variable, so the Secret must contain the key even when no webhooks are set.
 - `PLM_DATABASE_URL` is a PostgreSQL connection string. It contains the database password. Store it only in the Secret.
+- The API derives the approval queue cursor key from that password (SEC-33), so `plm serve` refuses a URL without one. Rotating the database password makes the queue cursors handed out before the rotation invalid (`422`); the queue then restarts from its first page.
 - The chart injects `PLM_TALAAN_PASSWORD` only in `http` mode.
 
 ## How the chart refers to secrets

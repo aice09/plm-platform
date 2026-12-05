@@ -15,7 +15,8 @@ import (
 func limitedEnv(t *testing.T, e *env, burst int) *env {
 	t.Helper()
 	lim := transport.NewRateLimiter(0.001, burst)
-	srv := httptest.NewServer(e.app.HTTPHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), e.auth, lim))
+	cursors, _ := transport.NewCursorCodec("postgres://plm:test-only@localhost/plm")
+	srv := httptest.NewServer(e.app.HTTPHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), e.auth, lim, cursors))
 	t.Cleanup(srv.Close)
 	limited := *e
 	limited.srv = srv
