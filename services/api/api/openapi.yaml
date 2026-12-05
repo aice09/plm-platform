@@ -1428,7 +1428,7 @@ paths:
     post:
       tags: [Administration]
       operationId: requestDirectorySync
-      summary: Ask the worker to sync the directory now (ADR-0021). The request is recorded as a run in status REQUESTED. The worker claims it on its next check (within about 15 seconds), and the run's status then moves on through RUNNING to SUCCEEDED or FAILED (see the sync runs). If a request is already waiting, its id is returned. No reason is required, because triggering a sync changes no configuration. Platform administrators only.
+      summary: Ask the worker to sync the directory now (ADR-0021). The request is recorded as a run in status REQUESTED. The worker claims it on its next check (within about 15 seconds), and the run's status then moves on through RUNNING to SUCCEEDED or FAILED (see the sync runs). If a request is already waiting, its id is returned. No reason is required, because triggering a sync changes no configuration. Refused with 409 when the directory source is local (PLM-managed), because no run would serve it. Platform administrators only.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       responses:
@@ -1450,6 +1450,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "403":
           $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
         "503":
           $ref: '#/components/responses/Unavailable'
   /v1/admin/directory/sync-runs:

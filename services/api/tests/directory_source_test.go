@@ -174,6 +174,7 @@ func TestDirectorySourceLocalModeAndNoKey(t *testing.T) {
 	if run, err := e.app.DirectorySync.Run(context.Background()); !errors.Is(err, application.ErrLocalMode) {
 		t.Fatalf("local run: %+v %v", run, err)
 	}
+	e.must(e.do(admin, "POST", "/v1/admin/directory/sync", nil), 409)
 	if n := rowCount(t, e, "SELECT count(*) FROM directory_sync_runs"); n != 0 {
 		t.Fatalf("local mode recorded %d runs", n)
 	}

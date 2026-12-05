@@ -120,6 +120,18 @@ func (s *SyncService) Request(ctx context.Context, sub identity.Subject) (kernel
 	if err := authz.CanAdminister(sub); err != nil {
 		return kernel.ID{}, err
 	}
+	// In local mode no run would ever serve the request, so it is refused instead of left waiting.
+	if lm, ok := s.Sources.(interface {
+		LocalMode(context.Context) (bool, error)
+	}); ok {
+		local, err := lm.LocalMode(ctx)
+		if err != nil {
+			return kernel.ID{}, err
+		}
+		if local {
+			return kernel.ID{}, kernel.Errf(kernel.CodeConflict, "the directory is managed in PLM (local mode): there is nothing to sync")
+		}
+	}
 	return s.Store.Request(ctx, s.Clock.Now())
 }
 

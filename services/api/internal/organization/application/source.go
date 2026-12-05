@@ -68,6 +68,15 @@ type StoredSource struct {
 
 var _ SourceProvider = (*StoredSource)(nil)
 
+// LocalMode reports whether the stored source is PLM-managed.
+func (p *StoredSource) LocalMode(ctx context.Context) (bool, error) {
+	r, err := p.Store.Read(ctx, false)
+	if err != nil {
+		return false, err
+	}
+	return r != nil && r.Mode == ModeLocal, nil
+}
+
 // Select returns the source for one run. A stored secret that cannot be opened is an internal failure of the run.
 func (p *StoredSource) Select(ctx context.Context) (SyncSource, error) {
 	r, err := p.Store.Read(ctx, false)
