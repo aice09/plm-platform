@@ -1,21 +1,27 @@
 package tests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	oapp "github.com/aice09/plm-platform/services/api/internal/organization/application"
 )
 
 // ORG-5 (ADR-0021): local administration of organizations, departments and users.
 
-// switchSource sets the stored directory source; the cutover gate rechecks within 30 s.
+// switchSource sets the stored directory source; the cutover gate rechecks within 30 s. A switch to local needs
+// the administrator in the tables (ORG-5), so a sync runs first, while the deploy-time source is still the source.
 func switchSource(t *testing.T, e *env, mode string) {
 	t.Helper()
 	admin := e.token("alice", []string{"plm-admin"})
 	body := map[string]any{"mode": mode, "reason": "test source switch"}
 	if mode == "ldap" {
 		body = ldapBody(t, closedLDAPURL(t), bindSecret)
+	} else if run, err := e.app.DirectorySync.Run(context.Background()); err != nil || run.Status != oapp.StatusSucceeded {
+		t.Fatalf("sync before the switch: %+v %v", run, err)
 	}
 	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", body), 200)
 	e.clock.Advance(30 * time.Second)
@@ -99,6 +105,8 @@ func TestLocalDirectoryDeactivationAndUsernames(t *testing.T) {
 	switchSource(t, e, "local")
 	org := e.must(e.do(admin, "POST", "/v1/admin/directory/organizations", map[string]any{"name": "Gamma", "reason": "r"}), 201)
 	orgID := org.body["id"].(string)
+	// The flag is required: an update without it must not deactivate the organization.
+	e.must(e.do(admin, "PUT", "/v1/admin/directory/organizations/"+orgID, map[string]any{"name": "Gamma", "reason": "r"}), 422)
 	dept := e.must(e.do(admin, "POST", "/v1/admin/directory/departments", map[string]any{"organization_id": orgID, "name": "Labs", "reason": "r"}), 201)
 	deptID := dept.body["id"].(string)
 	gina := e.must(e.do(admin, "POST", "/v1/admin/directory/users", map[string]any{"username": "gina", "display_name": "Gina",
@@ -185,17 +193,30 @@ func TestLocalDirectoryRefusedInLDAPMode(t *testing.T) {
 	}
 }
 
-// Before a switch to local the cutover answers from the source; after it, from the tables, with no sync ever
-// run. The tables hold none of the source's users, so a user the source knows is unknown until it is created here.
+// In local mode the tables answer: a change in the source after the synced copy is not read.
 func TestLocalModeCutoverReadsTables(t *testing.T) {
 	e := setup(t)
 	alice := e.token("alice", nil)
-	if got := e.must(e.do(alice, "GET", "/v1/directory/users/u-bob", nil), 200); got.body["display_name"] != "bob" {
-		t.Fatalf("before the switch the source answers: %v", got.body)
-	}
 	switchSource(t, e, "local")
-	e.must(e.do(alice, "GET", "/v1/directory/users/u-bob", nil), 404)
-	if n := rowCount(t, e, "SELECT count(*) FROM directory_sync_runs"); n != 0 {
-		t.Fatal("local mode recorded a sync run")
+	bob := e.dir.Users["u-bob"]
+	bob.DisplayName = "Robert Source"
+	e.dir.Users["u-bob"] = bob
+	if got := e.must(e.do(alice, "GET", "/v1/directory/users/u-bob", nil), 200); got.body["display_name"] != "bob" {
+		t.Fatalf("local mode must read the tables, not the source: %v", got.body)
 	}
+}
+
+// A switch to local needs the administrator as an active row of the tables. On a never-synced install the switch is
+// refused, so nothing is locked out; after a sync it is accepted.
+func TestLocalSwitchNeedsTheAdministratorInTheTables(t *testing.T) {
+	e := setup(t)
+	admin := e.token("alice", []string{"plm-admin"})
+	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", map[string]any{"mode": "local", "reason": "r"}), 409)
+	if n := rowCount(t, e, "SELECT count(*) FROM directory_source"); n != 0 {
+		t.Fatalf("a refused switch stored a source (%d rows)", n)
+	}
+	if run, err := e.app.DirectorySync.Run(context.Background()); err != nil || run.Status != oapp.StatusSucceeded {
+		t.Fatalf("sync: %+v %v", run, err)
+	}
+	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", map[string]any{"mode": "local", "reason": "r"}), 200)
 }

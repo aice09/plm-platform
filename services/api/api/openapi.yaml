@@ -1515,7 +1515,7 @@ paths:
     put:
       tags: [Administration]
       operationId: setDirectorySource
-      summary: Replace the directory source (ADR-0021). In mode ldap, url (ldaps:// only), bind_dn, base_dn and ca_pem are required, and a bind password must be stored. The bind_password field is write-only; omitted keeps the stored one, and an empty value is refused. The password is sealed under PLM_SECRETS_KEY; the request answers 409 when ldap mode is asked for without that key. Switching to local keeps every stored field, and switching back runs a sync that matches by ID. Platform administrators only. Requires a reason. Audited in admin_audit as directory_source.set, with the password recorded only as "set" or "unchanged".
+      summary: Replace the directory source (ADR-0021). In mode ldap, url (ldaps:// only), bind_dn, base_dn and ca_pem are required, and a bind password must be stored. The bind_password field is write-only; omitted keeps the stored one, and an empty value is refused. The password is sealed under PLM_SECRETS_KEY; the request answers 409 when ldap mode is asked for without that key. Switching to local keeps every stored field, and switching back runs a sync that matches by ID. A switch to local answers 409 unless the caller is an active row of the directory tables, so run a sync before the first switch. Platform administrators only. Requires a reason. Audited in admin_audit as directory_source.set, with the password recorded only as "set" or "unchanged".
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:

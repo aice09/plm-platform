@@ -100,8 +100,9 @@ func Wire(db *database.DB, source organization.Directory, clock kernel.Clock, co
 	dir := &oapp.Cutover{Source: source, Tables: tables, Succeeded: tables.HasSucceeded, Local: stored.LocalMode,
 		Clock: clock, Recheck: 30 * time.Second}
 	dirSync := &oapp.SyncService{Store: syncStore, Source: source, Sources: stored, Clock: clock}
-	dirSource := &oapp.SourceService{UoW: db, Store: sourceStore, Sealer: disabled, Audit: db, Clock: clock}
-	dirLocal := &oapp.LocalService{UoW: db, Store: &orgpg.Local{DB: db}, Sources: sourceStore, Audit: db, Clock: clock}
+	localStore := &orgpg.Local{DB: db}
+	dirSource := &oapp.SourceService{UoW: db, Store: sourceStore, Sealer: disabled, Audit: db, Clock: clock, Tables: localStore}
+	dirLocal := &oapp.LocalService{UoW: db, Store: localStore, Sources: sourceStore, Audit: db, Clock: clock}
 	memRepo := &mpg.Repository{DB: db}
 	catalog := &mpg.Catalog{DB: db, TTL: 30 * time.Second}
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}

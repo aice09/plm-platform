@@ -11,10 +11,10 @@ import (
 )
 
 // Cutover is the read path of the directory (ADR-0021). It answers from Source until the first sync has
-// succeeded, then from Tables, and never goes back. A local (PLM-managed) source answers from Tables at once:
-// Local is asked at the same recheck as Succeeded, and it may change back when the source switches to ldap
-// (the tables then keep answering until the next sync succeeds). Succeeded is asked at most once per Recheck
-// while it is false. Every caller keeps the organization.Directory port, so none changes.
+// succeeded, then from Tables, and never goes back. A local (PLM-managed) source answers from Tables too. Local is
+// asked at the same recheck as Succeeded and may change back: after a switch back to ldap, a never-synced install
+// reads from Source again, while one whose sync succeeded before keeps the tables. Succeeded is asked at most once
+// per Recheck while it is false. Every caller keeps the organization.Directory port, so none changes.
 type Cutover struct {
 	Source    organization.Directory
 	Tables    organization.Directory

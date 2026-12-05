@@ -11,6 +11,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/authz"
 	"github.com/aice09/plm-platform/services/api/internal/identity"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
+	"github.com/aice09/plm-platform/services/api/internal/organization"
 )
 
 // The directory source modes (ADR-0021).
@@ -138,6 +139,11 @@ type SourceService struct {
 	Sealer Sealer
 	Audit  kernel.Auditor
 	Clock  kernel.Clock
+	// Tables reads the directory tables. A switch to local needs the acting administrator to be an active row there:
+	// once local, the tables answer every lookup, so an administrator they do not hold would be refused at sign-in.
+	Tables interface {
+		User(ctx context.Context, id kernel.ExternalRef) (organization.User, error)
+	}
 }
 
 // Get returns the stored directory source, for administrators and auditors. With no stored row it is
@@ -174,6 +180,11 @@ func (s *SourceService) Set(ctx context.Context, sub identity.Subject, in Source
 		if err != nil {
 			return err
 		}
+		if in.Mode == ModeLocal && (before == nil || before.Mode != ModeLocal) {
+			if err := s.requireOwnRow(ctx, sub); err != nil {
+				return err
+			}
+		}
 		next, err := s.compose(in, before, now, sub.Actor())
 		if err != nil {
 			return err
@@ -191,6 +202,17 @@ func (s *SourceService) Set(ctx context.Context, sub identity.Subject, in Source
 			Target: "directory_source", Reason: reason, Before: beforeAudit, After: after, CorrelationID: kernel.CorrelationID(ctx)})
 	})
 	return out, err
+}
+
+// requireOwnRow refuses a switch to local when the acting administrator is not an active row of the tables. An
+// empty or never-synced table would refuse every sign-in once local, the switch's own administrator included, and
+// nothing could then undo it. Run a sync first, so the tables hold the administrator.
+func (s *SourceService) requireOwnRow(ctx context.Context, sub identity.Subject) error {
+	u, err := s.Tables.User(ctx, sub.UserID)
+	if kernel.CodeOf(err) == kernel.CodeNotFound || (err == nil && !u.Active) {
+		return kernel.Errf(kernel.CodeConflict, "your account is not an active row of the directory tables: sync the directory before switching to local, or every sign-in would be refused")
+	}
+	return err
 }
 
 // compose builds the row to store: the input, with the password sealed, kept, or re-sealed under the current key.
