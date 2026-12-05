@@ -13,6 +13,7 @@ import type {
   LineageGraph,
   Me,
   Membership,
+  OperationsSummary,
   Organization,
   Page,
   PolicyView,
@@ -93,6 +94,18 @@ export const listDepartments = async (orgId: string): Promise<Department[]> =>
     (await plm<{ items: Department[] | null }>(`/v1/directory/organizations/${encodeURIComponent(orgId)}/departments`))
       .items,
   );
+
+/** One directory user by Talaan ID; null when the directory does not know the ID (404). */
+export const getDirectoryUser = async (id: string): Promise<DirectoryUser | null> => {
+  try {
+    return await plm<DirectoryUser>(`/v1/directory/users/${encodeURIComponent(id)}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+};
+
+export const getOperations = () => plm<OperationsSummary>("/v1/admin/operations");
 
 export const searchUsers = async (q: string): Promise<DirectoryUser[]> =>
   orEmpty((await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", { query: { q } })).items);

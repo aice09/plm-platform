@@ -20,8 +20,10 @@ export interface GovernancePanelProps {
   governanceFrozen: boolean;
   /** governance.request: classification and department changes, and unfreeze, open approvals (the API requires it). */
   canRequest: boolean;
-  /** project.lifecycle: the freeze control. The API also requires an approver or platform admin to freeze. */
+  /** project.lifecycle: with canRequest, lifts a freeze. */
   canLifecycle: boolean;
+  /** "freeze" in allowed_actions: the caller may place a freeze (active approver or platform admin). */
+  canFreeze: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export interface GovernancePanelProps {
  * when the permission the API checks for it is present.
  */
 export function GovernancePanel(props: GovernancePanelProps) {
-  const { projectRef, version, departments, canRequest, canLifecycle } = props;
+  const { projectRef, version, departments, canRequest, canLifecycle, canFreeze } = props;
   const id = useId();
   const [classification, setClassification] = useState<Classification>(props.classification);
   const [departmentId, setDepartmentId] = useState(props.primaryDepartmentId);
@@ -95,11 +97,11 @@ export function GovernancePanel(props: GovernancePanelProps) {
         </section>
       ) : null}
 
-      {canLifecycle ? (
+      {canLifecycle || canFreeze ? (
         <section aria-labelledby={`${id}-freeze`} className="grid gap-3">
           <h3 id={`${id}-freeze`} className="font-medium">Governance freeze</h3>
           {props.governanceFrozen ? (
-            canRequest ? (
+            canLifecycle && canRequest ? (
               <div className="flex flex-wrap gap-3">
                 <ActionDialog
                   triggerLabel="Request unfreeze"
@@ -112,7 +114,7 @@ export function GovernancePanel(props: GovernancePanelProps) {
                 />
               </div>
             ) : null
-          ) : (
+          ) : canFreeze ? (
             <ActionDialog
               triggerLabel="Freeze governance"
               title="Freeze governance"
@@ -123,7 +125,7 @@ export function GovernancePanel(props: GovernancePanelProps) {
               variant="destructive"
               onConfirm={(reason) => freezeAction(projectRef, version, reason ?? "")}
             />
-          )}
+          ) : null}
         </section>
       ) : null}
     </div>

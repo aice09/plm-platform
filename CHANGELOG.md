@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ### Added
 
+- API: `GET /v1/admin/operations` (counts for `plm-admin` and `plm-auditor`, never cached), `GET /v1/directory/users/{id}`, and `freeze` in a project's `allowed_actions` for those who may freeze an unfrozen, non-terminal project. Web: an Operations page, owners shown by name, the owner picker limited to the organization's members, and the freeze control gated on `allowed_actions` (UI-3, UI-5).
 - Web: an Administration area for `plm-admin` (approval policies, roles, catalogs, organizations and their owners), sidebar navigation by platform role, a dashboard rebuilt with shadcn/ui, and a Manage menu on projects driven by the project's `permissions` and `allowed_actions` (UI-1, UI-2, ADR-0022). Every screen calls the existing `/v1` API.
 
 ### Changed

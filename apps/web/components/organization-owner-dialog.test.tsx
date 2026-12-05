@@ -24,7 +24,10 @@ beforeEach(() => {
   clearOwner.mockReset().mockResolvedValue(ok);
   search.mockReset().mockResolvedValue({
     ok: true,
-    data: [{ id: "user-9", username: "dana", display_name: "Dana Reyes", relationship: "INTERNAL", active: true }],
+    data: [
+      { id: "user-9", username: "dana", display_name: "Dana Reyes", organization_id: "org-1", relationship: "INTERNAL", active: true },
+      { id: "user-7", username: "dan2", display_name: "Dan Other", organization_id: "org-2", relationship: "INTERNAL", active: true },
+    ],
   });
 });
 afterEach(cleanup);
@@ -56,6 +59,20 @@ describe("OrganizationOwnerDialog", () => {
 
     expect(setOwner).not.toHaveBeenCalled();
     expect(within(dialog).getByText("A reason is required.")).toBeInTheDocument();
+  });
+});
+
+describe("OrganizationOwnerDialog candidates", () => {
+  it("offers only members of this organization", async () => {
+    const user = userEvent.setup();
+    render(<OrganizationOwnerDialog orgId="org-1" orgName="Acme" currentOwnerId={null} />);
+
+    await user.click(screen.getByRole("button", { name: /Set owner/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByRole("searchbox"), "dan{enter}");
+
+    expect(await within(dialog).findByRole("button", { name: /Dana Reyes/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /Dan Other/ })).not.toBeInTheDocument();
   });
 });
 

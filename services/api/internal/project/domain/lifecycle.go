@@ -43,6 +43,9 @@ const (
 	ActCancel       Action = "cancel"        // any pre-closure state -> CANCELLED
 	ActMarkSplit    Action = "mark_split"    // lineage context only
 	ActMarkMerged   Action = "mark_merged"   // lineage context only
+	// ActFreeze is offered in allowed_actions but is not a transition: it has its own endpoint, so it is
+	// deliberately absent from transitions and ParseAction still refuses it.
+	ActFreeze Action = "freeze"
 )
 
 type transition struct {
@@ -82,6 +85,9 @@ func (s Status) Terminal() bool {
 	}
 	return false
 }
+
+// CanFreeze reports whether a governance freeze may be placed in state s: any state but a terminal one.
+func (s Status) CanFreeze() bool { return !s.Terminal() }
 
 // Editable reports whether descriptive details may change in this state.
 func (s Status) Editable() bool { return !s.Terminal() && s != Closing }

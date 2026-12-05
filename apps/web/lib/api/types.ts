@@ -52,7 +52,9 @@ export type ProjectAction =
   | "archive"
   | "cancel"
   | "mark_split"
-  | "mark_merged";
+  | "mark_merged"
+  // Listed in allowed_actions for callers who may freeze; it has its own endpoint, not the lifecycle one.
+  | "freeze";
 
 export type Responsibility = "sponsor" | "manager" | "technical_lead";
 
@@ -389,6 +391,17 @@ export const PLATFORM_ROLE_ADMIN = "plm-admin";
 export const PLATFORM_ROLE_SECURITY = "plm-security";
 
 /** GET /v1/admin/organizations/{org_id}/owner. */
+/** GET /v1/admin/operations: counts only (ADR-0022). */
+export interface OperationsSummary {
+  version: string;
+  commit: string;
+  outbox: { pending: number; failed: number; oldest_pending_age_seconds: number };
+  rms_dispatch: { pending: number; failed: number };
+  directory_drift: { open: number };
+  sharing_notices_owed: number;
+  generated_at: string;
+}
+
 export interface OrganizationOwner {
   organization_id: string;
   user_id: string;

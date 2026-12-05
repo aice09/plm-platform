@@ -16,6 +16,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/identity"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	mapp "github.com/aice09/plm-platform/services/api/internal/membership/application"
+	opsapp "github.com/aice09/plm-platform/services/api/internal/operations/application"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
 	oapp "github.com/aice09/plm-platform/services/api/internal/organization/application"
 	ptapp "github.com/aice09/plm-platform/services/api/internal/participation/application"
@@ -40,6 +41,7 @@ type Handlers struct {
 	Governance  *gapp.Service
 	RMS         *rmsapp.Service
 	Owners      *oapp.Service
+	Ops         *opsapp.Service
 	Directory   organization.Directory
 	Chain       ChainVerifier
 	Integration map[string]HealthCheck
@@ -103,6 +105,8 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("GET /v1/directory/organizations", a(h.orgs))
 	mux.HandleFunc("GET /v1/directory/organizations/{id}/departments", a(h.depts))
 	mux.HandleFunc("GET /v1/directory/users", a(h.users))
+	mux.HandleFunc("GET /v1/directory/users/{id}", a(h.user))
+	mux.HandleFunc("GET /v1/admin/operations", a(h.operations))
 	mux.HandleFunc("GET /v1/integrations/health", a(h.integrationHealth))
 }
 
@@ -739,6 +743,31 @@ func (h *Handlers) users(w http.ResponseWriter, r *http.Request, sub identity.Su
 	h.Log.InfoContext(r.Context(), "directory search", "actor", sub.UserID, "query_length", utf8.RuneCountInString(q),
 		"results", len(u), "correlation_id", kernel.CorrelationID(r.Context()))
 	writeJSON(w, 200, map[string]any{"items": u})
+	return nil
+}
+
+// user returns one directory user by Talaan ID. The rule is the search rule (SEC-18): internal callers only, and
+// no email address exists in the User type. An unknown ID is 404 from the directory.
+func (h *Handlers) user(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	if sub.Relationship != identity.Internal {
+		return kernel.Errf(kernel.CodeForbidden, "directory search is for internal users")
+	}
+	u, err := h.Directory.User(r.Context(), kernel.ExternalRef(r.PathValue("id")))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, u)
+	return nil
+}
+
+// operations returns the operations counts. It is live state, so it is never cached.
+func (h *Handlers) operations(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	w.Header().Set("Cache-Control", "no-store")
+	v, err := h.Ops.Summary(r.Context(), sub)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, v)
 	return nil
 }
 

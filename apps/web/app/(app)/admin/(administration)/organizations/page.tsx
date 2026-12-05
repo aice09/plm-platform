@@ -4,18 +4,25 @@ import { ErrorState } from "@/components/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getOrganizationOwner, listOrganizations } from "@/lib/api/endpoints";
+import { getDirectoryUser, getOrganizationOwner, listOrganizations } from "@/lib/api/endpoints";
 import { load } from "@/lib/api/load";
 
 export const metadata: Metadata = { title: "Organizations and owners" };
 
 // The owner of each organization comes from GET /v1/admin/organizations/{id}/owner. A 404 means
-// no owner; any other failure is shown as an error for that row, never as "no owner".
+// no owner; any other failure is shown as an error for that row, never as "no owner". The owner's
+// name comes from GET /v1/directory/users/{id}; when that lookup fails or is 404, the ID is shown.
 export default async function OrganizationsPage() {
   const orgs = await load(listOrganizations);
   if (!orgs.ok) return <ErrorState error={orgs.error} />;
   const rows = await Promise.all(
-    orgs.data.map(async (org) => ({ org, owner: await load(() => getOrganizationOwner(org.id)) })),
+    orgs.data.map(async (org) => {
+      const owner = await load(() => getOrganizationOwner(org.id));
+      const ownerId = owner.ok && owner.data ? owner.data.user_id : null;
+      const user = ownerId ? await load(() => getDirectoryUser(ownerId)) : null;
+      const ownerName = user?.ok && user.data ? user.data.display_name : null;
+      return { org, owner, ownerName };
+    }),
   );
 
   return (
@@ -41,7 +48,7 @@ export default async function OrganizationsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map(({ org, owner }) => {
+              {rows.map(({ org, owner, ownerName }) => {
                 return (
                   <TableRow key={org.id}>
                     <TableCell>
@@ -56,7 +63,7 @@ export default async function OrganizationsPage() {
                         <span className="text-destructive">Could not read the owner: {owner.error.message}</span>
                       ) : owner.data ? (
                         <>
-                          <div className="font-mono break-all">{owner.data.user_id}</div>
+                          <div className="font-mono break-all">{ownerName ?? owner.data.user_id}</div>
                           <div className="text-muted-foreground">Set {owner.data.set_at.slice(0, 10)}: {owner.data.reason || "no reason"}</div>
                         </>
                       ) : (

@@ -4,6 +4,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	mdomain "github.com/aice09/plm-platform/services/api/internal/membership/domain"
+	opsapp "github.com/aice09/plm-platform/services/api/internal/operations/application"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
 	ptdomain "github.com/aice09/plm-platform/services/api/internal/participation/domain"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
@@ -230,6 +232,7 @@ func TestOpenAPISchemasMatchWireFormat(t *testing.T) {
 		"ResourceProjection": reflect.TypeOf(rmsdomain.Resource{}),
 		"ClosureChecklist":   reflect.TypeOf(papp.ClosureChecklist{}),
 		"ChecklistItem":      reflect.TypeOf(pdomain.ChecklistItem{}),
+		"OperationsSummary":  reflect.TypeOf(opsapp.Summary{}),
 	}
 	for name, typ := range cases {
 		props := schemas[name].(map[string]any)["properties"].(map[string]any)
@@ -285,6 +288,21 @@ func TestOpenAPIEnumsMatchCode(t *testing.T) {
 	sort.Strings(want)
 	if got := enum("ProjectStatus"); !reflect.DeepEqual(got, want) {
 		t.Errorf("ProjectStatus enum %v must equal %v", got, want)
+	}
+	// The {action} path takes only real transitions; allowed_actions adds freeze, which has its own endpoint.
+	lifecycle := enum("LifecycleAction")
+	for _, a := range lifecycle {
+		if _, ok := pdomain.ParseAction(a); !ok {
+			t.Errorf("LifecycleAction %q is not accepted by ParseAction", a)
+		}
+	}
+	if _, ok := pdomain.ParseAction(string(pdomain.ActFreeze)); ok {
+		t.Error("freeze must not be a lifecycle action")
+	}
+	allowed := append(slices.Clone(lifecycle), string(pdomain.ActFreeze))
+	sort.Strings(allowed)
+	if got := enum("AllowedAction"); !reflect.DeepEqual(got, allowed) {
+		t.Errorf("AllowedAction enum %v must equal LifecycleAction plus freeze %v", got, allowed)
 	}
 }
 

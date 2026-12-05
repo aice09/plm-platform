@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { ErrorState } from "@/components/error-state";
 import { StatusBadge } from "@/components/status-badge";
-import { ProjectManageMenu, type ManageLink } from "@/components/project-manage-menu";
+import { ProjectManageMenu } from "@/components/project-manage-menu";
 import { TabNav, type TabItem } from "@/components/tab-nav";
 import { Badge } from "@/components/ui/badge";
 import { getProject } from "@/lib/api/endpoints";
 import { load } from "@/lib/api/load";
 import { orEmpty } from "@/lib/api/types";
+import { canFreezeProject, projectManageLinks } from "@/lib/domain/manage-links";
 
 export default async function ProjectLayout({
   children,
@@ -35,20 +36,12 @@ export default async function ProjectLayout({
   if (perms.has("members.read")) tabs.push({ href: `/projects/${ref}/members`, label: "Members" });
   if (perms.has("history.read")) tabs.push({ href: `/projects/${ref}/history`, label: "History" });
   tabs.push({ href: `/projects/${ref}/lineage`, label: "Lineage" });
-  if (perms.has("governance.request") || perms.has("project.lifecycle")) {
+  if (perms.has("governance.request") || perms.has("project.lifecycle") || canFreezeProject(p.allowed_actions)) {
     tabs.push({ href: `/projects/${ref}/governance`, label: "Governance" });
   }
 
   // Owner and manager controls, each only when the API's permissions or allowed_actions allow it.
-  const manage: ManageLink[] = [];
-  if (perms.has("project.lifecycle") && orEmpty(p.allowed_actions).length > 0) {
-    manage.push({ href: `/projects/${ref}#lifecycle`, label: "Lifecycle actions" });
-  }
-  if (perms.has("governance.request") || perms.has("project.lifecycle")) {
-    manage.push({ href: `/projects/${ref}/governance`, label: "Governance requests" });
-  }
-  if (perms.has("finance.request")) manage.push({ href: `/projects/${ref}#finance`, label: "Budget and cost allocation" });
-  if (perms.has("members.manage")) manage.push({ href: `/projects/${ref}/members`, label: "Members" });
+  const manage = projectManageLinks(ref, p.permissions, p.allowed_actions);
 
   return (
     <div className="grid gap-6">

@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getMe, getProject, listApprovals, listDepartments } from "@/lib/api/endpoints";
 import { load } from "@/lib/api/load";
 import { orEmpty } from "@/lib/api/types";
+import { canFreezeProject } from "@/lib/domain/manage-links";
 import { canDecideApprovals } from "@/lib/domain/platform-roles";
 import { formatDateTime, orDash, statusLabel } from "@/lib/format";
 
@@ -18,6 +19,7 @@ export default async function GovernancePage({ params }: { params: Promise<{ ref
   if (!view.ok) return <ErrorState error={view.error} />;
   const p = view.data;
   const perms = new Set(orEmpty(p.permissions));
+  const canFreeze = canFreezeProject(p.allowed_actions);
 
   const [me, approvals, depts] = await Promise.all([
     load(getMe),
@@ -78,7 +80,7 @@ export default async function GovernancePage({ params }: { params: Promise<{ ref
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {perms.has("governance.request") || perms.has("project.lifecycle") ? (
+          {perms.has("governance.request") || perms.has("project.lifecycle") || canFreeze ? (
             <GovernancePanel
               projectRef={ref}
               version={p.version}
@@ -88,6 +90,7 @@ export default async function GovernancePage({ params }: { params: Promise<{ ref
               governanceFrozen={p.governance_frozen}
               canRequest={perms.has("governance.request")}
               canLifecycle={perms.has("project.lifecycle")}
+              canFreeze={canFreeze}
             />
           ) : (
             <p className="text-sm text-muted-foreground">Your role on this project does not include governance requests.</p>
