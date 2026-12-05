@@ -199,16 +199,16 @@ func upsertUser(ctx context.Context, q database.Querier, u organization.User, at
 	var inserted bool
 	err := q.QueryRow(ctx, `INSERT INTO directory_users (id, username, display_name, organization_id, department_id,
 			relationship, active, updated_at, seen_at)
-		VALUES ($1, $2, $3, $4, $5, $6, true, $7, $7)
+		VALUES ($1, $2, $3, $4, $5, $6, $8, $7, $7)
 		ON CONFLICT (id) DO UPDATE SET username = EXCLUDED.username, display_name = EXCLUDED.display_name,
 			organization_id = EXCLUDED.organization_id, department_id = EXCLUDED.department_id,
-			relationship = EXCLUDED.relationship, active = true, updated_at = EXCLUDED.updated_at, seen_at = EXCLUDED.seen_at
+			relationship = EXCLUDED.relationship, active = EXCLUDED.active, updated_at = EXCLUDED.updated_at, seen_at = EXCLUDED.seen_at
 		WHERE (directory_users.username, directory_users.display_name, directory_users.organization_id,
 			directory_users.department_id, directory_users.relationship, directory_users.active)
 			IS DISTINCT FROM (EXCLUDED.username, EXCLUDED.display_name, EXCLUDED.organization_id,
-			EXCLUDED.department_id, EXCLUDED.relationship, true)
+			EXCLUDED.department_id, EXCLUDED.relationship, EXCLUDED.active)
 		RETURNING (xmax = 0)`, string(u.ID), u.Username, u.DisplayName, string(u.OrgID), string(u.DepartmentID),
-		u.Relationship, at).Scan(&inserted)
+		u.Relationship, at, u.Active).Scan(&inserted)
 	return kindOf(inserted, err)
 }
 

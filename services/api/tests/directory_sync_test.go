@@ -87,10 +87,11 @@ func TestDirectorySyncInsertsUpdatesAndDeactivates(t *testing.T) {
 	if n := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE id = 'u-bob' AND display_name = 'Bobby'"); n != 1 {
 		t.Fatal("a changed user must be updated under the same ID")
 	}
-	// the source is read through the gate once the tables answer: an inactive user is not found there
+	// the tables answer through the gate once a sync succeeded: a missing user is returned inactive, and every
+	// caller refuses an inactive user
 	e.clock.Advance(31 * time.Second)
-	if _, err := e.app.Directory.User(ctx, "u-carol"); kernel.CodeOf(err) != kernel.CodeNotFound {
-		t.Fatalf("an inactive user must answer not_found, got %v", err)
+	if u, err := e.app.Directory.User(ctx, "u-carol"); err != nil || u.Active {
+		t.Fatalf("a missing user must read as inactive, got %+v %v", u, err)
 	}
 
 	e.dir.Users["u-carol"] = organization.User{ID: "u-carol", Username: "carol", DisplayName: "carol", OrgID: "org-a",
@@ -104,6 +105,44 @@ func TestDirectorySyncInsertsUpdatesAndDeactivates(t *testing.T) {
 	}
 	if n := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE id = 'u-carol' AND active"); n != 1 {
 		t.Fatal("a returning user keeps its ID and is active again")
+	}
+}
+
+// A locked account in the source (Talaan: pwdAccountLockedTime) is stored inactive, read back inactive, and left
+// out of searches. Storing it active would let a locked person sign in once the tables answer.
+func TestDirectorySyncKeepsLockedUserInactive(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.dir.Users["u-locked"] = organization.User{ID: "u-locked", Username: "lockedperson", DisplayName: "Locked Person",
+		OrgID: "org-a", DepartmentID: "dept-a1", Relationship: "INTERNAL", Active: false}
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.Status != oapp.StatusSucceeded {
+		t.Fatalf("sync: %+v %v", r, err)
+	}
+	if n := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE id = 'u-locked' AND NOT active"); n != 1 {
+		t.Fatal("a locked user must be stored inactive")
+	}
+	e.clock.Advance(31 * time.Second)
+	for _, get := range []func() (organization.User, error){
+		func() (organization.User, error) { return e.app.Directory.User(ctx, "u-locked") },
+		func() (organization.User, error) { return e.app.Directory.UserByUsername(ctx, "lockedperson") },
+	} {
+		if u, err := get(); err != nil || u.Active {
+			t.Fatalf("a locked user must read as inactive: %+v %v", u, err)
+		}
+	}
+	found, err := e.app.Directory.SearchUsers(ctx, "lockedperson", "", 20)
+	if err != nil || len(found) != 0 {
+		t.Fatalf("a locked user must not be found by search: %+v %v", found, err)
+	}
+	// unlocking in the source reactivates the same row
+	u := e.dir.Users["u-locked"]
+	u.Active = true
+	e.dir.Users["u-locked"] = u
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.Counts != (oapp.Counts{Updated: 1}) {
+		t.Fatalf("unlock must update one row: %+v %v", r, err)
+	}
+	if got, err := e.app.Directory.User(ctx, "u-locked"); err != nil || !got.Active {
+		t.Fatalf("an unlocked user must read as active: %+v %v", got, err)
 	}
 }
 

@@ -10,29 +10,31 @@ import (
 )
 
 // Directory implements organization.Directory over the directory_* tables (ADR-0021), the read model once a
-// sync has succeeded. An inactive row answers not_found, as the directory does for an entry that is gone: this
-// keeps ORG-2 reconciliation raising drift for a dissolved department.
+// sync has succeeded. An inactive organization or department answers not_found, as the directory does for an
+// entry that is gone: this keeps ORG-2 reconciliation raising drift for a dissolved department. A user looked up
+// by ID or username is returned with its active flag, as the directory returns a locked account, and every
+// caller refuses an inactive user; searches and lists keep active users only.
 type Directory struct {
 	DB *database.DB
 }
 
 var _ organization.Directory = (*Directory)(nil)
 
-const selectUsers = `SELECT id, username, display_name, organization_id, department_id, relationship
+const selectUsers = `SELECT id, username, display_name, organization_id, department_id, relationship, active
 	FROM directory_users`
 
 func scanUser(row interface{ Scan(...any) error }) (organization.User, error) {
 	var u organization.User
 	var id, org, dept string
-	if err := row.Scan(&id, &u.Username, &u.DisplayName, &org, &dept, &u.Relationship); err != nil {
+	if err := row.Scan(&id, &u.Username, &u.DisplayName, &org, &dept, &u.Relationship, &u.Active); err != nil {
 		return organization.User{}, err
 	}
-	u.ID, u.OrgID, u.DepartmentID, u.Active = kernel.ExternalRef(id), kernel.ExternalRef(org), kernel.ExternalRef(dept), true
+	u.ID, u.OrgID, u.DepartmentID = kernel.ExternalRef(id), kernel.ExternalRef(org), kernel.ExternalRef(dept)
 	return u, nil
 }
 
 func (d *Directory) oneUser(ctx context.Context, where string, arg string) (organization.User, error) {
-	row := d.DB.Q(ctx).QueryRow(ctx, selectUsers+" WHERE "+where+" AND active", arg)
+	row := d.DB.Q(ctx).QueryRow(ctx, selectUsers+" WHERE "+where, arg)
 	u, err := scanUser(row)
 	if err != nil {
 		return organization.User{}, database.MapError(err, "user")
