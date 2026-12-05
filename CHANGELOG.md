@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- API: optional `PLM_OIDC_CA_FILE`, a PEM bundle trusted for OIDC discovery and JWKS instead of the system roots,
+  for an issuer whose certificate comes from an internal CA (a LAN Keycloak).
+- Helm: `oidc.caConfigMap` mounts that CA at `/etc/plm/oidc`, sets `PLM_OIDC_CA_FILE` on the API and
+  `NODE_EXTRA_CA_CERTS` on the web, so both trust the issuer. Unset by default; the rendered chart is unchanged.
+
 ## [0.7.0] - 2026-12-05
 
 ### Changed

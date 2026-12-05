@@ -34,6 +34,9 @@ oidc:
   authorizedParties: ""
   # Trusted claim with the Talaan entryUUID, read only for a first link. Keep empty unless the attribute is admin-only.
   talaanClaim: ""
+  # ConfigMap with a ca.crt key that signs the issuer's certificate, when it is not publicly trusted (a LAN
+  # Keycloak). The API uses it for discovery and JWKS (PLM_OIDC_CA_FILE); the web adds it to Node's roots.
+  caConfigMap: ""
 
 talaan:
   # http | mock. mock is refused by the server unless allowMocks is true
