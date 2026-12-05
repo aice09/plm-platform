@@ -26,7 +26,7 @@ Realm roles from Keycloak. The API honours only the four names on its allowlist 
 | Role | Effect |
 |---|---|
 | `plm-auditor` | Read access to all projects and their history; integrity checks; sees the whole approval queue when `INTERNAL` (an external auditor reads only where the project allows external reads) |
-| `plm-admin` | Read access to all projects, like the auditor; integrity checks; may place a governance freeze; administers catalogs, roles and approval policies. Cannot change project data, manage members or decide approvals |
+| `plm-admin` | Read access to all projects, like the auditor; integrity checks; may place a governance freeze; administers catalogs, roles, approval policies and organization owners. Cannot change project data, manage members or decide approvals |
 | `plm-approver` | Decides approvals and starts or returns a proposal review, only as an active internal user, without project membership (see Separation of duties); may place a governance freeze. The default policy of every kind is one decision by `plm-approver`, until an administrator stores a different policy |
 | `plm-security` | A decider in approval policy steps, for the kinds whose policy names it (the decision roles are `plm-approver` and `plm-security`). Sees approvals of its own step role. Cannot place a freeze |
 
