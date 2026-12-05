@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- Helm: `web.lan.externalTrafficPolicy` (`Cluster` or `Local`; unset keeps the Kubernetes default). `Local` keeps the
+  client address for the nginx rate limits, the web NetworkPolicy and the API (SEC-44). Unset, the rendered chart is
+  unchanged.
+
 ## [0.9.0] - 2026-12-05
 
 ### Changed
