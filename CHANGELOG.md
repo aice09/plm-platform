@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Added
 
 - API: Data Sharing revalidation stops and alerts instead of revoking when a large share of grantee or sponsor
