@@ -100,10 +100,11 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | ORG-3 | Event-driven directory sync when Talaan offers a scoped change feed | ORG-2 | todo |
 | ORG-4 | Directory read model in PLM tables; source `ldap` (sync) or `local` (admin-managed) chosen through the API; write-only encrypted bind password; sync runs (ADR-0021) | ORG-1, ORG-2 | todo |
 | ORG-5 | Local directory administration endpoints (organizations, departments, users; deactivate, never delete) for `local` mode (ADR-0021) | ORG-4 | todo |
-| UI-1 | Administration area and role-based navigation over existing admin endpoints: policies, roles, catalogs, organization owners; shadcn sidebar, tables, tabs (ADR-0022) | — | todo |
-| UI-2 | Project controls driven by `permissions` and `allowed_actions` (project owners and managers) and a dashboard rebuilt with shadcn (ADR-0022) | UI-1 | todo |
+| UI-1 | Administration area and role-based navigation over existing admin endpoints: policies, roles, catalogs, organization owners; shadcn sidebar, tables, tabs (ADR-0022) | — | done (vitest: nav by role, admin gate, owner form, admin actions). Open: owners shown as user IDs until a user-by-ID endpoint exists |
+| UI-2 | Project controls driven by `permissions` and `allowed_actions` (project owners and managers) and a dashboard rebuilt with shadcn (ADR-0022) | UI-1 | done (dashboard, Manage menu). Open: the freeze control is gated on `project.lifecycle`, but the API lets only active approvers and administrators freeze; needs a freeze entry in `allowed_actions` (UI-5) |
 | UI-3 | Operations page over `GET /v1/admin/operations` (version, last sync, outbox, RMS dispatch, drift, sharing notices) (ADR-0022) | UI-1 | todo |
 | UI-4 | Directory source and sync screens, local directory screens (ADR-0021, ADR-0022) | ORG-4, ORG-5, UI-1 | todo |
+| UI-5 | API support the console still lacks: `GET /v1/directory/users/{id}` (show owners by name), `freeze` in a project's `allowed_actions` for those the API lets freeze, and the operations summary of UI-3 | UI-1, UI-2 | todo |
 | OPS-2 | CNPG backups to object storage and a tested restore (**needs owner approval** for a bucket and user) | OPS-3 | done (kubernetes-infra 2800d76, 2026-12-05): daily CronJob `plm-backup` 02:30 Manila, encrypted `pg_dump` to an RGW bucket, 30-day lifecycle, restore drill into a throwaway Postgres matched live. On-site only |
 | OPS-4 | SLOs, Grafana dashboard, load test | OPS-3 | implemented (SLO rules, burn-rate alerts, dashboard; load test todo) |
 | OPS-5 | Public exposure via the tunnel (**owner decision**) | OPS-3 | todo (owner) |

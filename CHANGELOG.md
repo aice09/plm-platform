@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- Web: an Administration area for `plm-admin` (approval policies, roles, catalogs, organizations and their owners), sidebar navigation by platform role, a dashboard rebuilt with shadcn/ui, and a Manage menu on projects driven by the project's `permissions` and `allowed_actions` (UI-1, UI-2, ADR-0022). Every screen calls the existing `/v1` API.
+
+### Changed
+
+- Web: `plm-security` holders now see the approval queue (the API still checks the step role). Classification, department and unfreeze requests are shown only with `governance.request`.
+
 ### Documentation
 
 - Approvals: `POST /v1/projects/{ref}/approve` and `/reject` need read access to the project; approvers who are not members decide through `POST /v1/approvals/{id}/decision` (GOV-7).
