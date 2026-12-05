@@ -45,15 +45,20 @@ func Open(ctx context.Context, url string, maxConns int32) (*DB, error) {
 
 type txKey struct{}
 
-// Q returns the transaction bound to ctx, or the pool.
+// Q returns the transaction bound to ctx, or the pool. A ctx from kernel.OutsideUnitOfWork always gets the pool.
 func (d *DB) Q(ctx context.Context) Querier {
+	if kernel.Outside(ctx) {
+		return d.Pool
+	}
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx
 	}
 	return d.Pool
 }
 
-// Do implements kernel.UnitOfWork. Nested calls join the outer transaction.
+// Do implements kernel.UnitOfWork. Nested calls join the outer transaction with no savepoint: an inner error
+// does not roll back the inner fn's writes by itself. A caller that swallows an inner error therefore commits
+// that unit's partial writes when the outer unit commits. Return inner errors, or use kernel.CommitErr.
 func (d *DB) Do(ctx context.Context, fn func(ctx context.Context) error) error {
 	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return fn(ctx)

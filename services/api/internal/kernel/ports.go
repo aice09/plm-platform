@@ -19,6 +19,20 @@ type CommitErr struct{ Err error }
 func (e *CommitErr) Error() string { return e.Err.Error() }
 func (e *CommitErr) Unwrap() error { return e.Err }
 
+type outsideKey struct{}
+
+// OutsideUnitOfWork returns ctx for reads that must run before a request's writes: adapters read through the
+// pool, so they take no row locks even inside a keyed request's transaction (SEC-38 lock order).
+func OutsideUnitOfWork(ctx context.Context) context.Context {
+	return context.WithValue(ctx, outsideKey{}, true)
+}
+
+// Outside reports whether ctx was made by OutsideUnitOfWork.
+func Outside(ctx context.Context) bool {
+	v, _ := ctx.Value(outsideKey{}).(bool)
+	return v
+}
+
 // Committed reports whether err is a CommitErr, and returns the error it wraps.
 func Committed(err error) (error, bool) {
 	var ce *CommitErr
