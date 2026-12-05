@@ -82,7 +82,7 @@ PLM never treats the Keycloak `sub` claim as a user ID. The subject is resolved 
 
 1. If `(issuer, sub)` is in the `identity_links` table, that link is the identity. The token's `preferred_username` and `PLM_OIDC_TALAAN_CLAIM` never change it. A claim that names a different directory account is refused with `403`.
 2. Otherwise this is a first link. It uses `PLM_OIDC_TALAAN_CLAIM` when the token carries it as a non-empty string. If not, it looks up `preferred_username` in the directory (one lookup).
-3. A directory account can be linked to one login only. A new Keycloak account that reuses a linked username or claim is refused with `403`. To recover after a Keycloak account is recreated, an administrator deletes the old `identity_links` row for that directory account.
+3. A directory account can be linked to one login only. A new Keycloak account that reuses a linked username or claim is refused with `403`. To recover after a Keycloak account is recreated, an administrator deletes the old `identity_links` row for that directory account. The procedure is in [Identity link removal](../operations/runbooks/identity-link-removal.md).
 
 Relationship, organization and department are always read from the directory, never from token claims. From the token, only the platform roles on the allowlist (`plm-admin`, `plm-approver`, `plm-auditor`, `plm-security`) are honoured.
 
