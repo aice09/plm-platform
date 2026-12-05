@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearOrganizationOwnerAction,
+  createDirectoryDepartmentAction,
+  createDirectoryOrganizationAction,
+  createDirectoryUserAction,
   createRoleAction,
   deleteRoleAction,
   replaceApprovalPolicyAction,
+  replaceDirectoryDepartmentAction,
+  replaceDirectoryOrganizationAction,
+  replaceDirectoryUserAction,
   replaceRoleAction,
   requestDirectorySyncAction,
   setDirectorySourceAction,
@@ -90,6 +96,69 @@ describe("replaceApprovalPolicyAction", () => {
       method: "PUT",
       body: { steps: [{ role: "plm-approver", quorum: 2 }], reason: "two approvers" },
     });
+  });
+});
+
+describe("local directory actions (ORG-5)", () => {
+  it("creates an organization with POST and the name and reason only", async () => {
+    await createDirectoryOrganizationAction({ name: "Gamma", reason: "new organization" });
+    expect(plm).toHaveBeenCalledWith("/v1/admin/directory/organizations", {
+      method: "POST",
+      body: { name: "Gamma", reason: "new organization" },
+    });
+  });
+
+  it("replaces an organization with PUT: the ID in the path, the active flag in the body", async () => {
+    await replaceDirectoryOrganizationAction("org-1", { name: "Gamma", active: false, reason: "closed" });
+    expect(plm).toHaveBeenCalledWith("/v1/admin/directory/organizations/org-1", {
+      method: "PUT",
+      body: { name: "Gamma", active: false, reason: "closed" },
+    });
+  });
+
+  it("creates and replaces departments with the organization in the body", async () => {
+    await createDirectoryDepartmentAction({ organizationId: "org-1", name: "Labs", reason: "new department" });
+    expect(plm).toHaveBeenLastCalledWith("/v1/admin/directory/departments", {
+      method: "POST",
+      body: { organization_id: "org-1", name: "Labs", reason: "new department" },
+    });
+    await replaceDirectoryDepartmentAction("dept-1", { organizationId: "org-2", name: "Labs", active: true, reason: "move" });
+    expect(plm).toHaveBeenLastCalledWith("/v1/admin/directory/departments/dept-1", {
+      method: "PUT",
+      body: { organization_id: "org-2", name: "Labs", active: true, reason: "move" },
+    });
+  });
+
+  it("creates a user with snake_case fields, and replaces one without sending a username", async () => {
+    await createDirectoryUserAction({
+      username: "gina",
+      displayName: "Gina Ruiz",
+      departmentId: "dept-1",
+      relationship: "INTERNAL",
+      reason: "new hire",
+    });
+    expect(plm).toHaveBeenLastCalledWith("/v1/admin/directory/users", {
+      method: "POST",
+      body: { username: "gina", display_name: "Gina Ruiz", department_id: "dept-1", relationship: "INTERNAL", reason: "new hire" },
+    });
+    await replaceDirectoryUserAction("user-1", {
+      displayName: "Gina Ruiz",
+      departmentId: "dept-1",
+      relationship: "EXTERNAL",
+      active: false,
+      reason: "left",
+    });
+    const put = plm.mock.lastCall?.[1] as { method: string; body: Record<string, unknown> };
+    expect(plm.mock.lastCall?.[0]).toBe("/v1/admin/directory/users/user-1");
+    expect(put.method).toBe("PUT");
+    expect(put.body).not.toHaveProperty("username");
+    expect(put.body).toMatchObject({ display_name: "Gina Ruiz", active: false, reason: "left" });
+  });
+
+  it("refuses dot segments in the ID", async () => {
+    await expect(
+      replaceDirectoryUserAction("..", { displayName: "x", departmentId: "d", relationship: "INTERNAL", active: true, reason: "r" }),
+    ).rejects.toThrow("invalid path segment");
   });
 });
 

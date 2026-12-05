@@ -163,6 +163,11 @@ func TestDirectorySourceEndpointsAndSecrecy(t *testing.T) {
 func TestDirectorySourceLocalModeAndNoKey(t *testing.T) {
 	e := setup(t)
 	admin := e.token("alice", []string{"plm-admin"})
+	// A switch to local needs the administrator in the tables (ORG-5): sync first, while no source is stored.
+	if run, err := e.app.DirectorySync.Run(context.Background()); err != nil || run.Status != application.StatusSucceeded {
+		t.Fatalf("sync: %+v %v", run, err)
+	}
+	runsBeforeLocal := rowCount(t, e, "SELECT count(*) FROM directory_sync_runs")
 	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", ldapBody(t, closedLDAPURL(t), bindSecret)), 409)
 
 	e.app.ConnectSecrets(keyring(t, keyString(t, "k1"), ""))
@@ -175,8 +180,8 @@ func TestDirectorySourceLocalModeAndNoKey(t *testing.T) {
 		t.Fatalf("local run: %+v %v", run, err)
 	}
 	e.must(e.do(admin, "POST", "/v1/admin/directory/sync", nil), 409)
-	if n := rowCount(t, e, "SELECT count(*) FROM directory_sync_runs"); n != 0 {
-		t.Fatalf("local mode recorded %d runs", n)
+	if n := rowCount(t, e, "SELECT count(*) FROM directory_sync_runs"); n != runsBeforeLocal {
+		t.Fatalf("local mode recorded %d runs", n-runsBeforeLocal)
 	}
 	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", ldapBody(t, closedLDAPURL(t), "")), 200)
 }

@@ -258,6 +258,12 @@ export interface DirectoryUser {
   active: boolean;
 }
 
+/** A list of every directory row, active or not (ORG-5). truncated is set when the API cut the list short. */
+export interface DirectoryListing<T> {
+  items: T[];
+  truncated: boolean;
+}
+
 /** AddResult: 201 with membership, or 202 with approval. */
 export interface AddMemberResult {
   membership?: Membership;
