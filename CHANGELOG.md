@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Security
+
+- Web: the session cookie is `__Host-`-prefixed over https (Secure, HttpOnly, SameSite=Lax); every existing session
+  ends once on upgrade. Sign-out also ends the Keycloak session through RP-initiated logout (`end_session_endpoint`),
+  so `plm-web` needs the app origin as a valid post-logout redirect URI (SEC-19).
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
