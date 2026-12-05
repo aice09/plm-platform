@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ### Changed
 
+- API: a database deadlock or serialization failure answers `503 retry_later` with `Retry-After: 1` instead of
+  `500`; a keyed request frees its `Idempotency-Key`, so a retry runs again (LIN-11).
 - **Breaking:** API: the approval queue `next_cursor` is opaque and encrypted. Cursors issued before this release,
   or altered ones, return `422 validation_failed`; restart the queue without a cursor (SEC-33).
 - **Breaking:** API: `plm serve` refuses a `PLM_DATABASE_URL` without a password, because the queue cursor key is
@@ -14,6 +16,11 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 - **Breaking:** API: `GET /v1/directory/users` needs at least 3 characters; `email` is no longer returned or
   matched. Callers that are not `INTERNAL` see only their own organization in `GET /v1/directory/organizations`,
   and another organization's departments return `404` (SEC-18).
+
+### Fixed
+
+- API: approval decisions, cancels and project approve/reject lock the project rows before the approval, the
+  same order as project transitions and reviews, so concurrent calls no longer deadlock (LIN-11).
 
 ### Security
 
