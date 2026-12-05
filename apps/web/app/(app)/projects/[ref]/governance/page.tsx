@@ -6,7 +6,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getMe, getProject, listApprovals, listDepartments } from "@/lib/api/endpoints";
 import { load } from "@/lib/api/load";
-import { orEmpty, PLATFORM_ROLE_APPROVER } from "@/lib/api/types";
+import { orEmpty } from "@/lib/api/types";
+import { canDecideApprovals } from "@/lib/domain/platform-roles";
 import { formatDateTime, orDash, statusLabel } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Governance" };
@@ -25,7 +26,7 @@ export default async function GovernancePage({ params }: { params: Promise<{ ref
       ? load(() => listDepartments(p.owner_organization_id))
       : Promise.resolve(null),
   ]);
-  const canDecide = me.ok && (me.data.platform_roles ?? []).includes(PLATFORM_ROLE_APPROVER);
+  const canDecide = me.ok && canDecideApprovals(me.data.platform_roles);
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -85,6 +86,7 @@ export default async function GovernancePage({ params }: { params: Promise<{ ref
               primaryDepartmentId={p.primary_department_id}
               departments={depts?.ok ? depts.data : []}
               governanceFrozen={p.governance_frozen}
+              canRequest={perms.has("governance.request")}
               canLifecycle={perms.has("project.lifecycle")}
             />
           ) : (

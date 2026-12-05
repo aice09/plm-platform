@@ -386,3 +386,13 @@ export interface ApiErrorBody {
 export const PLATFORM_ROLE_APPROVER = "plm-approver";
 export const PLATFORM_ROLE_AUDITOR = "plm-auditor";
 export const PLATFORM_ROLE_ADMIN = "plm-admin";
+export const PLATFORM_ROLE_SECURITY = "plm-security";
+
+/** GET /v1/admin/organizations/{org_id}/owner. */
+export interface OrganizationOwner {
+  organization_id: string;
+  user_id: string;
+  set_by: { user_id?: string; org_id?: string; department_id?: string };
+  set_at: string;
+  reason: string;
+}

@@ -20,7 +20,7 @@ PLM provides one trusted record for each project: its identity, provenance, curr
 | Governance | Partially implemented | Proposal approvals, change requests, responsibility handover, governance freeze. Transfer requests are not implemented. |
 | Audit and history | Implemented | Journal per project, event lookup, point-in-time state, integrity check. Export is not implemented. |
 | Project lineage | Partially implemented | Split, merge and spin-off as governed change requests, an append-only lineage record, and `GET /v1/projects/{ref}/lineage`. Members, budgets, resources and grants are not moved. see BACKLOG |
-| Administration | Partially implemented | Role catalog is read-only through the API. Policy administration is not implemented. |
+| Administration | Partially implemented | Approval policies, configurable roles, classification and project type catalogs, and organization owners are administered through the API. The web Administration area (`/admin`, plm-admin only) covers approval policies (view and edit), roles (create, edit, delete), organization owners (set and clear) and a read-only catalogs page. The directory source and sync screens and the Operations page are not implemented. |
 
 ## Functional requirements the code satisfies today
 
