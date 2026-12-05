@@ -194,7 +194,10 @@ func checkRemovals(ctx context.Context, q database.Querier, users []organization
 		FROM directory_users`, kept, orgless).Scan(&active, &removed); err != nil {
 		return err
 	}
-	if removed > application.RemovalFloor && removed*100 > maxPercent*active {
+	// Removing every active user is refused whatever the floor: in a small directory it is how a source with
+	// other IDs (a wrong base DN, a mapping difference) shows, and it would leave no administrator.
+	all := active > 0 && removed == active && maxPercent < 100
+	if all || (removed > application.RemovalFloor && removed*100 > maxPercent*active) {
 		return &organization.SourceError{Code: organization.SyncTooManyRemovals,
 			Err: kernel.Errf(kernel.CodeValidation, "the sync would deactivate or strip the organization of %d of %d active users", removed, active)}
 	}
