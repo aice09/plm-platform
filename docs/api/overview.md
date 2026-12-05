@@ -88,8 +88,8 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller |
 | `PATCH /v1/projects/{ref}` | Update `name`, `description`, `objective` or `type`. Requires `If-Match`. |
 | `POST /v1/projects/{ref}/{action}` | Lifecycle action (see the list below). Optional body `{"reason": "..."}`. Requires `If-Match`. |
-| `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Optional `reason`. Needs read access to the project; other approvers use `POST /v1/approvals/{id}/decision` (GOV-7). |
-| `POST /v1/projects/{ref}/reject` | Reject the pending proposal. Requires `reason`. |
+| `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Requires `If-Match` with the project's version. Optional `reason`. Needs read access to the project; other approvers use `POST /v1/approvals/{id}/decision` (GOV-7). |
+| `POST /v1/projects/{ref}/reject` | Reject the pending proposal. Requires `If-Match` with the project's version, and `reason`. Needs read access to the project; other approvers use `POST /v1/approvals/{id}/decision` (GOV-7). |
 | `POST /v1/projects/{ref}/responsibilities` | Hand over `sponsor`, `manager` or `technical_lead`: body `{"responsibility", "user_id", "reason"}` |
 | `POST /v1/projects/{ref}/freeze` | Place a governance freeze. Body `{"reason"}`. Approvers and admins only. |
 | `POST /v1/projects/{ref}/change-requests` | Open a governed change: body `{"kind", "payload", "reason"}`. Returns `201` with the approval. Lineage kinds `project.split`, `project.merge` and `project.spin_off` are described in [Lineage](../workflows/lineage.md). |
