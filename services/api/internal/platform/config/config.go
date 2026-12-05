@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/aice09/plm-platform/services/api/internal/platform/secrets"
 )
 
 type Config struct {
@@ -46,6 +48,10 @@ type Config struct {
 	// (PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT, 1 to 100, default 50). Up to 5 users may always be removed.
 	DirectorySyncMaxRemovedPercent int
 
+	// SecretsKey seals stored secrets such as the directory bind password (ADR-0021): "<keyid>:<base64 of 32 bytes>".
+	// SecretsKeyPrevious is the key before a rotation; it only opens. Both come from a Kubernetes Secret.
+	SecretsKey, SecretsKeyPrevious string
+
 	// RateLimitPerSecond and RateLimitBurst bound each subject's requests (and each client address's
 	// unauthenticated ones). A per-second rate of 0 disables the limit.
 	RateLimitPerSecond float64
@@ -77,6 +83,7 @@ func Load() (Config, error) {
 		AllowMocks: os.Getenv("PLM_ALLOW_MOCKS") == "true", WorkerInterval: 2 * time.Second,
 		RMSMode:         env("PLM_RMS_MODE", "disabled"),
 		DataSharingMode: env("PLM_DATA_SHARING_MODE", "disabled"),
+		SecretsKey:      os.Getenv("PLM_SECRETS_KEY"), SecretsKeyPrevious: os.Getenv("PLM_SECRETS_KEY_PREVIOUS"),
 	}
 	perSecond, err := strconv.ParseFloat(env("PLM_RATE_LIMIT_PER_SECOND", "10"), 64)
 	if err != nil || perSecond < 0 {
@@ -152,6 +159,13 @@ func (c Config) Validate(cmd string) error {
 	if c.TalaanMode == "http" && c.TalaanURL != "" && !c.AllowMocks {
 		if u, err := url.Parse(c.TalaanURL); err != nil || u.Scheme != "https" || u.Host == "" {
 			errs = append(errs, errors.New("PLM_TALAAN_URL must be an https:// URL (http needs PLM_ALLOW_MOCKS=true)"))
+		}
+	}
+	// A malformed key is refused by the serving commands. A missing key is checked at start-up against the stored
+	// directory source (bootstrap.CheckDirectorySource).
+	if cmd == "serve" || cmd == "worker" {
+		if _, err := secrets.NewKeyring(c.SecretsKey, c.SecretsKeyPrevious); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if cmd == "serve" && c.OIDCIssuer == "" {

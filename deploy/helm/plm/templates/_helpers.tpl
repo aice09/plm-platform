@@ -112,6 +112,20 @@ capabilities:
       name: {{ .Values.secrets.api.existingSecret | quote }}
       key: {{ .Values.secrets.api.keys.talaanPassword | quote }}
 {{- end }}
+{{- if .Values.secrets.api.keys.secretsKey }}
+- name: PLM_SECRETS_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.secrets.api.existingSecret | quote }}
+      key: {{ .Values.secrets.api.keys.secretsKey | quote }}
+{{- end }}
+{{- if .Values.secrets.api.keys.secretsKeyPrevious }}
+- name: PLM_SECRETS_KEY_PREVIOUS
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.secrets.api.existingSecret | quote }}
+      key: {{ .Values.secrets.api.keys.secretsKeyPrevious | quote }}
+{{- end }}
 {{- end -}}
 
 {{/* CA volumes + mounts: Talaan (talaan.caConfigMap), the OTLP collector (otel.caConfigMap) and the OIDC issuer

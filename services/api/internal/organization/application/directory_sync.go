@@ -76,12 +76,30 @@ type SyncStore interface {
 	LastSucceeded(ctx context.Context) (time.Time, error)
 }
 
+// SyncSource is what a run reads from a directory source: the organizations, their departments and every user.
+type SyncSource interface {
+	Organizations(ctx context.Context) ([]organization.Organization, error)
+	Departments(ctx context.Context, orgID kernel.ExternalRef) ([]organization.Department, error)
+	AllUsers(ctx context.Context) ([]organization.User, error)
+}
+
+// SourceProvider picks the source for one run. It returns ErrLocalMode when PLM manages the directory itself.
+type SourceProvider interface {
+	Select(ctx context.Context) (SyncSource, error)
+}
+
+// ErrLocalMode means the directory source is PLM-managed (ADR-0021): no run is started and nothing is recorded.
+var ErrLocalMode = errors.New("the directory source is managed in PLM: nothing to sync")
+
 // SyncService copies the directory source into PLM's tables (ADR-0021). Only the worker runs it.
 type SyncService struct {
 	Store SyncStore
-	// Source is the configured directory adapter. The sync never reads through the cutover gate.
-	Source organization.Directory
-	Clock  kernel.Clock
+	// Source is the deploy-time directory adapter (PLM_TALAAN_*). It is read when no source is stored, and it
+	// is the source when Sources is nil. The sync never reads through the cutover gate.
+	Source SyncSource
+	// Sources chooses the source per run from the stored directory source (ADR-0021).
+	Sources SourceProvider
+	Clock   kernel.Clock
 	// MaxRemovedPercent bounds the share of active users one run may deactivate (PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT).
 	// 0 means DefaultMaxRemovedPercent. A partial read of the source must not remove access in bulk.
 	MaxRemovedPercent int
@@ -101,6 +119,18 @@ const RunsLimit = 20
 func (s *SyncService) Request(ctx context.Context, sub identity.Subject) (kernel.ID, error) {
 	if err := authz.CanAdminister(sub); err != nil {
 		return kernel.ID{}, err
+	}
+	// In local mode no run would ever serve the request, so it is refused instead of left waiting.
+	if lm, ok := s.Sources.(interface {
+		LocalMode(context.Context) (bool, error)
+	}); ok {
+		local, err := lm.LocalMode(ctx)
+		if err != nil {
+			return kernel.ID{}, err
+		}
+		if local {
+			return kernel.ID{}, kernel.Errf(kernel.CodeConflict, "the directory is managed in PLM (local mode): there is nothing to sync")
+		}
 	}
 	return s.Store.Request(ctx, s.Clock.Now())
 }
@@ -129,7 +159,7 @@ func (s *SyncService) RunDue(ctx context.Context, interval time.Duration) (*RunR
 		return nil, nil
 	}
 	r, err := s.Run(ctx)
-	if errors.Is(err, ErrAlreadyRunning) {
+	if errors.Is(err, ErrAlreadyRunning) || errors.Is(err, ErrLocalMode) {
 		return nil, nil
 	}
 	if err != nil {
@@ -139,8 +169,13 @@ func (s *SyncService) RunDue(ctx context.Context, interval time.Duration) (*RunR
 }
 
 // Run reads the source and copies it into the tables. A failed read or mapping is recorded as a FAILED run with
-// its code and returned as a result, not as an error. ErrAlreadyRunning means the lock was taken.
+// its code and returned as a result, not as an error. ErrAlreadyRunning means the lock was taken; ErrLocalMode
+// means the source is PLM-managed, and then nothing is locked or recorded.
 func (s *SyncService) Run(ctx context.Context) (RunResult, error) {
+	src, srcErr := s.source(ctx)
+	if errors.Is(srcErr, ErrLocalMode) {
+		return RunResult{}, ErrLocalMode
+	}
 	release, ok, err := s.Store.TryLock(ctx)
 	if err != nil {
 		return RunResult{}, err
@@ -154,16 +189,19 @@ func (s *SyncService) Run(ctx context.Context) (RunResult, error) {
 	if err != nil {
 		return RunResult{}, err
 	}
-	snap, err := s.read(ctx)
+	err = srcErr
 	if err == nil {
-		var counts Counts
-		limit := s.MaxRemovedPercent
-		if limit == 0 {
-			limit = DefaultMaxRemovedPercent
-		}
-		counts, err = s.Store.Apply(ctx, id, started, s.Clock.Now(), snap, limit)
-		if err == nil {
-			return RunResult{ID: id, Status: StatusSucceeded, Counts: counts}, nil
+		var snap Snapshot
+		if snap, err = s.read(ctx, src); err == nil {
+			var counts Counts
+			limit := s.MaxRemovedPercent
+			if limit == 0 {
+				limit = DefaultMaxRemovedPercent
+			}
+			counts, err = s.Store.Apply(ctx, id, started, s.Clock.Now(), snap, limit)
+			if err == nil {
+				return RunResult{ID: id, Status: StatusSucceeded, Counts: counts}, nil
+			}
 		}
 	}
 	code := syncCode(err)
@@ -189,21 +227,29 @@ func syncCode(err error) string {
 	return organization.SyncInternal
 }
 
+// source returns the source for this run: the stored one, or the deploy-time adapter when none is stored.
+func (s *SyncService) source(ctx context.Context) (SyncSource, error) {
+	if s.Sources == nil {
+		return s.Source, nil
+	}
+	return s.Sources.Select(ctx)
+}
+
 // read takes the whole snapshot from the source, and checks that it can be stored.
-func (s *SyncService) read(ctx context.Context) (Snapshot, error) {
+func (s *SyncService) read(ctx context.Context, src SyncSource) (Snapshot, error) {
 	var snap Snapshot
 	var err error
-	if snap.Orgs, err = s.Source.Organizations(ctx); err != nil {
+	if snap.Orgs, err = src.Organizations(ctx); err != nil {
 		return Snapshot{}, err
 	}
 	for _, o := range snap.Orgs {
-		depts, err := s.Source.Departments(ctx, o.ID)
+		depts, err := src.Departments(ctx, o.ID)
 		if err != nil {
 			return Snapshot{}, err
 		}
 		snap.Depts = append(snap.Depts, depts...)
 	}
-	if snap.Users, err = s.Source.AllUsers(ctx); err != nil {
+	if snap.Users, err = src.AllUsers(ctx); err != nil {
 		return Snapshot{}, err
 	}
 	if err := checkSnapshot(&snap); err != nil {

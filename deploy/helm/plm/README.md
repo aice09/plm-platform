@@ -15,6 +15,7 @@ The chart does **not** install PostgreSQL, Keycloak, Talaan, RMS, the ingress co
 
 - Image pull secret `ghcr-pull` (name is configurable through `imagePullSecrets`). Its value is never stored in this repo.
 - Secret `plm-api-secrets` with keys `database-url` (`PLM_DATABASE_URL`), `outbox-signing-secret` (`PLM_OUTBOX_SIGNING_SECRET`) and `talaan-password` (`PLM_TALAAN_PASSWORD`, read only when `talaan.mode=http`).
+- Optional keys in `plm-api-secrets`, wired to the api and worker only when set: `secrets.api.keys.secretsKey` (`PLM_SECRETS_KEY`, `<keyid>:<base64 of 32 bytes>`) and `secrets.api.keys.secretsKeyPrevious` (`PLM_SECRETS_KEY_PREVIOUS`, during a rotation only). Set the first before a directory source of mode `ldap` is stored: the bind password is encrypted under it, and the api and worker refuse to start when it cannot be opened (ADR-0021). Back up this key in its own Secret; a database dump alone cannot recover the password.
 - Secret `plm-web-secrets` with keys `auth-secret` (`AUTH_SECRET`) and `keycloak-secret` (`AUTH_KEYCLOAK_SECRET`).
 - Secret names and keys are configurable under `secrets.api` and `secrets.web`. Create the secrets with the platform's secret mechanism (External Secrets, sealed secrets or manual), not in Git.
 - PostgreSQL reachable from the namespace (CloudNativePG cluster in the target environment). Its connection string goes in `database-url`.

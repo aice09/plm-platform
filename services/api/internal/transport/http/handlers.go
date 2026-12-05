@@ -34,20 +34,21 @@ type ChainVerifier interface {
 type HealthCheck func(ctx context.Context) error
 
 type Handlers struct {
-	Projects      *papp.Service
-	Members       *mapp.Service
-	Department    *ptapp.Service
-	Finance       *fapp.Service
-	Governance    *gapp.Service
-	RMS           *rmsapp.Service
-	Owners        *oapp.Service
-	Ops           *opsapp.Service
-	DirectorySync *oapp.SyncService
-	Directory     organization.Directory
-	Chain         ChainVerifier
-	Integration   map[string]HealthCheck
-	Cursors       *CursorCodec
-	Log           *slog.Logger
+	Projects        *papp.Service
+	Members         *mapp.Service
+	Department      *ptapp.Service
+	Finance         *fapp.Service
+	Governance      *gapp.Service
+	RMS             *rmsapp.Service
+	Owners          *oapp.Service
+	Ops             *opsapp.Service
+	DirectorySync   *oapp.SyncService
+	DirectorySource *oapp.SourceService
+	Directory       organization.Directory
+	Chain           ChainVerifier
+	Integration     map[string]HealthCheck
+	Cursors         *CursorCodec
+	Log             *slog.Logger
 }
 
 func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFunc) {
@@ -108,6 +109,8 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("GET /v1/directory/users", a(h.users))
 	mux.HandleFunc("GET /v1/directory/users/{id}", a(h.user))
 	mux.HandleFunc("GET /v1/admin/operations", a(h.operations))
+	mux.HandleFunc("GET /v1/admin/directory/source", a(h.directorySource))
+	mux.HandleFunc("PUT /v1/admin/directory/source", a(h.setDirectorySource))
 	mux.HandleFunc("POST /v1/admin/directory/sync", a(h.requestDirectorySync))
 	mux.HandleFunc("GET /v1/admin/directory/sync-runs", a(h.directorySyncRuns))
 	mux.HandleFunc("GET /v1/integrations/health", a(h.integrationHealth))
@@ -772,6 +775,42 @@ func (h *Handlers) operations(w http.ResponseWriter, r *http.Request, sub identi
 		return err
 	}
 	writeJSON(w, 200, v)
+	return nil
+}
+
+// directorySource returns the stored directory source, without the password. Administrators and auditors.
+func (h *Handlers) directorySource(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	w.Header().Set("Cache-Control", "no-store")
+	v, err := h.DirectorySource.Get(r.Context(), sub)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, v)
+	return nil
+}
+
+// setDirectorySource replaces the directory source. Administrators only; a reason is required. bind_password is
+// write-only: omitted keeps the stored one, and no response carries it.
+func (h *Handlers) setDirectorySource(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	w.Header().Set("Cache-Control", "no-store")
+	var b struct {
+		Mode         string  `json:"mode"`
+		URL          string  `json:"url"`
+		BindDN       string  `json:"bind_dn"`
+		BaseDN       string  `json:"base_dn"`
+		CAPEM        string  `json:"ca_pem"`
+		BindPassword *string `json:"bind_password"`
+		Reason       string  `json:"reason"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	in := oapp.SourceInput{Mode: b.Mode, URL: b.URL, BindDN: b.BindDN, BaseDN: b.BaseDN, CAPEM: b.CAPEM, BindPassword: b.BindPassword}
+	v, err := h.DirectorySource.Set(r.Context(), sub, in, b.Reason)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, v)
 	return nil
 }
 
