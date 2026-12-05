@@ -33,7 +33,7 @@ func activeProject(t *testing.T, e *env) string {
 		a := it.(map[string]any)
 		if a["project_id"] == id {
 			e.must(e.do(approver, "POST", "/v1/approvals/"+a["id"].(string)+"/decision",
-				map[string]any{"decision": "approve", "reason": "fits strategy"}), 200)
+				map[string]any{"decision": "approve", "reason": "fits strategy"}, "If-Match", e.approvalETag(a["id"].(string))), 200)
 		}
 	}
 	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/activate", nil), 200)

@@ -122,13 +122,13 @@ func TestGrantCeilingHoldsWhenTheApprovalExecutes(t *testing.T) {
 	aKept := requestExternal(e, dave, kept, "ext")
 
 	e.must(e.do(carol, "DELETE", membersPath(lost)+"/"+membership[lost]+"?reason=rotated", nil, "If-Match", e.membershipETag(membership[lost])), 200)
-	wantForbidden(t, e.do(approver, "POST", "/v1/approvals/"+aLost+"/decision", approveBody), "members.manage")
+	wantForbidden(t, e.do(approver, "POST", "/v1/approvals/"+aLost+"/decision", approveBody, "If-Match", e.approvalETag(aLost)), "members.manage")
 	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aLost, nil), 200).body["status"]; st != "PENDING" {
 		t.Fatalf("a refused execution must leave the approval pending, got %v", st)
 	}
 
 	// control: the same request, with the requester still a manager, executes
-	e.must(e.do(approver, "POST", "/v1/approvals/"+aKept+"/decision", approveBody), 200)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+aKept+"/decision", approveBody, "If-Match", e.approvalETag(aKept)), 200)
 	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aKept, nil), 200).body["status"]; st != "EXECUTED" {
 		t.Fatalf("control approval should execute, got %v", st)
 	}
@@ -149,7 +149,7 @@ func TestExternalApproverCannotDecideAndSeesOnlyReadableRows(t *testing.T) {
 	// ext collaborates on open and on secret; secret is RESTRICTED, so ext cannot read it
 	for _, id := range []string{open, secret} {
 		aid := requestExternal(e, carol, id, "ext")
-		if st := e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", approveBody), 200).body["status"]; st != "EXECUTED" {
+		if st := e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", approveBody, "If-Match", e.approvalETag(aid)), 200).body["status"]; st != "EXECUTED" {
 			t.Fatalf("internal approver must execute the approval end to end, got %v", st)
 		}
 	}
@@ -162,7 +162,7 @@ func TestExternalApproverCannotDecideAndSeesOnlyReadableRows(t *testing.T) {
 		t.Fatalf("external approver must see only the readable project's approval, got %v", items)
 	}
 	for _, aid := range []string{aOpen, aSecret, aHidden} {
-		wantForbidden(t, e.do(ext, "POST", "/v1/approvals/"+aid+"/decision", approveBody), "internal users")
+		wantForbidden(t, e.do(ext, "POST", "/v1/approvals/"+aid+"/decision", approveBody, "If-Match", e.approvalETag(aid)), "internal users")
 	}
 	e.must(e.do(ext, "GET", "/v1/approvals/"+aOpen, nil), 200)
 	e.must(e.do(ext, "GET", "/v1/approvals/"+aSecret, nil), 404)
@@ -197,7 +197,7 @@ func TestInternalApproverNeedsNoProjectMembership(t *testing.T) {
 	if n := len(e.must(e.do(erin, "GET", "/v1/approvals?project="+project, nil), 200).body["items"].([]any)); n != 1 {
 		t.Fatalf("the project filter must work for an internal approver, got %d rows", n)
 	}
-	if st := e.must(e.do(erin, "POST", "/v1/approvals/"+aid+"/decision", approveBody), 200).body["status"]; st != "EXECUTED" {
+	if st := e.must(e.do(erin, "POST", "/v1/approvals/"+aid+"/decision", approveBody, "If-Match", e.approvalETag(aid)), 200).body["status"]; st != "EXECUTED" {
 		t.Fatalf("an internal approver decides without membership, got %v", st)
 	}
 }
@@ -217,7 +217,7 @@ func TestSubjectOfAChangeCannotDecideIt(t *testing.T) {
 	e.dir.Users["u-ext2"] = subject
 
 	ext2 := e.token("ext2", []string{"plm-approver"})
-	wantForbidden(t, e.do(ext2, "POST", "/v1/approvals/"+aid+"/decision", approveBody), "separation of duties")
+	wantForbidden(t, e.do(ext2, "POST", "/v1/approvals/"+aid+"/decision", approveBody, "If-Match", e.approvalETag(aid)), "separation of duties")
 	if st := e.must(e.do(e.token("approver", []string{"plm-approver"}), "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "PENDING" {
 		t.Fatalf("the subject's refused decision must leave the approval pending, got %v", st)
 	}
@@ -233,7 +233,7 @@ func TestApprovalWhoseRequesterLeftIsConflictAndStaysPending(t *testing.T) {
 	aid := requestExternal(e, carol, project, "ext")
 	delete(e.dir.Users, "u-carol")
 
-	r := e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", approveBody)
+	r := e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", approveBody, "If-Match", e.approvalETag(aid))
 	if r.status != 409 || errCode(r) != "conflict" {
 		t.Fatalf("want 409 conflict when the requester left the directory, got %d %v", r.status, r.body)
 	}

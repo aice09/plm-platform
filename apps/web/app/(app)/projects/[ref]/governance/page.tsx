@@ -60,7 +60,7 @@ export default async function GovernancePage({ params }: { params: Promise<{ ref
                         Decided {formatDateTime(a.decided_at)} by {orDash(a.decided_by)}: {orDash(a.decision_reason)}
                       </p>
                     ) : null}
-                    {canDecide && a.status === "PENDING" ? <ApprovalDecision approvalId={a.id} label={a.kind} /> : null}
+                    {canDecide && a.status === "PENDING" ? <ApprovalDecision approvalId={a.id} version={a.version} label={a.kind} /> : null}
                   </li>
                 ))}
               </ul>

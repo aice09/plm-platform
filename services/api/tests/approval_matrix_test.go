@@ -46,7 +46,7 @@ func TestApprovalMatrixRunsStepsInOrder(t *testing.T) {
 	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	aid := pendingApprovalID(e, approverA)
 	decide := func(tok, decision string) resp {
-		return e.do(tok, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": decision, "reason": "ok"})
+		return e.do(tok, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": decision, "reason": "ok"}, "If-Match", e.approvalETag(aid))
 	}
 	detail := func() map[string]any { return e.must(e.do(auditor, "GET", "/v1/approvals/"+aid, nil), 200).body }
 
@@ -101,9 +101,9 @@ func TestApprovalMatrixRejectionEndsTheApproval(t *testing.T) {
 
 	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	aid := pendingApprovalID(e, approverA)
-	e.must(e.do(approverA, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}), 200)
+	e.must(e.do(approverA, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid)), 200)
 	// a rejection at the second step ends the whole approval, whatever the earlier steps said
-	e.must(e.do(dave, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "reject", "reason": "scope unclear"}), 200)
+	e.must(e.do(dave, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "reject", "reason": "scope unclear"}, "If-Match", e.approvalETag(aid)), 200)
 
 	if st := e.must(e.do(dave, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "REJECTED" {
 		t.Fatalf("rejected approval must be REJECTED, got %v", st)
@@ -122,9 +122,9 @@ func TestApprovalMatrixOneDecisionPerPersonAcrossSteps(t *testing.T) {
 
 	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	aid := pendingApprovalID(e, both)
-	e.must(e.do(both, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}), 200)
+	e.must(e.do(both, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid)), 200)
 	// dave holds the role of step 2 too, but has already decided this approval
-	e.must(e.do(both, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}), 403)
+	e.must(e.do(both, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid)), 403)
 	if st := projectStatus(e, carol, id); st != "PROPOSED" {
 		t.Fatalf("one person must not satisfy two steps, project is %s", st)
 	}
@@ -144,8 +144,8 @@ func TestApprovalKeepsTheStepsItWasOpenedWith(t *testing.T) {
 	// the open approval keeps its one plm-security step
 	setPolicy(e, "project.approval", []map[string]any{{"role": "plm-approver", "quorum": 2}, {"role": "plm-approver", "quorum": 1}})
 
-	e.must(e.do(approverA, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}), 403)
-	e.must(e.do(dave, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}), 200)
+	e.must(e.do(approverA, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid)), 403)
+	e.must(e.do(dave, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid)), 200)
 	if st := projectStatus(e, carol, id); st != "APPROVED" {
 		t.Fatalf("the open approval must complete under its own steps, project is %s", st)
 	}

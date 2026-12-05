@@ -73,7 +73,7 @@ func TestBudgetChangeAppliedAtomicallyOnApproval(t *testing.T) {
 		t.Fatalf("second pending change: want conflict, got %q", code)
 	}
 	e.must(e.do(approver(), "POST", "/v1/approvals/"+origApproval["id"].(string)+"/decision",
-		map[string]any{"decision": "approve", "reason": "approved by finance"}), 200)
+		map[string]any{"decision": "approve", "reason": "approved by finance"}, "If-Match", e.approvalETag(origApproval["id"].(string))), 200)
 	if e.must(e.do(approver(), "GET", "/v1/approvals/"+origApproval["id"].(string), nil), 200).body["status"] != "EXECUTED" {
 		t.Fatal("approved change must be executed")
 	}
@@ -89,7 +89,7 @@ func TestBudgetChangeAppliedAtomicallyOnApproval(t *testing.T) {
 	e.must(e.do(e.token("carol", nil), "POST", requests, budgetBody(1200000, 0, "stale")), 409)
 	rev := e.must(e.do(e.token("carol", nil), "POST", requests, budgetBody(1200000, 1, "phase 2 scope")), 202)
 	e.must(e.do(approver(), "POST", "/v1/approvals/"+rev.body["id"].(string)+"/decision",
-		map[string]any{"decision": "approve", "reason": "ok"}), 200)
+		map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(rev.body["id"].(string))), 200)
 
 	all := e.must(e.do(e.token("carol", nil), "GET", budgets, nil), 200).body
 	versions := all["versions"].([]any)
@@ -134,15 +134,15 @@ func TestBudgetRejectedChangeLeavesNothing(t *testing.T) {
 
 	orig := e.must(e.do(e.token("carol", nil), "POST", requests, budgetBody(1000, 0, "initial")), 202)
 	e.must(e.do(approver(), "POST", "/v1/approvals/"+orig.body["id"].(string)+"/decision",
-		map[string]any{"decision": "approve", "reason": "ok"}), 200)
+		map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(orig.body["id"].(string))), 200)
 	beforeV, beforeE, beforeO := financeCounts(t, e, id)
 
 	rev := e.must(e.do(e.token("carol", nil), "POST", requests, budgetBody(5000, 1, "double it")), 202)
 	// a rejection needs a reason
 	e.must(e.do(approver(), "POST", "/v1/approvals/"+rev.body["id"].(string)+"/decision",
-		map[string]any{"decision": "reject", "reason": ""}), 422)
+		map[string]any{"decision": "reject", "reason": ""}, "If-Match", e.approvalETag(rev.body["id"].(string))), 422)
 	e.must(e.do(approver(), "POST", "/v1/approvals/"+rev.body["id"].(string)+"/decision",
-		map[string]any{"decision": "reject", "reason": "not this year"}), 200)
+		map[string]any{"decision": "reject", "reason": "not this year"}, "If-Match", e.approvalETag(rev.body["id"].(string))), 200)
 
 	if st := e.must(e.do(approver(), "GET", "/v1/approvals/"+rev.body["id"].(string), nil), 200).body["status"]; st != "REJECTED" {
 		t.Fatalf("want REJECTED, got %v", st)
@@ -167,13 +167,13 @@ func TestBudgetFailedExecutionStaysPending(t *testing.T) {
 
 	orig := e.must(e.do(e.token("carol", nil), "POST", requests, budgetBody(1000, 0, "initial")), 202)
 	e.must(e.do(approver(), "POST", "/v1/approvals/"+orig.body["id"].(string)+"/decision",
-		map[string]any{"decision": "approve", "reason": "ok"}), 200)
+		map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(orig.body["id"].(string))), 200)
 
 	rev := e.must(e.do(e.token("carol", nil), "POST", requests, budgetBody(2000, 1, "grow")), 202)
 	e.must(e.write(approver(), "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
 	beforeV, beforeE, beforeO := financeCounts(t, e, id)
 	if code := errCode(e.do(approver(), "POST", "/v1/approvals/"+rev.body["id"].(string)+"/decision",
-		map[string]any{"decision": "approve", "reason": "ok"})); code != "governance_frozen" {
+		map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(rev.body["id"].(string)))); code != "governance_frozen" {
 		t.Fatalf("approving into a frozen project: want governance_frozen, got %q", code)
 	}
 	if st := e.must(e.do(approver(), "GET", "/v1/approvals/"+rev.body["id"].(string), nil), 200).body["status"]; st != "PENDING" {
@@ -197,7 +197,7 @@ func TestCostAllocationHistoryAfterPrimaryDepartmentTransfer(t *testing.T) {
 	approver := func() string { return e.token("approver", []string{"plm-approver"}) }
 	approve := func(approval resp) {
 		e.must(e.do(approver(), "POST", "/v1/approvals/"+approval.body["id"].(string)+"/decision",
-			map[string]any{"decision": "approve", "reason": "ok"}), 200)
+			map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(approval.body["id"].(string))), 200)
 	}
 
 	planA := map[string]any{"reason": "split work", "lines": []any{

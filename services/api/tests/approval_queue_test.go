@@ -24,7 +24,8 @@ func TestQueuePagesSkipUnreadableRows(t *testing.T) {
 	}
 	open, hidden := newProject(e, alice), newProject(e, alice)
 	// ext reads open, through an approved external access
-	e.must(e.do(approver, "POST", "/v1/approvals/"+requestExternal(e, carol, open, "ext")+"/decision", approveBody), 200)
+	aid := requestExternal(e, carol, open, "ext")
+	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", approveBody, "If-Match", e.approvalETag(aid)), 200)
 
 	// the unreadable requests are queued first, a second apart so the queue order is fixed
 	var queued []string
@@ -109,7 +110,8 @@ func TestQueueScanIsCappedPerRequest(t *testing.T) {
 	e.dir.Users["u-ext2"] = organization.User{ID: "u-ext2", Username: "ext2", DisplayName: "ext2", Relationship: "EXTERNAL",
 		Active: true, OrgID: "org-x"}
 	open, hidden := newProject(e, alice), newProject(e, alice)
-	e.must(e.do(approver, "POST", "/v1/approvals/"+requestExternal(e, carol, open, "ext")+"/decision", approveBody), 200)
+	aid := requestExternal(e, carol, open, "ext")
+	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", approveBody, "If-Match", e.approvalETag(aid)), 200)
 
 	for i := 0; i < 12; i++ { // more than 10 hidden rows queued before the readable one
 		e.clock.Advance(time.Second)

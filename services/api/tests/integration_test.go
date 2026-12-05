@@ -184,6 +184,18 @@ func (e *env) write(tok, method, path string, body any, headers ...string) resp 
 	return e.do(tok, method, path, body, append(headers, "If-Match", fmt.Sprintf(`"%d"`, version))...)
 }
 
+// approvalETag is the If-Match value for deciding or cancelling an approval: its version. An unknown approval has
+// no version to compare; any value reaches the 404 that follows.
+func (e *env) approvalETag(id string) string {
+	e.t.Helper()
+	var version int64
+	if err := e.db.Pool.QueryRow(context.Background(), `SELECT version FROM approvals WHERE id::text=$1`,
+		id).Scan(&version); err != nil {
+		return `"1"`
+	}
+	return fmt.Sprintf(`"%d"`, version)
+}
+
 // membershipETag is the If-Match value for a write to one membership: its current version.
 func (e *env) membershipETag(id string) string {
 	e.t.Helper()
@@ -276,8 +288,8 @@ func TestProjectLifecycleThroughGovernance(t *testing.T) {
 	}
 	aid := items[0].(map[string]any)["id"].(string)
 	e.must(e.do(e.token("alice", []string{"plm-approver"}), "POST", "/v1/approvals/"+aid+"/decision",
-		map[string]any{"decision": "approve"}), 403) // initiator
-	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "fits strategy"}), 200)
+		map[string]any{"decision": "approve"}, "If-Match", e.approvalETag(aid)), 403) // initiator
+	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "fits strategy"}, "If-Match", e.approvalETag(aid)), 200)
 	got = e.must(e.do(carol, "GET", "/v1/projects/"+id, nil), 200)
 	if got.body["status"] != "APPROVED" || got.body["origin"].(map[string]any)["approval_ref"] != aid {
 		t.Fatalf("not approved via governance: %v", got.body)
@@ -298,7 +310,7 @@ func TestProjectLifecycleThroughGovernance(t *testing.T) {
 	e.must(e.write(dave, "POST", "/v1/projects/"+id+"/close", map[string]any{"reason": "done"}), 409)
 	e.must(e.write(dave, "POST", "/v1/projects/"+id+"/start_closure", map[string]any{"reason": "delivered"}), 200)
 	cr := e.must(e.do(dave, "POST", "/v1/projects/"+id+"/change-requests", map[string]any{"kind": "project.close", "reason": "all accepted"}), 201)
-	e.must(e.do(approver, "POST", "/v1/approvals/"+cr.body["id"].(string)+"/decision", map[string]any{"decision": "approve"}), 200)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+cr.body["id"].(string)+"/decision", map[string]any{"decision": "approve"}, "If-Match", e.approvalETag(cr.body["id"].(string))), 200)
 	got = e.must(e.do(dave, "GET", "/v1/projects/"+id, nil), 200)
 	if got.body["status"] != "CLOSED" {
 		t.Fatalf("close: %v", got.body["status"])
@@ -379,7 +391,7 @@ func TestMembershipAndIsolation(t *testing.T) {
 	aid := acc.body["approval"].(map[string]any)["id"].(string)
 	ext := e.token("ext", nil)
 	e.must(e.do(ext, "GET", "/v1/projects/"+p1, nil), 404)
-	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve"}), 200)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve"}, "If-Match", e.approvalETag(aid)), 200)
 	e.must(e.do(ext, "GET", "/v1/projects/"+p1, nil), 200)
 	e.must(e.do(ext, "GET", "/v1/projects/"+p1+"/members", nil), 403) // project.read only
 	e.must(e.do(ext, "GET", "/v1/directory/users?q=al", nil), 403)
@@ -496,7 +508,7 @@ func TestProjectListHidesRestrictedFromExternals(t *testing.T) {
 		acc := e.must(e.do(carol, "POST", "/v1/projects/"+id+"/members", map[string]any{"user_id": "u-ext",
 			"role": "external_collaborator", "sponsor_id": "u-bob", "justification": "study", "valid_until": until}), 202)
 		e.must(e.do(approver, "POST", "/v1/approvals/"+acc.body["approval"].(map[string]any)["id"].(string)+"/decision",
-			map[string]any{"decision": "approve"}), 200)
+			map[string]any{"decision": "approve"}, "If-Match", e.approvalETag(acc.body["approval"].(map[string]any)["id"].(string))), 200)
 	}
 	ext := e.token("ext", nil)
 	e.must(e.do(ext, "GET", "/v1/projects/"+secret, nil), 404)

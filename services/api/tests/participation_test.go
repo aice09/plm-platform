@@ -52,11 +52,11 @@ func TestDepartmentParticipation(t *testing.T) {
 
 	// the department moves to another organization before the approval: nothing is recorded
 	e.dir.PutDepartment(organization.Department{ID: "dept-b2", OrgID: "org-a", Name: "Field", Active: true})
-	e.must(e.do(approver, "POST", "/v1/approvals/"+b2Approval["id"].(string)+"/decision", map[string]any{"decision": "approve", "reason": "ok"}), 422)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+b2Approval["id"].(string)+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(b2Approval["id"].(string))), 422)
 	e.dir.PutDepartment(organization.Department{ID: "dept-b2", OrgID: "org-b", Name: "Field", Active: true})
 
-	e.must(e.do(approver, "POST", "/v1/approvals/"+b1Approval["id"].(string)+"/decision", map[string]any{"decision": "approve", "reason": "partner lab"}), 200)
-	e.must(e.do(approver, "POST", "/v1/approvals/"+b2Approval["id"].(string)+"/decision", map[string]any{"decision": "reject", "reason": "not now"}), 200)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+b1Approval["id"].(string)+"/decision", map[string]any{"decision": "approve", "reason": "partner lab"}, "If-Match", e.approvalETag(b1Approval["id"].(string))), 200)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+b2Approval["id"].(string)+"/decision", map[string]any{"decision": "reject", "reason": "not now"}, "If-Match", e.approvalETag(b2Approval["id"].(string))), 200)
 	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+b1Approval["id"].(string), nil), 200).body["status"]; st != "EXECUTED" {
 		t.Fatalf("approved join must be executed: %v", st)
 	}
@@ -156,7 +156,7 @@ func TestSinglePendingCrossOrgRequestPerDepartment(t *testing.T) {
 
 	// once the pending request is rejected, a new one for the department is accepted
 	aid := first.body["approval"].(map[string]any)["id"].(string)
-	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "reject", "reason": "not now"}), 200)
+	e.must(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "reject", "reason": "not now"}, "If-Match", e.approvalETag(aid)), 200)
 	e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "retry"}), 202)
 }
 
@@ -188,7 +188,7 @@ func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
 	aid := req.body["approval"].(map[string]any)["id"].(string)
 	approver := e.token("approver", []string{"plm-approver"})
 	e.must(e.write(approver, "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
-	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"})); code != "governance_frozen" {
+	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid))); code != "governance_frozen" {
 		t.Fatalf("approving into a frozen project: want governance_frozen, got %q", code)
 	}
 	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "PENDING" {
@@ -222,7 +222,7 @@ func TestParticipatingDepartmentCannotBecomePrimary(t *testing.T) {
 	e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-a3", "purpose": "quality"}), 201)
 
 	// refused at execution time, and the approval stays pending
-	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"})); code != "conflict" {
+	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid))); code != "conflict" {
 		t.Fatalf("approving a change to a participating department: want conflict, got %q", code)
 	}
 	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "PENDING" {
