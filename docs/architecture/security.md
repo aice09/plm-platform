@@ -12,7 +12,7 @@ This page describes the security controls implemented in the repository and the 
 ## Subject identity
 
 - A subject is a Talaan user, not a Keycloak account. See [Configuration](../getting-started/configuration.md), section "Subject mapping".
-- Directory state (active flag, relationship, department) is read on every request. Token claims for organization and department are not used.
+- Directory state (active flag, relationship, department) is read from the directory on every request. The Talaan HTTP client caches its lookups for `CacheTTL` (default one minute), so a directory change can take up to that long to apply. Token claims for organization and department are not used.
 - Inactive users are refused by project creation and by project listing.
 
 ## Authorization
@@ -21,13 +21,14 @@ Authorization is enforced in the backend (`internal/authz`). Hiding UI controls 
 
 ### Platform roles
 
-Realm roles from Keycloak that start with `plm-`:
+Realm roles from Keycloak. The API honours only the four names on its allowlist (`KnownPlatformRoles`, `internal/identity/subject.go`). Any other realm role, including a new `plm-*` role, is ignored until it is added to the allowlist:
 
 | Role | Effect |
 |---|---|
 | `plm-auditor` | Read access to all projects and their history; integrity checks; sees the whole approval queue when `INTERNAL` (an external auditor reads only where the project allows external reads) |
-| `plm-admin` | Read access to all projects, like the auditor; integrity checks; may place a governance freeze |
-| `plm-approver` | Decides approvals (the current policy requires this role for every kind) and starts or returns a proposal review, only as an active internal user, without project membership (see Separation of duties); may place a governance freeze |
+| `plm-admin` | Read access to all projects, like the auditor; integrity checks; may place a governance freeze; administers catalogs, roles and approval policies. Cannot change project data, manage members or decide approvals |
+| `plm-approver` | Decides approvals and starts or returns a proposal review, only as an active internal user, without project membership (see Separation of duties); may place a governance freeze. The default policy of every kind is one decision by `plm-approver`, until an administrator stores a different policy |
+| `plm-security` | A decider in approval policy steps, for the kinds whose policy names it (the decision roles are `plm-approver` and `plm-security`). Sees approvals of its own step role. Cannot place a freeze |
 
 Approvers and admins do not gain project write permissions. Approval decisions are made through the approval queue. The directory search endpoint is available to any internal user, not to a platform role.
 
@@ -45,14 +46,14 @@ Project roles come from the role catalog (`project_roles`). Each role lists perm
 | `history.read` | sponsor, owner, manager, technical lead, admin, finance reviewer, security reviewer, data steward, auditor |
 | `history.export` | owner, auditor (no export endpoint exists yet) |
 | `governance.request` | sponsor, owner, manager |
-| `resources.*`, `finance.*`, `departments.manage` | defined in the catalog; no endpoint uses them yet |
+| `finance.read`, `finance.request`, `resources.read`, `resources.request`, `departments.manage` | Used by the finance, resource request (RMS) and department participation endpoints. Of these, only `resources.read` may appear in an external-allowed role |
 
 Responsibilities held directly on the project record (sponsor, manager, technical lead) add the matching role for that person.
 
 ### Attribute rules
 
 - An external subject (relationship other than `INTERNAL`) gets only roles marked `external_allowed`, which is `external_collaborator` in the seed data.
-- An external subject gets no access to `RESTRICTED` projects. This rule is applied to single-project reads. The project list query does not yet apply it (see Known gaps).
+- An external subject gets no access to `RESTRICTED` projects. The rule applies to single-project reads and to the project list, which keeps only the projects the caller may read.
 - Terminal projects (closed, archived, rejected, cancelled, split, merged) keep only read permissions for everyone.
 - A governance freeze blocks sensitive changes (responsibilities, classification, ownership, closure). Hold and suspend remain allowed.
 
@@ -132,9 +133,8 @@ The chart enables a default-deny NetworkPolicy for each component. Ingress to th
 
 | Gap | Reference |
 |---|---|
-| The project list query does not apply the rule that hides `RESTRICTED` projects from external subjects. Single-project reads do apply it, so the list and the detail can disagree for an external collaborator who is a member of a restricted project. | see BACKLOG |
-| No rate limiting or abuse controls on authentication or sensitive endpoints | see BACKLOG |
+| Rate limits are per subject for authenticated requests and per client address for the others (SEC-15). Abuse controls beyond that are open: repeated `closure_refused` events (CLS-6), and the address the limits see behind a shared peer address (SEC-44) | see BACKLOG |
 | The API sets no CORS or CSP configuration. The web frontend's headers and CSRF handling are not verified in these pages. | see BACKLOG |
-| No break-glass access, time-bound elevation or audited exports | see BACKLOG |
+| No break-glass elevation, no time-bound roles and no audited exports. Reads are not audited (see Audit and integrity). The emergency procedure in [Break-glass access](../operations/runbooks/break-glass.md) uses only the existing `plm-admin` role | see BACKLOG (SEC-24) |
 | No policy engine; permissions are coded in `internal/authz` | see BACKLOG |
-| No threat model document | see BACKLOG |
+| Threat model open items (for example T-43, break-glass) | see [Threat model](threat-model.md) and BACKLOG |
