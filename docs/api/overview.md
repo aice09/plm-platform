@@ -58,6 +58,7 @@ A `POST` with an `Idempotency-Key` is recorded per authenticated user and key:
 - A repeat with the same key and a different body returns `422`.
 - A repeat while the first request is still running returns `409`.
 - If the first request failed with a server error (`5xx`), the key is released so the client can retry.
+- The request's writes and its stored response commit in one transaction. The response is sent only after that commit. A request that panics or fails with `5xx` leaves no writes and no key, so a retry runs it again. A `4xx` rolls back its writes and its response is replayed; the one deliberate exception is a refusal that is journaled (such as a closure refused at approval), which commits its journal entry with the replayed `409`.
 
 ## Pagination
 

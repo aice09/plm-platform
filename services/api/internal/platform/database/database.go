@@ -45,7 +45,8 @@ func Open(ctx context.Context, url string, maxConns int32) (*DB, error) {
 
 type txKey struct{}
 
-// Q returns the transaction bound to ctx, or the pool.
+// Q returns the transaction bound to ctx, or the pool. A ctx from kernel.OutsideUnitOfWork still gets its
+// transaction (one connection per request); repositories then skip FOR UPDATE (see Locking).
 func (d *DB) Q(ctx context.Context) Querier {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx
@@ -53,18 +54,29 @@ func (d *DB) Q(ctx context.Context) Querier {
 	return d.Pool
 }
 
-// Do implements kernel.UnitOfWork. Nested calls join the outer transaction.
+// Do implements kernel.UnitOfWork. Nested calls join the outer transaction with no savepoint: an inner error
+// does not roll back the inner fn's writes by itself. A caller that swallows an inner error therefore commits
+// that unit's partial writes when the outer unit commits. Return inner errors, or use kernel.CommitErr.
 func (d *DB) Do(ctx context.Context, fn func(ctx context.Context) error) error {
 	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return fn(ctx)
 	}
+	var kept error // a CommitErr: committed, then returned to the caller
 	err := pgx.BeginTxFunc(ctx, d.Pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, txKey{}, tx))
+		err := fn(context.WithValue(ctx, txKey{}, tx))
+		if inner, ok := kernel.Committed(err); ok {
+			kept = inner
+			return nil
+		}
+		return err
 	})
 	// Deferred constraint triggers fire at COMMIT, which is outside the adapters' MapError calls.
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23514" {
 		return MapError(err, "change")
+	}
+	if err == nil && kept != nil {
+		return kept
 	}
 	return err
 }
@@ -137,4 +149,11 @@ func Migrate(ctx context.Context, d *DB, files fs.FS, log *slog.Logger) (applied
 		applied++
 	}
 	return applied, nil
+}
+
+// Locking reports whether a read on ctx should lock its rows: inside a transaction, unless the ctx comes from
+// kernel.OutsideUnitOfWork (a request's pre-read, which must not change the lock order, SEC-38).
+func (d *DB) Locking(ctx context.Context) bool {
+	_, ok := ctx.Value(txKey{}).(pgx.Tx)
+	return ok && !kernel.Outside(ctx)
 }

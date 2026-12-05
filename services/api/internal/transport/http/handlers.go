@@ -253,8 +253,9 @@ func (h *Handlers) decideProposal(approve bool) handlerFunc {
 			return err
 		}
 		ctx := r.Context()
-		// Visibility first (404); the version is checked in the decision transaction (SEC-43).
-		p, err := h.Projects.Get(ctx, sub, r.PathValue("ref"))
+		// Visibility first (404), read outside the unit of work: a keyed request must not lock the project before
+		// the approval, as a plain one does. The version is checked in the decision transaction (SEC-43).
+		p, err := h.Projects.Get(kernel.OutsideUnitOfWork(ctx), sub, r.PathValue("ref"))
 		if err != nil {
 			return err
 		}
@@ -327,8 +328,10 @@ func (h *Handlers) requestChange(w http.ResponseWriter, r *http.Request, sub ide
 }
 
 // projectID resolves a project reference the caller can read.
+// projectID resolves the path project before the handler writes. It reads outside the request's unit of work, so
+// a keyed request takes the same locks as a plain one (SEC-38).
 func (h *Handlers) projectID(r *http.Request, sub identity.Subject) (kernel.ID, error) {
-	v, err := h.Projects.Get(r.Context(), sub, r.PathValue("ref"))
+	v, err := h.Projects.Get(kernel.OutsideUnitOfWork(r.Context()), sub, r.PathValue("ref"))
 	return v.ID, err
 }
 

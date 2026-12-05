@@ -20,6 +20,11 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ### Fixed
 
+- API: a closure refused when its approval executes is journaled as `closure_refused`, committed with the `409`
+  (CLS-3). Repeated `closure_refused` events are coalesced to one per project and blocking set per hour; every
+  refused request still gets `409` (CLS-6).
+- API: an idempotent POST commits its writes and its idempotency record together. A panic or `5xx` leaves no writes
+  and frees the key; a `4xx` rolls back its writes and stores the answer (SEC-38).
 - API: Data Sharing revalidation reads each grantee's relationship from the directory, so a person who became
   `EXTERNAL` is revalidated (SHR-11). `Revoke` idempotency per membership is documented and tested (SHR-10).
 - API: placing a governance freeze and reading a project's integrity check require an active directory account,

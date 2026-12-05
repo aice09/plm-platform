@@ -84,7 +84,7 @@ func (r *Repository) Save(ctx context.Context, a *domain.Approval, expectedVersi
 // Get returns the approval with its decisions, locked for update inside a unit of work.
 func (r *Repository) Get(ctx context.Context, id kernel.ID) (*domain.Approval, error) {
 	lock := ""
-	if r.DB.Q(ctx) != database.Querier(r.DB.Pool) {
+	if r.DB.Locking(ctx) {
 		lock = " FOR UPDATE"
 	}
 	a, err := scan(r.DB.Q(ctx).QueryRow(ctx, `SELECT `+cols+` FROM approvals WHERE id=$1`+lock, id))

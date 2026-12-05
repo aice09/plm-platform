@@ -139,7 +139,7 @@ func (r *Repository) rollOwnership(ctx context.Context, p *domain.Project) error
 
 func (r *Repository) get(ctx context.Context, where string, arg any) (*domain.Project, error) {
 	lock := ""
-	if r.DB.Q(ctx) != database.Querier(r.DB.Pool) {
+	if r.DB.Locking(ctx) {
 		lock = " FOR UPDATE OF p" // inside a unit of work: serialise writers on this project
 	}
 	s, err := scan(r.DB.Q(ctx).QueryRow(ctx, `SELECT `+cols+` FROM projects p JOIN project_origins o ON o.project_id=p.id
