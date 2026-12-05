@@ -48,7 +48,7 @@ Keycloak is the OpenID Connect issuer. PLM validates access tokens; it does not 
 | Authorized party | When the token has an `azp`, it must be one of `PLM_OIDC_AUTHORIZED_PARTIES` (the web client). Tokens without `azp` are accepted. |
 | Expiry | Checked by the verifier. |
 | Subject | Mapped to a Talaan user ID (see [Configuration](../getting-started/configuration.md), section "Subject mapping"). |
-| Platform roles | Realm roles whose names start with `plm-` are copied into the subject. Used roles: `plm-admin`, `plm-approver`, `plm-auditor`. |
+| Platform roles | Realm roles on the allowlist are copied into the subject: `plm-admin`, `plm-approver`, `plm-auditor`, `plm-security`. Other realm roles are ignored. |
 | Organization and department | Taken from the directory on every request, not from token claims. |
 
 Key rotation is handled by the verifier library; this repository does not test it.

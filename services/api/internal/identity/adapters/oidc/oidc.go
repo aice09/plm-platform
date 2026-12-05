@@ -5,7 +5,12 @@ package oidc
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"fmt"
+	"net/http"
+	"os"
 	"slices"
 	"time"
 
@@ -23,6 +28,7 @@ type Config struct {
 	Audience    string   // the API's client id; tokens for other audiences are refused
 	Authorized  []string // client ids allowed as azp (the web client); checked when the token carries an azp
 	TalaanClaim string   // optional trusted claim carrying the Talaan entryUUID; used only for a first link
+	CAFile      string   // optional PEM bundle trusted for discovery and JWKS instead of the system roots
 }
 
 type Authenticator struct {
@@ -37,6 +43,20 @@ type Authenticator struct {
 func New(ctx context.Context, cfg Config, db *database.DB, dir organization.Directory) (*Authenticator, error) {
 	if cfg.Issuer == "" || cfg.Audience == "" {
 		return nil, errors.New("OIDC issuer and audience are required")
+	}
+	if cfg.CAFile != "" {
+		pem, err := os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, err
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("OIDC CA file has no certificates")
+		}
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+		// go-oidc keeps this client for later JWKS refreshes too.
+		ctx = gooidc.ClientContext(ctx, &http.Client{Transport: tr, Timeout: 10 * time.Second})
 	}
 	provider, err := gooidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {

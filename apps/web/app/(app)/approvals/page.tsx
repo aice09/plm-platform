@@ -117,7 +117,7 @@ export default async function ApprovalsPage({
                           )}
                         </td>
                         <td className="px-3 py-2">
-                          {canDecide && a.status === "PENDING" ? <ApprovalDecision approvalId={a.id} label={approvalKindLabel(a.kind)} /> : null}
+                          {canDecide && a.status === "PENDING" ? <ApprovalDecision approvalId={a.id} version={a.version} label={approvalKindLabel(a.kind)} /> : null}
                         </td>
                       </tr>
                     ))}

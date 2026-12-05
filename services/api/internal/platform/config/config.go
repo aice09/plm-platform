@@ -17,6 +17,8 @@ type Config struct {
 	DBMaxConns                    int32
 
 	OIDCIssuer, OIDCAudience, OIDCTalaanClaim string
+	// OIDCCAFile is a PEM bundle for an issuer whose certificate is not publicly trusted; empty = system roots.
+	OIDCCAFile string
 	// OIDCAuthorizedParties are the client ids allowed as a token's azp (the web client, plm-web in Keycloak).
 	OIDCAuthorizedParties []string
 
@@ -60,8 +62,8 @@ func Load() (Config, error) {
 		HTTPAddr: env("PLM_HTTP_ADDR", ":8080"), AdminAddr: env("PLM_ADMIN_ADDR", ":9090"), LogLevel: env("PLM_LOG_LEVEL", "info"),
 		DatabaseURL: os.Getenv("PLM_DATABASE_URL"), DBMaxConns: 10,
 		OIDCIssuer: os.Getenv("PLM_OIDC_ISSUER"), OIDCAudience: env("PLM_OIDC_AUDIENCE", "plm-api"),
-		OIDCTalaanClaim: os.Getenv("PLM_OIDC_TALAAN_CLAIM"),
-		TalaanMode:      env("PLM_TALAAN_MODE", "http"), TalaanURL: os.Getenv("PLM_TALAAN_URL"),
+		OIDCTalaanClaim: os.Getenv("PLM_OIDC_TALAAN_CLAIM"), OIDCCAFile: os.Getenv("PLM_OIDC_CA_FILE"),
+		TalaanMode: env("PLM_TALAAN_MODE", "http"), TalaanURL: os.Getenv("PLM_TALAAN_URL"),
 		TalaanUsername: os.Getenv("PLM_TALAAN_USERNAME"), TalaanPassword: os.Getenv("PLM_TALAAN_PASSWORD"),
 		TalaanBaseDN: os.Getenv("PLM_TALAAN_BASE_DN"), TalaanCAFile: os.Getenv("PLM_TALAAN_CA_FILE"),
 		TalaanFixtures: os.Getenv("PLM_TALAAN_FIXTURES"),

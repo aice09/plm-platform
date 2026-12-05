@@ -64,7 +64,7 @@ func decide(e *env, approvalID, decision string) resp {
 	if decision == "reject" {
 		body["reason"] = "not yet"
 	}
-	return e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/approvals/"+approvalID+"/decision", body)
+	return e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/approvals/"+approvalID+"/decision", body, "If-Match", e.approvalETag(approvalID))
 }
 
 func countEvents(t *testing.T, e *env, id, typ string) int {

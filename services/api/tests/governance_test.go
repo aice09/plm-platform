@@ -40,7 +40,7 @@ func TestWithdrawOrReturnCancelsPendingProposalApproval(t *testing.T) {
 				t.Fatalf("pending proposal approval must be cancelled, got %v", st)
 			}
 			// the cancelled approval cannot be decided, and a new submission is accepted
-			if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"})); code == "" {
+			if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid))); code == "" {
 				t.Fatal("deciding a cancelled approval must fail")
 			}
 			e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)

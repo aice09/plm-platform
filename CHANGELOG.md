@@ -5,6 +5,27 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** API: `POST /v1/approvals/{id}/decision` and `POST /v1/approvals/{id}/cancel` require `If-Match` with
+  the approval's `version`: `428` when missing, `412` when stale. The web sends it (SEC-42).
+- API: approving or rejecting a project proposal checks the project version inside the decision transaction, so a
+  project change committed before the decision returns `412` instead of being decided against (SEC-43).
+
+### Fixed
+
+- API: placing a governance freeze and reading a project's integrity check require an active directory account,
+  like the other role-gated actions.
+
+## [0.7.1] - 2026-12-05
+
+### Added
+
+- API: optional `PLM_OIDC_CA_FILE`, a PEM bundle trusted for OIDC discovery and JWKS instead of the system roots,
+  for an issuer whose certificate comes from an internal CA (a LAN Keycloak).
+- Helm: `oidc.caConfigMap` mounts that CA at `/etc/plm/oidc`, sets `PLM_OIDC_CA_FILE` on the API and
+  `NODE_EXTRA_CA_CERTS` on the web, so both trust the issuer. Unset by default; the rendered chart is unchanged.
+
 ## [0.7.0] - 2026-12-05
 
 ### Changed

@@ -68,7 +68,7 @@ func lnDecide(e *env, approvalID, decision string) resp {
 	if decision == "reject" {
 		body["reason"] = "not now"
 	}
-	return e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/approvals/"+approvalID+"/decision", body)
+	return e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/approvals/"+approvalID+"/decision", body, "If-Match", e.approvalETag(approvalID))
 }
 
 // lnApprove requests a lineage change as carol and approves it, and returns the approval id.
@@ -341,7 +341,7 @@ func TestLineageAuthzRefusals(t *testing.T) {
 		c1, c2 := fresh(e, "bob", "carol"), fresh(e, "bob", "carol")
 		id := e.must(lnRequest(e, e.token("carol", nil), src, "project.split", map[string]any{"child_ids": []string{c1, c2}}), 201).body["id"].(string)
 		e.must(e.do(e.token("carol", []string{"plm-approver"}), "POST", "/v1/approvals/"+id+"/decision",
-			map[string]any{"decision": "approve", "reason": "mine"}), 403)
+			map[string]any{"decision": "approve", "reason": "mine"}, "If-Match", e.approvalETag(id)), 403)
 	})
 	t.Run("a decider who initiated a child is refused", func(t *testing.T) {
 		e := setup(t)
@@ -360,7 +360,7 @@ func TestLineageAuthzRefusals(t *testing.T) {
 		c1, c2 := fresh(e, "bob", "carol"), fresh(e, "bob", "carol")
 		id := e.must(lnRequest(e, e.token("carol", nil), src, "project.split", map[string]any{"child_ids": []string{c1, c2}}), 201).body["id"].(string)
 		e.must(e.do(e.token("bob", nil), "POST", "/v1/approvals/"+id+"/decision",
-			map[string]any{"decision": "approve", "reason": "x"}), 403)
+			map[string]any{"decision": "approve", "reason": "x"}, "If-Match", e.approvalETag(id)), 403)
 	})
 }
 

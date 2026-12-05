@@ -33,7 +33,6 @@ type Handlers struct {
 	Department  *ptapp.Service
 	Finance     *fapp.Service
 	Governance  *gapp.Service
-	GovRepo     gapp.Repository
 	RMS         *rmsapp.Service
 	Directory   organization.Directory
 	Chain       ChainVerifier
@@ -103,7 +102,7 @@ func (h *Handlers) me(w http.ResponseWriter, _ *http.Request, sub identity.Subje
 }
 
 // ifMatch returns the version a governed write was based on; what names the record ("project",
-// "membership", "participation"). It is required: version 0 would skip the service's version
+// "membership", "participation", "approval"). It is required: version 0 would skip the service's version
 // check, so it is refused like any malformed value.
 func ifMatch(r *http.Request, what string) (int64, error) {
 	v := r.Header.Get("If-Match")
@@ -254,22 +253,12 @@ func (h *Handlers) decideProposal(approve bool) handlerFunc {
 			return err
 		}
 		ctx := r.Context()
+		// Visibility first (404); the version is checked in the decision transaction (SEC-43).
 		p, err := h.Projects.Get(ctx, sub, r.PathValue("ref"))
 		if err != nil {
 			return err
 		}
-		// Pre-check: the decision runs in its own transaction, so a change between here and the decision is not caught.
-		if p.Version != ver {
-			return kernel.Errf(kernel.CodeVersionMismatch, "project changed (version %d, you sent %d); reload and retry", p.Version, ver)
-		}
-		a, err := h.GovRepo.PendingFor(ctx, p.ID, gdomain.KindProjectApproval)
-		if err != nil {
-			return err
-		}
-		if a == nil {
-			return kernel.Errf(kernel.CodeInvalidTransition, "the project has no pending proposal approval")
-		}
-		if _, err := h.Governance.Decide(ctx, sub, a.ID, approve, reason); err != nil {
+		if _, err := h.Governance.DecideProposal(ctx, sub, p.ID, ver, approve, reason); err != nil {
 			return err
 		}
 		v, err := h.Projects.Get(ctx, sub, p.ID.String())
@@ -562,8 +551,8 @@ func (h *Handlers) historyAt(w http.ResponseWriter, r *http.Request, sub identit
 }
 
 func (h *Handlers) integrity(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
-	if !sub.HasRole(identity.RoleAuditor) && !sub.HasRole(identity.RolePlatformAdmin) {
-		return kernel.Errf(kernel.CodeForbidden, "integrity checks are for auditors")
+	if !sub.Active || (!sub.HasRole(identity.RoleAuditor) && !sub.HasRole(identity.RolePlatformAdmin)) {
+		return kernel.Errf(kernel.CodeForbidden, "integrity checks are for active auditors and administrators")
 	}
 	id, err := h.projectID(r, sub)
 	if err != nil {
@@ -624,6 +613,10 @@ func (h *Handlers) getApproval(w http.ResponseWriter, r *http.Request, sub ident
 }
 
 func (h *Handlers) decide(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	ver, err := ifMatch(r, "approval")
+	if err != nil {
+		return err
+	}
 	var b struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
@@ -638,7 +631,7 @@ func (h *Handlers) decide(w http.ResponseWriter, r *http.Request, sub identity.S
 	if err != nil {
 		return kernel.Errf(kernel.CodeNotFound, "approval not found")
 	}
-	a, err := h.Governance.Decide(r.Context(), sub, id, b.Decision == "approve", b.Reason)
+	a, err := h.Governance.Decide(r.Context(), sub, id, ver, b.Decision == "approve", b.Reason)
 	if err != nil {
 		return err
 	}
@@ -647,6 +640,10 @@ func (h *Handlers) decide(w http.ResponseWriter, r *http.Request, sub identity.S
 }
 
 func (h *Handlers) cancelApproval(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	ver, err := ifMatch(r, "approval")
+	if err != nil {
+		return err
+	}
 	reason, err := optionalReason(r)
 	if err != nil {
 		return err
@@ -655,7 +652,7 @@ func (h *Handlers) cancelApproval(w http.ResponseWriter, r *http.Request, sub id
 	if err != nil {
 		return kernel.Errf(kernel.CodeNotFound, "approval not found")
 	}
-	a, err := h.Governance.Cancel(r.Context(), sub, id, reason)
+	a, err := h.Governance.Cancel(r.Context(), sub, id, ver, reason)
 	if err != nil {
 		return err
 	}
