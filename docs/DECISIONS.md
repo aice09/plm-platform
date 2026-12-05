@@ -694,6 +694,11 @@ from Talaan's HTTP search API (ADR-0005). Organization owners (ADR-0020), identi
 - **Usernames.** The table keeps active usernames unique, checked at commit, so in `ldap` mode the source can give a
   removed person's username to a new entry, or swap two, in one run. In `local` mode the API never reuses a username
   for a different ID, even after deactivation (checked by the local administration service, ORG-5).
+- **Switching to `local`** (added with ORG-5, 2026-12-06, under the owner's delegation): `PUT
+  /v1/admin/directory/source` answers `409` unless the administrator making the change is an active user in the
+  directory tables. Otherwise an installation that never synced would lock its own administrator out once local
+  mode serves reads from the tables; run a sync first. A sync whose write starts after the switch takes the source
+  lock, sees `local` and fails without writing.
 - **HTTP adapter removal** only after an ID-parity check on n1: every organization, department and user from the LDAP
   sync has the same ID as through the HTTP adapter (release/infra).
 

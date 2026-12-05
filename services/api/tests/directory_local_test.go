@@ -220,3 +220,22 @@ func TestLocalSwitchNeedsTheAdministratorInTheTables(t *testing.T) {
 	}
 	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", map[string]any{"mode": "local", "reason": "r"}), 200)
 }
+
+// A sync whose read began before the switch to local must not write: its write re-checks the mode under the
+// source lock, so a user created in local mode is not deactivated by a stale snapshot.
+func TestSyncWriteAfterSwitchToLocalIsRefused(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	switchSource(t, e, "local")
+	admin := e.token("alice", []string{"plm-admin"})
+	hank := e.must(e.do(admin, "POST", "/v1/admin/directory/users", map[string]any{"username": "hank", "display_name": "Hank",
+		"department_id": "dept-a1", "relationship": "INTERNAL", "reason": "new hire"}), 201).body["id"].(string)
+	// a run that read the deploy-time source (it does not hold hank) reaches its write after the switch
+	stale := &oapp.SyncService{Store: e.app.DirectorySyncStore, Source: e.dir, Clock: e.clock}
+	if r, err := stale.Run(ctx); err != nil || r.Status != oapp.StatusFailed {
+		t.Fatalf("a stale run must fail: %+v %v", r, err)
+	}
+	if n := rowCount(t, e, fmt.Sprintf("SELECT count(*) FROM directory_users WHERE id = '%s' AND active", hank)); n != 1 {
+		t.Fatal("a user created in local mode must stay active")
+	}
+}

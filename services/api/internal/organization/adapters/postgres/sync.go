@@ -94,6 +94,18 @@ func (s *SyncStore) Apply(ctx context.Context, id kernel.ID, started, finished t
 	var c application.Counts
 	err := s.DB.Do(ctx, func(ctx context.Context) error {
 		q := s.DB.Q(ctx)
+		// Take the source lock and re-read the mode: a switch to local during the read must not let this run
+		// deactivate rows that local administration has since created. The run then fails as internal.
+		if _, err := q.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", sourceLockKey); err != nil {
+			return err
+		}
+		var local bool
+		if err := q.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM directory_source WHERE mode = 'local')").Scan(&local); err != nil {
+			return err
+		}
+		if local {
+			return application.ErrLocalMode
+		}
 		if err := checkRemovals(ctx, q, snap.Users, maxRemovedPercent); err != nil {
 			return err
 		}
