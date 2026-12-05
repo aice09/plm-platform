@@ -633,3 +633,94 @@ no owner: rejected; it would let the sole administrator decide every cross-organ
 **Consequences.** The sole `plm-admin` can make themselves the owner of every organization. This residual risk is
 accepted, with the same compensating control as ADR-0017: `plm-admin` is held by the owner only, and every owner change
 is in `admin_audit`. An owner cannot step down without an administrator; that is accepted until a request flow exists.
+
+## ADR-0021: Directory sources: LDAP sync or a PLM-managed directory
+
+**Status.** Accepted, 2026-12-05, under the owner's delegation.
+
+**Context.** The owner wants to configure the directory from PLM itself: connect an LDAP directory and sync it, or run
+without LDAP. Today the directory is fixed at deploy time (`PLM_TALAAN_*` variables) and read through on every lookup
+from Talaan's HTTP search API (ADR-0005). Organization owners (ADR-0020), identity links, SEC-9 and drift references
+(ORG-2) all hold directory IDs, so whatever changes must keep those IDs stable.
+
+**Decision.**
+
+- **One read model.** PLM always reads organizations, departments and users from its own tables (`directory_*`,
+  a new migration). The `organization.Directory` port gets a Postgres adapter over these tables, and that adapter is the
+  only one the server uses. Switching source never swaps the read path, so no reference is orphaned.
+- **Two sources, chosen by an administrator through the API.**
+  - `ldap`: a sync job copies entries from an LDAP directory into the tables. The mapping is ADR-0005's (entryUUID as ID,
+    `employeeType`, `departmentNumber`, locked accounts are inactive), so Talaan works unchanged and IDs equal today's.
+  - `local`: administrators create and edit organizations, departments and users through the API. IDs are generated
+    UUIDs.
+  - In `ldap` mode, local edits are refused with `409`, so they never fight the sync. Switching from `ldap` to `local`
+    keeps every row and its ID; switching back runs a sync that matches rows by ID.
+- **Sync never deletes.** An entry missing from LDAP is marked inactive; ORG-2 reconciliation raises the drift. A sync
+  run is recorded (start, end, counts, error) and can be started by an administrator or by the worker on a schedule.
+- **Connection and secrets.**
+  - `ldaps://` only, with a configured CA bundle (PEM). The egress NetworkPolicy must allow the LDAP host (infra).
+  - The bind password is write-only: no response returns it. It is stored encrypted with AES-256-GCM under a key from
+    a Kubernetes Secret (`PLM_SECRETS_KEY`, 32 bytes, base64), not derived from the database password.
+  - Every change of the source is audited in `admin_audit` with a **redacted** view: the password is replaced by
+    `"set"` or `"unchanged"`. A test proves no audit row contains the password.
+- **Endpoints** (all `plm-admin`, reasons required on changes): `GET`/`PUT /v1/admin/directory/source`,
+  `POST /v1/admin/directory/sync`, `GET /v1/admin/directory/sync-runs`, and in `local` mode `POST`/`PUT` for
+  `/v1/admin/directory/organizations`, `.../departments` and `.../users` (deactivation instead of deletion).
+- **Migration on n1.** The first deploy seeds the source from the current `PLM_TALAAN_*` settings and runs one sync
+  before the new adapter serves reads, so n1 keeps working. The HTTP Talaan adapter stays as the sync client until the
+  LDAP client is proven against Talaan's LDAPS; then it is removed.
+- **Sign-in stays in Keycloak.** In `local` mode each directory user still needs a Keycloak user with the same username;
+  identity linking (ADR-0009) is unchanged. Managing Keycloak users from PLM is out of scope.
+- **Cutover gate.** Until the first sync succeeds, the server keeps reading through the configured HTTP Talaan adapter;
+  the tables serve reads only once a successful run is recorded. An empty table never answers `404` for a known user.
+  Rollback: redeploy the previous release; the new tables are additive and unused by it.
+- **Where sync runs.** Only the worker talks to LDAP. `POST /v1/admin/directory/sync` enqueues a run; the API pod gets
+  no LDAP egress. On n1 the worker uses the in-cluster Talaan service on port 636, not the load-balancer address; the
+  Talaan ingress NetworkPolicy must admit the PLM worker (Talaan team).
+- **Freshness.** The sync interval is at most 15 minutes. The worker exports the time of the last successful run, and an
+  alert fires when it is older than three intervals. Threat model: a stale directory keeps a deactivated user's access
+  for up to that window (T-56).
+- **Secret key.** `PLM_SECRETS_KEY` carries a key ID; ciphertext stores the ID, and a second (previous) key may be
+  configured for rotation, with re-encryption on the next source update. Database dumps hold only ciphertext, so
+  disaster recovery needs the key from its own Secret backup. In `ldap` mode the server and worker refuse to start when
+  the key is missing or invalid.
+- **Errors.** Sync failures are stored and shown as codes (`bind_failed`, `tls_failed`, `unreachable`, `timeout`,
+  `mapping_failed`), never as the bind DN or the raw LDAP error, including on the operations page for auditors.
+- **Usernames in `local` mode** are never reused for a different ID, even after deactivation (unique constraint).
+- **HTTP adapter removal** only after an ID-parity check on n1: every organization, department and user from the LDAP
+  sync has the same ID as through the HTTP adapter (release/infra).
+
+**Alternatives.** Swapping read-through adapters at runtime: rejected, IDs and caches would diverge. Keeping LDAP
+settings only in Helm values: rejected, the owner asked for in-app control. Deriving the secret key from the database
+password (as SEC-33 does for cursors): rejected for credentials, the key would sit beside the data it protects.
+
+**Consequences.** Directory reads no longer depend on Talaan being up, but data is as fresh as the last sync (the
+schedule and "sync now"). ORG-3 (event-driven sync) becomes an optimisation of the sync job.
+
+## ADR-0022: Administration and operations console, views by role
+
+**Status.** Accepted, 2026-12-05, under the owner's delegation.
+
+**Context.** The web app has project pages, the approval queue and one catalog page. Administrators have no console,
+operators no status page, and every user sees the same navigation.
+
+**Decision.**
+
+- **The API is the source.** Every console action calls a documented `/v1` endpoint through `lib/api`; the web app has
+  no direct database or directory access and no role logic of its own. A control is shown only when the API says the
+  caller may use it: navigation from `GET /v1/me` `platform_roles`, project controls from the project's `permissions`
+  and `allowed_actions`. The API still enforces every rule.
+- **Views.**
+  - Everyone: dashboard (my projects, my pending approvals, recent activity) and projects.
+  - `plm-approver`, `plm-security`: the approval queue.
+  - `plm-auditor`: read-only operations and audit views.
+  - `plm-admin`: the Administration area: directory source and sync, organizations and their owners, approval
+    policies, roles, classifications and project types; and the Operations page.
+  - Project owners and managers: the controls their project permissions allow (members, departments, lifecycle).
+- **Operations page** reads one endpoint, `GET /v1/admin/operations` (`plm-admin`, `plm-auditor`): version, last directory
+  sync, outbox backlog, RMS dispatch queue, open drift findings, owed sharing notices. Counts come from the database.
+- **UI kit.** shadcn/ui components (sidebar, table, tabs, dropdown, card), added with the shadcn CLI into
+  `components/ui`; no other UI library.
+
+**Consequences.** New screens wait for their endpoints; screens over existing endpoints ship first. Every PR changes
+OpenAPI, `docs/api/overview.md` and the affected docs page together with the code.

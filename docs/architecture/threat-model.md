@@ -187,6 +187,8 @@ Residual is the risk with today's controls.
 | T-53 | Mutable base images | `FROM` by tag [V Dockerfiles] | Medium | Pin by digest (SEC-20). |
 | T-54 | CI compromise | Actions pinned by SHA; `id-token: write` at workflow scope [V] | Low | Move `id-token` to the signing jobs (SEC-27). |
 | T-55 | Export uses `GITHUB_TOKEN` as the registry password | Manual trigger, read scopes [V] | Low | Read-only scoped token (SEC-27). |
+| T-56 | A stale synced directory keeps a deactivated or moved user's access until the next sync (ADR-0021) | Planned: sync at most every 15 minutes, stale-sync alert, sync now | Medium | ORG-4. |
+| T-57 | LDAP bind password leaks from the database, a dump or the audit log (ADR-0021) | Planned: write-only field, AES-256-GCM under `PLM_SECRETS_KEY` from its own Secret, redacted audit | High | ORG-4. |
 
 ## Attack paths
 
