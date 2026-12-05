@@ -22,6 +22,7 @@ import (
 	opspg "github.com/aice09/plm-platform/services/api/internal/operations/adapters/postgres"
 	opsapp "github.com/aice09/plm-platform/services/api/internal/operations/application"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
+	ldapadapter "github.com/aice09/plm-platform/services/api/internal/organization/adapters/ldap"
 	"github.com/aice09/plm-platform/services/api/internal/organization/adapters/mock"
 	orgpg "github.com/aice09/plm-platform/services/api/internal/organization/adapters/postgres"
 	"github.com/aice09/plm-platform/services/api/internal/organization/adapters/talaan"
@@ -31,6 +32,7 @@ import (
 	ptapp "github.com/aice09/plm-platform/services/api/internal/participation/application"
 	"github.com/aice09/plm-platform/services/api/internal/platform/config"
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
+	"github.com/aice09/plm-platform/services/api/internal/platform/secrets"
 	ppg "github.com/aice09/plm-platform/services/api/internal/project/adapters/postgres"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
 	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
@@ -58,11 +60,15 @@ type App struct {
 	// DirectorySync copies the source into the directory tables; the worker runs it (ADR-0021).
 	DirectorySync      *oapp.SyncService
 	DirectorySyncStore *orgpg.SyncStore
-	Ops                *opsapp.Service
-	Catalog            *mpg.Catalog
-	GovRepo            *gpg.Repository
-	ProjRepo           *ppg.Repository
-	Clock              kernel.Clock
+	// DirectorySource administers the stored directory source (ADR-0021): the API, and the start-up check.
+	DirectorySource *oapp.SourceService
+	// storedSource picks the worker's source per run; ConnectSecrets gives it the key.
+	storedSource *oapp.StoredSource
+	Ops          *opsapp.Service
+	Catalog      *mpg.Catalog
+	GovRepo      *gpg.Repository
+	ProjRepo     *ppg.Repository
+	Clock        kernel.Clock
 }
 
 func Directory(cfg config.Config) (organization.Directory, error) {
@@ -85,7 +91,12 @@ func Wire(db *database.DB, source organization.Directory, clock kernel.Clock, co
 	tables := &orgpg.Directory{DB: db}
 	dir := &oapp.Cutover{Source: source, Tables: tables, Succeeded: tables.HasSucceeded, Clock: clock, Recheck: 30 * time.Second}
 	syncStore := &orgpg.SyncStore{DB: db}
-	dirSync := &oapp.SyncService{Store: syncStore, Source: source, Clock: clock}
+	// Until ConnectSecrets, no key is configured: a stored LDAP source then cannot be opened, and its run fails.
+	disabled, _ := secrets.NewKeyring("", "")
+	sourceStore := &orgpg.Source{DB: db}
+	stored := &oapp.StoredSource{Store: sourceStore, Env: source, Secrets: disabled, NewLDAP: newLDAPSource}
+	dirSync := &oapp.SyncService{Store: syncStore, Source: source, Sources: stored, Clock: clock}
+	dirSource := &oapp.SourceService{UoW: db, Store: sourceStore, Sealer: disabled, Audit: db, Clock: clock}
 	memRepo := &mpg.Repository{DB: db}
 	catalog := &mpg.Catalog{DB: db, TTL: 30 * time.Second}
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}
@@ -112,8 +123,45 @@ func Wire(db *database.DB, source organization.Directory, clock kernel.Clock, co
 	owners := &oapp.Service{UoW: db, Store: &orgpg.Owners{DB: db}, Directory: dir, Audit: db, Clock: clock}
 	ops := &opsapp.Service{Store: &opspg.Store{DB: db}, Clock: clock}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
-		RMS: rms, Sharing: sharing, Owners: owners, DirectorySync: dirSync, DirectorySyncStore: syncStore, Ops: ops,
+		RMS: rms, Sharing: sharing, Owners: owners, DirectorySync: dirSync, DirectorySyncStore: syncStore,
+		DirectorySource: dirSource, storedSource: stored, Ops: ops,
 		Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
+}
+
+// newLDAPSource builds the LDAP client of one sync run from the stored source (ADR-0021).
+func newLDAPSource(s oapp.LDAPSettings) (oapp.SyncSource, error) {
+	c, err := ldapadapter.New(ldapadapter.Config{URL: s.URL, BindDN: s.BindDN, BindPassword: s.BindPassword,
+		BaseDN: s.BaseDN, CAPEM: s.CAPEM})
+	if err != nil {
+		return nil, fmt.Errorf("directory source: %w", err)
+	}
+	return c, nil
+}
+
+// ConnectSecrets gives the directory source its key: the admin API seals the bind password with it, and the
+// worker opens it. Until it is called the key is disabled.
+func (a *App) ConnectSecrets(k *secrets.Keyring) {
+	a.DirectorySource.Sealer = k
+	a.storedSource.Secrets = k
+}
+
+// CheckDirectorySource refuses start-up when the stored directory source is LDAP and its bind password cannot be
+// opened with the configured keys (ADR-0021). With no stored source, or local mode, it passes.
+func (a *App) CheckDirectorySource(ctx context.Context) error {
+	r, err := a.DirectorySource.Store.Read(ctx, false)
+	if err != nil {
+		return err
+	}
+	if r == nil || r.Mode != oapp.ModeLDAP {
+		return nil
+	}
+	if !a.DirectorySource.Sealer.Enabled() {
+		return fmt.Errorf("the directory source is ldap but PLM_SECRETS_KEY is not configured")
+	}
+	if _, err := a.DirectorySource.Sealer.Open(r.PasswordCiphertext); err != nil {
+		return fmt.Errorf("the directory source is ldap but its bind password cannot be opened with PLM_SECRETS_KEY or PLM_SECRETS_KEY_PREVIOUS")
+	}
+	return nil
 }
 
 // DataSharingPort builds the Data Sharing adapter selected by PLM_DATA_SHARING_MODE.
@@ -218,7 +266,8 @@ func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now
 // HTTPHandler builds the API handler.
 func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator, limit *transport.RateLimiter, cursors *transport.CursorCodec) http.Handler {
 	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Finance: a.Finance, Governance: a.Governance,
-		RMS: a.RMS, Owners: a.Owners, Ops: a.Ops, DirectorySync: a.DirectorySync, Directory: a.Directory, Chain: a.DB,
+		RMS: a.RMS, Owners: a.Owners, Ops: a.Ops, DirectorySync: a.DirectorySync, DirectorySource: a.DirectorySource,
+		Directory: a.Directory, Chain: a.DB,
 		Cursors: cursors, Log: log, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
 			// The source itself, not the cutover gate: after cutover the gate reads the tables, which answer when the

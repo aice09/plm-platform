@@ -22,6 +22,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/platform/config"
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
 	"github.com/aice09/plm-platform/services/api/internal/platform/observability"
+	"github.com/aice09/plm-platform/services/api/internal/platform/secrets"
 	transport "github.com/aice09/plm-platform/services/api/internal/transport/http"
 	"github.com/aice09/plm-platform/services/api/migrations"
 )
@@ -95,6 +96,15 @@ func setup(ctx context.Context, cfg config.Config) (*bootstrap.App, func(context
 		return nil, nil, err
 	}
 	app := bootstrap.Wire(db, dir, kernel.SystemClock{}, cfg.CodePrefix)
+	keys, err := secrets.NewKeyring(cfg.SecretsKey, cfg.SecretsKeyPrevious)
+	if err != nil {
+		return nil, nil, err
+	}
+	app.ConnectSecrets(keys)
+	// A stored LDAP source needs its key before the server or worker starts (ADR-0021).
+	if err := app.CheckDirectorySource(ctx); err != nil {
+		return nil, nil, err
+	}
 	rmsPort, err := bootstrap.RMSPort(cfg)
 	if err != nil {
 		return nil, nil, err
