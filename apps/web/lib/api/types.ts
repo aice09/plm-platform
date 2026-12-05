@@ -250,7 +250,6 @@ export interface DirectoryUser {
   id: ExternalRef;
   username: string;
   display_name: string;
-  email?: string;
   organization_id?: ExternalRef;
   department_id?: ExternalRef;
   relationship: string;

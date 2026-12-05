@@ -124,7 +124,8 @@ func (c *Client) search(ctx context.Context, base, scope, filter, attrs string) 
 	return out, nil
 }
 
-const userAttrs = "entryUUID,uid,cn,displayName,mail,employeeType,departmentNumber,pwdAccountLockedTime"
+// mail is not requested: no caller needs it, and the directory search does not match on it (SEC-18).
+const userAttrs = "entryUUID,uid,cn,displayName,employeeType,departmentNumber,pwdAccountLockedTime"
 
 func (c *Client) people() string { return "ou=people," + c.cfg.BaseDN }
 func (c *Client) orgs() string   { return "ou=organizations," + c.cfg.BaseDN }
@@ -134,7 +135,7 @@ func (c *Client) toUser(ctx context.Context, e entry) organization.User {
 	if rel != "INTERNAL" && rel != "RESEARCHER" {
 		rel = "EXTERNAL"
 	}
-	u := organization.User{ID: kernel.ExternalRef(e.get("entryUUID")), Username: e.get("uid"), Email: e.get("mail"),
+	u := organization.User{ID: kernel.ExternalRef(e.get("entryUUID")), Username: e.get("uid"),
 		DisplayName: e.get("displayName"), Relationship: rel, Active: e.get("pwdAccountLockedTime") == ""}
 	if u.DisplayName == "" {
 		u.DisplayName = e.get("cn")
@@ -177,7 +178,7 @@ func (c *Client) UserByUsername(ctx context.Context, username string) (organizat
 
 func (c *Client) SearchUsers(ctx context.Context, query string, limit int) ([]organization.User, error) {
 	q := escape(query)
-	es, err := c.search(ctx, c.people(), "sub", "(&(objectClass=inetOrgPerson)(|(uid=*"+q+"*)(cn=*"+q+"*)(mail=*"+q+"*)))", userAttrs)
+	es, err := c.search(ctx, c.people(), "sub", "(&(objectClass=inetOrgPerson)(|(uid=*"+q+"*)(cn=*"+q+"*)))", userAttrs)
 	if err != nil {
 		return nil, err
 	}

@@ -121,7 +121,8 @@ func setupOn(t *testing.T, db *database.DB) *env {
 		&gooidc.Config{ClientID: "plm-api", Now: c.Now})
 	auth := oidc.NewWithVerifier(oidc.Config{Issuer: issuer, Audience: "plm-api", Authorized: []string{"plm-web"},
 		TalaanClaim: "talaan_user"}, verifier, db, dir)
-	srv := httptest.NewServer(app.HTTPHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), auth, nil))
+	cursors, _ := transport.NewCursorCodec("postgres://plm:test-only@localhost/plm")
+	srv := httptest.NewServer(app.HTTPHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), auth, nil, cursors))
 	t.Cleanup(srv.Close)
 	return &env{t: t, srv: srv, key: key, dir: dir, db: db, app: app, clock: c, auth: auth}
 }

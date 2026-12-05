@@ -27,7 +27,6 @@ type User struct {
 	ID           kernel.ExternalRef `json:"id"`
 	Username     string             `json:"username"`
 	DisplayName  string             `json:"display_name"`
-	Email        string             `json:"email,omitempty"`
 	OrgID        kernel.ExternalRef `json:"organization_id,omitempty"`
 	DepartmentID kernel.ExternalRef `json:"department_id,omitempty"`
 	Relationship string             `json:"relationship"` // INTERNAL | EXTERNAL | RESEARCHER
