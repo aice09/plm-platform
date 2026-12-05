@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Fixed
+
+- API: placing a governance freeze and reading a project's integrity check require an active directory account,
+  like the other role-gated actions.
+
 ## [0.7.1] - 2026-12-05
 
 ### Added
