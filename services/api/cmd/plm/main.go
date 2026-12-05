@@ -197,6 +197,7 @@ func work(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	})
 	// Only the worker contacts the directory source (ADR-0021). A requested run is picked up within 15 seconds.
+	app.DirectorySync.MaxRemovedPercent = cfg.DirectorySyncMaxRemovedPercent
 	every(15*time.Second, "directory-sync", func(ctx context.Context) error {
 		r, err := app.DirectorySync.RunDue(ctx, cfg.DirectorySyncInterval)
 		if r != nil && r.Status == "FAILED" {

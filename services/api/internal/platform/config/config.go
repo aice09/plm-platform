@@ -42,6 +42,9 @@ type Config struct {
 	// DirectorySyncInterval is how often the worker copies the directory source into PLM's tables
 	// (PLM_DIRECTORY_SYNC_INTERVAL, default 10m, at most 15m: ADR-0021).
 	DirectorySyncInterval time.Duration
+	// DirectorySyncMaxRemovedPercent bounds the share of active users one sync run may deactivate
+	// (PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT, 1 to 100, default 50). Up to 5 users may always be removed.
+	DirectorySyncMaxRemovedPercent int
 
 	// RateLimitPerSecond and RateLimitBurst bound each subject's requests (and each client address's
 	// unauthenticated ones). A per-second rate of 0 disables the limit.
@@ -94,6 +97,11 @@ func Load() (Config, error) {
 		return Config{}, errors.New("PLM_DIRECTORY_SYNC_INTERVAL must be a duration above 0 and at most 15m")
 	}
 	c.DirectorySyncInterval = syncEvery
+	maxRemoved, err := strconv.Atoi(env("PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT", "50"))
+	if err != nil || maxRemoved < 1 || maxRemoved > 100 {
+		return Config{}, errors.New("PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT must be a whole number from 1 to 100")
+	}
+	c.DirectorySyncMaxRemovedPercent = maxRemoved
 	for _, u := range strings.Split(os.Getenv("PLM_OUTBOX_WEBHOOK_URLS"), ",") {
 		if u = strings.TrimSpace(u); u != "" {
 			c.OutboxURLs = append(c.OutboxURLs, u)

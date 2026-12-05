@@ -15,7 +15,8 @@ The API and worker share the ConfigMap `<fullname>-api`, rendered from `values.y
 | `PLM_PROJECT_CODE_PREFIX` | `app.projectCodePrefix` |
 | `PLM_OIDC_ISSUER`, `PLM_OIDC_AUDIENCE`, `PLM_OIDC_AUTHORIZED_PARTIES`, `PLM_OIDC_TALAAN_CLAIM` | `oidc.*` (`authorizedParties` falls back to `web.keycloak.clientId`) |
 | `PLM_TALAAN_MODE`, `PLM_ALLOW_MOCKS`, `PLM_TALAAN_URL`, `PLM_TALAAN_USERNAME`, `PLM_TALAAN_BASE_DN` | `talaan.*` |
-| `PLM_DIRECTORY_SYNC_INTERVAL` (worker only; `10m` by default, whole minutes from `1m` to `15m`, ADR-0021) | `worker.directorySyncInterval` |
+| `PLM_DIRECTORY_SYNC_INTERVAL` (worker only; `10m` by default; the server accepts any duration up to `15m`, the chart allows whole minutes from `1m` to `15m`, ADR-0021) | `worker.directorySyncInterval` |
+| `PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT` (worker only; `50` by default, 1 to 100) | `worker.directorySyncMaxRemovedPercent` |
 | `PLM_OIDC_CA_FILE` (API), `NODE_EXTRA_CA_CERTS` (web) | `/etc/plm/oidc/ca.crt`, when `oidc.caConfigMap` is set |
 | `PLM_TALAAN_CA_FILE` | Set to `/etc/plm/talaan/ca.crt` when `talaan.caConfigMap` is set |
 | `PLM_OUTBOX_WEBHOOK_URLS` | `outbox.webhookUrls`, comma-separated |

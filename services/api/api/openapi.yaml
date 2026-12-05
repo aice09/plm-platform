@@ -1456,7 +1456,7 @@ paths:
     get:
       tags: [Administration]
       operationId: listDirectorySyncRuns
-      summary: The latest 20 directory sync runs, newest first. Codes only. An error_code is one of unreachable, timeout, tls_failed, bind_failed, mapping_failed or internal, never the error text or a DN. Platform administrators and auditors. Sent with Cache-Control no-store.
+      summary: The latest 20 directory sync runs, newest first. Codes only. An error_code is one of unreachable, timeout, tls_failed, bind_failed, mapping_failed, too_many_removals or internal, never the error text or a DN. Platform administrators and auditors. Sent with Cache-Control no-store.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       responses:
@@ -3393,7 +3393,7 @@ components:
           enum: [REQUESTED, RUNNING, SUCCEEDED, FAILED]
         error_code:
           type: string
-          enum: [unreachable, timeout, tls_failed, bind_failed, mapping_failed, internal]
+          enum: [unreachable, timeout, tls_failed, bind_failed, mapping_failed, too_many_removals, internal]
           description: Present only on a FAILED run. A code, never the error text.
         added:
           type: integer

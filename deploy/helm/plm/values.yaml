@@ -120,6 +120,10 @@ worker:
   # Whole minutes from 1 to 15; the server refuses a longer interval at startup. The stale-sync alert fires
   # after three intervals.
   directorySyncInterval: 10m
+  # Most of the active users one sync run may deactivate, in percent (PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT).
+  # A larger removal fails with too_many_removals and changes nothing; up to 5 users may always be removed.
+  # Raise it for one run to let an intended bulk removal through.
+  directorySyncMaxRemovedPercent: 50
   replicas: 1
   adminPort: 9090
   terminationGracePeriodSeconds: 30

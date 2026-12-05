@@ -63,7 +63,9 @@ type SyncStore interface {
 	// left by a worker that stopped, which is safe because the lock is held.
 	Begin(ctx context.Context, started time.Time) (kernel.ID, error)
 	// Apply writes the snapshot, deactivates rows it did not see and marks the run SUCCEEDED, in one transaction.
-	Apply(ctx context.Context, id kernel.ID, started, finished time.Time, snap Snapshot) (Counts, error)
+	// It fails with a too_many_removals SourceError when it would deactivate more than maxRemovedPercent of the
+	// active users (and more than RemovalFloor of them), and then changes nothing.
+	Apply(ctx context.Context, id kernel.ID, started, finished time.Time, snap Snapshot, maxRemovedPercent int) (Counts, error)
 	// Fail marks the run FAILED with a code.
 	Fail(ctx context.Context, id kernel.ID, finished time.Time, code string) error
 	// Request inserts a REQUESTED run, or returns the one already requested.
@@ -80,7 +82,17 @@ type SyncService struct {
 	// Source is the configured directory adapter. The sync never reads through the cutover gate.
 	Source organization.Directory
 	Clock  kernel.Clock
+	// MaxRemovedPercent bounds the share of active users one run may deactivate (PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT).
+	// 0 means DefaultMaxRemovedPercent. A partial read of the source must not remove access in bulk.
+	MaxRemovedPercent int
 }
+
+// DefaultMaxRemovedPercent and RemovalFloor shape the bulk-removal guard: a run may always deactivate up to
+// RemovalFloor users, and beyond that at most the percentage of the active users.
+const (
+	DefaultMaxRemovedPercent = 50
+	RemovalFloor             = 5
+)
 
 // RunsLimit is how many runs the sync-runs endpoint returns.
 const RunsLimit = 20
@@ -145,7 +157,11 @@ func (s *SyncService) Run(ctx context.Context) (RunResult, error) {
 	snap, err := s.read(ctx)
 	if err == nil {
 		var counts Counts
-		counts, err = s.Store.Apply(ctx, id, started, s.Clock.Now(), snap)
+		limit := s.MaxRemovedPercent
+		if limit == 0 {
+			limit = DefaultMaxRemovedPercent
+		}
+		counts, err = s.Store.Apply(ctx, id, started, s.Clock.Now(), snap, limit)
 		if err == nil {
 			return RunResult{ID: id, Status: StatusSucceeded, Counts: counts}, nil
 		}
@@ -190,7 +206,10 @@ func (s *SyncService) read(ctx context.Context) (Snapshot, error) {
 	if snap.Users, err = s.Source.AllUsers(ctx); err != nil {
 		return Snapshot{}, err
 	}
-	return snap, checkSnapshot(&snap)
+	if err := checkSnapshot(&snap); err != nil {
+		return Snapshot{}, err
+	}
+	return snap, nil
 }
 
 // checkSnapshot refuses data the tables cannot hold: empty or repeated IDs and empty or repeated usernames. Each is
@@ -198,8 +217,8 @@ func (s *SyncService) read(ctx context.Context) (Snapshot, error) {
 func checkSnapshot(snap *Snapshot) error {
 	// An empty answer is what a wrong base DN gives (a 404 reads as no entries). Copying it would deactivate every
 	// row, so it is refused rather than stored.
-	if len(snap.Orgs) == 0 || len(snap.Users) == 0 {
-		return kernel.Errf(kernel.CodeValidation, "the directory source returned no organizations or no users")
+	if len(snap.Orgs) == 0 || len(snap.Depts) == 0 || len(snap.Users) == 0 {
+		return kernel.Errf(kernel.CodeValidation, "the directory source returned no organizations, departments or users")
 	}
 	orgOf := map[kernel.ExternalRef]kernel.ExternalRef{}
 	orgIDs := map[kernel.ExternalRef]bool{}

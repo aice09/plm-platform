@@ -399,3 +399,75 @@ func TestOperationsShowsDirectorySync(t *testing.T) {
 		t.Fatalf("after a failure the code shows and the last success stays: %v", bad)
 	}
 }
+
+// A username the source gives to a new entry after removing the old one, or two usernames swapped in one
+// snapshot, sync in one run: only active usernames must be unique, checked at commit.
+func TestDirectorySyncUsernameReuseAndSwap(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.Status != oapp.StatusSucceeded {
+		t.Fatalf("first sync: %+v %v", r, err)
+	}
+	delete(e.dir.Users, "u-carol")
+	e.dir.Users["u-carol2"] = organization.User{ID: "u-carol2", Username: "carol", DisplayName: "Carol Two", OrgID: "org-a",
+		DepartmentID: "dept-a1", Relationship: "INTERNAL", Active: true}
+	bob, dave := e.dir.Users["u-bob"], e.dir.Users["u-dave"]
+	bob.Username, dave.Username = dave.Username, bob.Username
+	e.dir.Users["u-bob"], e.dir.Users["u-dave"] = bob, dave
+	r, err := e.app.DirectorySync.Run(ctx)
+	if err != nil || r.Status != oapp.StatusSucceeded {
+		t.Fatalf("reuse and swap must sync: %+v %v", r, err)
+	}
+	e.clock.Advance(31 * time.Second)
+	if u, err := e.app.Directory.UserByUsername(ctx, "carol"); err != nil || u.ID != "u-carol2" || !u.Active {
+		t.Fatalf("a reused username must name the new, active entry: %+v %v", u, err)
+	}
+	if u, err := e.app.Directory.UserByUsername(ctx, bob.Username); err != nil || u.ID != "u-bob" {
+		t.Fatalf("swapped usernames must follow the source: %+v %v", u, err)
+	}
+}
+
+// A run that would deactivate more than the allowed share of active users is refused with too_many_removals
+// and changes nothing; raising the limit lets the same removal through.
+func TestDirectorySyncBulkRemovalGuard(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if _, err := e.app.DirectorySync.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE active")
+	kept := 0
+	for id := range e.dir.Users {
+		if kept < 2 {
+			kept++
+			continue
+		}
+		delete(e.dir.Users, id)
+	}
+	r, err := e.app.DirectorySync.Run(ctx)
+	if err != nil || r.Status != oapp.StatusFailed || r.ErrorCode != organization.SyncTooManyRemovals {
+		t.Fatalf("a bulk removal must be refused: %+v %v", r, err)
+	}
+	if n := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE active"); n != before {
+		t.Fatalf("a refused run must change nothing: %d active, want %d", n, before)
+	}
+	e.app.DirectorySync.MaxRemovedPercent = 100
+	defer func() { e.app.DirectorySync.MaxRemovedPercent = 0 }()
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.Status != oapp.StatusSucceeded {
+		t.Fatalf("a raised limit must let the removal through: %+v %v", r, err)
+	}
+}
+
+// A source that lists organizations and users but no departments is refused: it would strip every user of
+// their organization.
+func TestDirectorySyncRefusesNoDepartments(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	for id := range e.dir.Depts {
+		delete(e.dir.Depts, id)
+	}
+	r, err := e.app.DirectorySync.Run(ctx)
+	if err != nil || r.Status != oapp.StatusFailed || r.ErrorCode != organization.SyncMappingFailed {
+		t.Fatalf("no departments must fail the run: %+v %v", r, err)
+	}
+}

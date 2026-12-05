@@ -34,7 +34,8 @@ func scanUser(row interface{ Scan(...any) error }) (organization.User, error) {
 }
 
 func (d *Directory) oneUser(ctx context.Context, where string, arg string) (organization.User, error) {
-	row := d.DB.Q(ctx).QueryRow(ctx, selectUsers+" WHERE "+where, arg)
+	// An inactive row may share its username with an active one (a reused sign-in name): the active row wins.
+	row := d.DB.Q(ctx).QueryRow(ctx, selectUsers+" WHERE "+where+" ORDER BY active DESC, updated_at DESC LIMIT 1", arg)
 	u, err := scanUser(row)
 	if err != nil {
 		return organization.User{}, database.MapError(err, "user")

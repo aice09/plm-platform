@@ -49,7 +49,9 @@ const (
 	SyncTLSFailed     = "tls_failed"
 	SyncBindFailed    = "bind_failed"
 	SyncMappingFailed = "mapping_failed"
-	SyncInternal      = "internal"
+	// SyncTooManyRemovals: the run would deactivate more users than PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT allows.
+	SyncTooManyRemovals = "too_many_removals"
+	SyncInternal        = "internal"
 )
 
 // SourceError is a failed read of the directory source, classified with a sync code. Err keeps the

@@ -221,8 +221,10 @@ func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator, limit 
 		RMS: a.RMS, Owners: a.Owners, Ops: a.Ops, DirectorySync: a.DirectorySync, Directory: a.Directory, Chain: a.DB,
 		Cursors: cursors, Log: log, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
+			// The source itself, not the cutover gate: after cutover the gate reads the tables, which answer when the
+			// directory is down.
 			"talaan": func(ctx context.Context) error {
-				_, err := a.Directory.Organizations(ctx)
+				_, err := a.DirectorySync.Source.Organizations(ctx)
 				return err
 			},
 		}}

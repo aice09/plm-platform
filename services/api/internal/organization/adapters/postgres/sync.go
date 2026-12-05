@@ -90,10 +90,13 @@ func (s *SyncStore) Begin(ctx context.Context, started time.Time) (kernel.ID, er
 
 // Apply writes the snapshot in one transaction. A row whose fields are unchanged only has seen_at moved. A row that
 // the snapshot did not name is deactivated, never deleted.
-func (s *SyncStore) Apply(ctx context.Context, id kernel.ID, started, finished time.Time, snap application.Snapshot) (application.Counts, error) {
+func (s *SyncStore) Apply(ctx context.Context, id kernel.ID, started, finished time.Time, snap application.Snapshot, maxRemovedPercent int) (application.Counts, error) {
 	var c application.Counts
 	err := s.DB.Do(ctx, func(ctx context.Context) error {
 		q := s.DB.Q(ctx)
+		if err := checkRemovals(ctx, q, snap.Users, maxRemovedPercent); err != nil {
+			return err
+		}
 		orgIDs := make([]string, 0, len(snap.Orgs))
 		for _, o := range snap.Orgs {
 			kind, err := upsertOrg(ctx, q, o, started)
@@ -157,6 +160,27 @@ func (s *SyncStore) Apply(ctx context.Context, id kernel.ID, started, finished t
 	}
 	lastSuccess.Set(float64(finished.Unix()))
 	return c, nil
+}
+
+// checkRemovals is the bulk-removal guard. Before any write, it counts the active users the snapshot would take
+// away (missing from it, or present but locked) and refuses the run when they exceed the floor and the percentage.
+func checkRemovals(ctx context.Context, q database.Querier, users []organization.User, maxPercent int) error {
+	kept := make([]string, 0, len(users))
+	for _, u := range users {
+		if u.Active {
+			kept = append(kept, string(u.ID))
+		}
+	}
+	var active, removed int
+	if err := q.QueryRow(ctx, `SELECT count(*) FILTER (WHERE active), count(*) FILTER (WHERE active AND NOT (id = ANY($1)))
+		FROM directory_users`, kept).Scan(&active, &removed); err != nil {
+		return err
+	}
+	if removed > application.RemovalFloor && removed*100 > maxPercent*active {
+		return &organization.SourceError{Code: organization.SyncTooManyRemovals,
+			Err: kernel.Errf(kernel.CodeValidation, "the sync would deactivate %d of %d active users", removed, active)}
+	}
+	return nil
 }
 
 // countKind adds one upsert outcome to the run counts.

@@ -685,8 +685,15 @@ from Talaan's HTTP search API (ADR-0005). Organization owners (ADR-0020), identi
   disaster recovery needs the key from its own Secret backup. In `ldap` mode the server and worker refuse to start when
   the key is missing or invalid.
 - **Errors.** Sync failures are stored and shown as codes (`bind_failed`, `tls_failed`, `unreachable`, `timeout`,
-  `mapping_failed`), never as the bind DN or the raw LDAP error, including on the operations page for auditors.
-- **Usernames in `local` mode** are never reused for a different ID, even after deactivation (unique constraint).
+  `mapping_failed`, `too_many_removals`), never as the bind DN or the raw LDAP error, including on the operations
+  page for auditors.
+- **Bulk-removal guard** (added in the step A review): a run that would deactivate more than
+  `PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT` of the active users (default 50; up to 5 are always allowed) fails with
+  `too_many_removals` and changes nothing, so a partial read of the source cannot remove access in bulk. A source
+  answer with no departments is refused like one with no organizations or users.
+- **Usernames.** The table keeps active usernames unique, checked at commit, so in `ldap` mode the source can give a
+  removed person's username to a new entry, or swap two, in one run. In `local` mode the API never reuses a username
+  for a different ID, even after deactivation (checked by the local administration service, ORG-5).
 - **HTTP adapter removal** only after an ID-parity check on n1: every organization, department and user from the LDAP
   sync has the same ID as through the HTTP adapter (release/infra).
 
