@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-06
+
 ### Fixed
 
 - Directory sync: a run that would deactivate every active user is refused with `too_many_removals`, even in a directory of 5 users or fewer, unless the limit is 100. In a small directory, a source answering with other IDs (a wrong base DN or a mapping difference) would otherwise deactivate everyone, the administrators included.
