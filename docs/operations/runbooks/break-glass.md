@@ -2,7 +2,7 @@
 
 **Purpose:** the procedure for an emergency use of platform administration. The specification (section 20, item 16) requires break-glass access to be time-bound, justified and audited.
 
-**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The values marked **Default (2026-12-05)** were adopted under the owner's delegated authority, and the owner may change any of them. They are procedural: the platform does not enforce them. Items still marked **Owner decision** are open. Backlog: SEC-24. Threat: T-43 in the [Threat model](../../architecture/threat-model.md).
+**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The values marked **Default (2026-12-05)** were adopted under the owner's delegated authority, and the owner may change any of them. They are procedural: the platform does not enforce them. Backlog: SEC-24. Threat: T-43 in the [Threat model](../../architecture/threat-model.md).
 
 **Audience:** the owner (decides), holders of the `plm-admin` realm role (use), the on-call operator (records and verifies), and the reviewer of the after-review.
 
@@ -61,7 +61,7 @@ PLM does not expire platform roles. Access lasts as long as the Keycloak assignm
 To end access:
 
 1. Remove the realm role `plm-admin` from the person in Keycloak.
-2. The role stops counting when the person's current access token expires. The token lifetime is a Keycloak setting that this repository does not contain. Owner decision: confirm the value. The recommendation is 5 minutes or less, so that removal takes effect within minutes.
+2. The role stops counting when the person's current access token expires. The token lifetime is a Keycloak setting that this repository does not contain. Set on n1 (2026-12-05): the realm `plm` access token lifespan is 300 seconds, so removal takes effect within 5 minutes.
 
 Verify: `GET /v1/admin/approval-policies` returns `403` for the person's new token, and `GET /v1/me` no longer lists `plm-admin`.
 
@@ -73,7 +73,7 @@ Verify: `GET /v1/admin/approval-policies` returns `403` for the person's new tok
 | Governance freeze or unfreeze, and other project changes | `project_events` row, hash-chained | Database | `occurred_at`, `type`, `actor`, `reason`, `correlation_id` |
 | Every HTTP request | Access log line, message `http` | API standard output | `method`, `route`, `status`, `duration_ms`, `correlation_id`. No user field |
 | Reads (project, history, integrity check) | No record in PLM apart from the access line | Not audited | Specification item 11 requires auditing sensitive reads. This is open (BACKLOG) |
-| Role grant and revocation in Keycloak | Keycloak administration events, if enabled | Keycloak | Owner decision: enable administration events in the realm `plm` and set how long they are kept. The recommendation is at least 90 days |
+| Role grant and revocation in Keycloak | Keycloak administration events | Keycloak | Enabled on n1 (2026-12-05) in the realm `plm`, with details, kept 90 days |
 
 Notes:
 
