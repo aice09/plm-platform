@@ -88,6 +88,8 @@ func MapError(err error, what string) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		switch pg.Code {
+		case "40P01", "40001": // deadlock, serialization failure
+			return contention(what)
 		case "23505", "23P01": // unique, exclusion
 			return kernel.Errf(kernel.CodeConflict, "%s conflicts with an existing record", what)
 		case "23503", "23514":
@@ -98,6 +100,21 @@ func MapError(err error, what string) error {
 		return kernel.Errf(kernel.CodeNotFound, "%s not found", what)
 	}
 	return err
+}
+
+// MapContention turns a deadlock (40P01) or serialization failure (40001) into kernel.CodeRetryLater: the
+// transaction was rolled back by Postgres, not by a bug, so a retry with the same request is safe. Other errors
+// are returned unchanged.
+func MapContention(err error, what string) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && (pg.Code == "40P01" || pg.Code == "40001") {
+		return contention(what)
+	}
+	return err
+}
+
+func contention(what string) error {
+	return kernel.Errf(kernel.CodeRetryLater, "%s is busy with a concurrent change; retry the request", what)
 }
 
 // Migrate applies pending migrations in order under an advisory lock, so

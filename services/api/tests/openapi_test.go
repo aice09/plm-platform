@@ -263,7 +263,7 @@ func TestOpenAPIEnumsMatchCode(t *testing.T) {
 		sort.Strings(out)
 		return out
 	}
-	wantCodes := []string{"approval_required", "conflict", "dependency_unavailable", "forbidden", "governance_frozen", "internal", "invalid_transition", "not_found", "precondition_required", "unauthenticated", "validation_failed", "version_mismatch"}
+	wantCodes := []string{"approval_required", "conflict", "dependency_unavailable", "forbidden", "governance_frozen", "internal", "invalid_transition", "not_found", "precondition_required", "retry_later", "unauthenticated", "validation_failed", "version_mismatch"}
 	if got := enum("ErrorCode"); !reflect.DeepEqual(got, wantCodes) {
 		t.Errorf("ErrorCode enum: %v", got)
 	}
@@ -300,7 +300,8 @@ func TestOpenAPIErrorStatusesMatchServer(t *testing.T) {
 		"CodePreconditionRequired": kernel.CodePreconditionRequired, "CodeForbidden": kernel.CodeForbidden,
 		"CodeUnauthenticated": kernel.CodeUnauthenticated, "CodeInvalidTransition": kernel.CodeInvalidTransition,
 		"CodeApprovalRequired": kernel.CodeApprovalRequired, "CodeGovernanceFrozen": kernel.CodeGovernanceFrozen,
-		"CodeDependency": kernel.CodeDependency, "CodeRateLimited": kernel.CodeRateLimited}
+		"CodeDependency": kernel.CodeDependency, "CodeRateLimited": kernel.CodeRateLimited,
+		"CodeRetryLater": kernel.Code("retry_later")}
 	server := map[string]string{}
 	for _, m := range statusRE.FindAllStringSubmatch(string(src), -1) {
 		server[string(constValue[m[1]])] = m[2]

@@ -207,7 +207,7 @@ func (s *Service) executor(k domain.Kind) (Executor, error) {
 func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID, version int64, approve bool, reason string) (*domain.Approval, error) {
 	var out *domain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
-		a, err := s.Repo.Get(ctx, id)
+		a, err := s.lockApproval(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -217,14 +217,45 @@ func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID
 	return out, err
 }
 
+// lockApproval locks an approval for a decision or a cancel, in the global order: the project rows it involves
+// (ascending id), then the approval row (LIN-11). The approval is first read without locks to learn its projects.
+// After the project rows are held, it is read again with its row lock, and its project set must still be the one
+// read first. The set cannot change in place (project_id and payload are written at Open only), so a mismatch is
+// refused as a conflict rather than retried.
+func (s *Service) lockApproval(ctx context.Context, id kernel.ID) (*domain.Approval, error) {
+	pre, err := s.Repo.Get(kernel.OutsideUnitOfWork(ctx), id)
+	if err != nil {
+		return nil, err
+	}
+	ids := approvalProjects(pre)
+	for _, pid := range ids {
+		if _, err := s.Projects.State(ctx, pid); err != nil { // FOR UPDATE: the project row is locked here
+			return nil, err
+		}
+	}
+	a, err := s.Repo.Get(ctx, id) // FOR UPDATE on the approval row
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Equal(approvalProjects(a), ids) {
+		return nil, kernel.Errf(kernel.CodeConflict, "the approval changed while it was locked; reload and retry")
+	}
+	return a, nil
+}
+
+// approvalProjects returns the projects an approval involves, in the order their rows are locked.
+func approvalProjects(a *domain.Approval) []kernel.ID {
+	return sortedIDs(append(domain.InvolvedProjectIDs(a.Payload), a.ProjectID))
+}
+
 // DecideProposal decides the pending proposal approval of a project. projectVersion is the project version the
 // caller based the decision on (0 skips the check). The version is compared after the project row is locked, in the
 // decision transaction, so a change committed before the decision is refused and one that waits runs after it.
-// Lock order is that of Decide: the approval row, then the project rows in ID order; no advisory lock.
+// Lock order is that of Decide (LIN-11): the project rows in ID order, then the approval row; no advisory lock.
 func (s *Service) DecideProposal(ctx context.Context, sub identity.Subject, projectID kernel.ID, projectVersion int64, approve bool, reason string) (*domain.Approval, error) {
 	var out *domain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
-		pending, err := s.Repo.PendingFor(ctx, projectID, domain.KindProjectApproval)
+		pending, err := s.Repo.PendingFor(ctx, projectID, domain.KindProjectApproval) // unlocked: a hint for the lock below
 		if err != nil {
 			return err
 		}
@@ -239,7 +270,7 @@ func (s *Service) DecideProposal(ctx context.Context, sub identity.Subject, proj
 			}
 			return kernel.Errf(kernel.CodeInvalidTransition, "the project has no pending proposal approval")
 		}
-		a, err := s.Repo.Get(ctx, pending.ID)
+		a, err := s.lockApproval(ctx, pending.ID)
 		if err != nil {
 			return err
 		}
@@ -257,11 +288,10 @@ func versionMismatch(what string, current, sent int64) error {
 // are the versions the caller based the decision on; 0 skips a check.
 func (s *Service) decide(ctx context.Context, sub identity.Subject, a *domain.Approval, approvalVersion, projectVersion int64,
 	approve bool, reason string) (*domain.Approval, error) {
-	// The involved project rows are read (and so row-locked) in ID order. No advisory lock here: the global order
-	// is rows sorted, then advisory locks sorted, and Open takes the advisory locks after its callers' rows (LIN-9).
-	involved := sortedIDs(append(domain.InvolvedProjectIDs(a.Payload), a.ProjectID))
+	// The involved project rows are already locked by lockApproval, in ID order, so these reads do not wait. No
+	// advisory lock here: the global order is rows sorted, then the approval, then advisory locks sorted (LIN-9, LIN-11).
 	states := map[kernel.ID]pdomain.State{}
-	for _, pid := range involved {
+	for _, pid := range approvalProjects(a) {
 		st, err := s.Projects.State(ctx, pid)
 		if err != nil {
 			return nil, err
@@ -317,7 +347,7 @@ func (s *Service) decide(ctx context.Context, sub identity.Subject, a *domain.Ap
 func (s *Service) Cancel(ctx context.Context, sub identity.Subject, id kernel.ID, version int64, reason string) (*domain.Approval, error) {
 	var out *domain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
-		a, err := s.Repo.Get(ctx, id)
+		a, err := s.lockApproval(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -339,7 +369,8 @@ func (s *Service) Cancel(ctx context.Context, sub identity.Subject, id kernel.ID
 
 // CancelPending withdraws the open approval of kind on the project, if there is one.
 // Unlike Cancel it has no requester check: the project's own change (withdraw or
-// return) has made the request moot. It runs in the caller's unit of work.
+// return) has made the request moot. It runs in the caller's unit of work, after the
+// caller has locked the project row: the project-then-approval order of LIN-11.
 func (s *Service) CancelPending(ctx context.Context, projectID kernel.ID, kind domain.Kind, m kernel.Meta) error {
 	a, err := s.Repo.PendingFor(ctx, projectID, kind)
 	if err != nil || a == nil {

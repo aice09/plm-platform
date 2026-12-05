@@ -45,7 +45,7 @@ var statusOf = map[kernel.Code]int{
 	kernel.CodePreconditionRequired: 428,
 	kernel.CodeForbidden:            403, kernel.CodeUnauthenticated: 401, kernel.CodeInvalidTransition: 409,
 	kernel.CodeApprovalRequired: 409, kernel.CodeGovernanceFrozen: 423, kernel.CodeDependency: 503,
-	kernel.CodeRateLimited: 429,
+	kernel.CodeRateLimited: 429, kernel.CodeRetryLater: 503,
 }
 
 type errorBody struct {
@@ -63,7 +63,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	// A deadlock that reached the handler unmapped (a read outside a repository) is still a retryable 503 (LIN-11).
+	err = database.MapContention(err, "request")
 	code := kernel.CodeOf(err)
+	if code == kernel.CodeRetryLater {
+		w.Header().Set("Retry-After", "1")
+	}
 	status, ok := statusOf[code]
 	var b errorBody
 	b.Error.CorrelationID = kernel.CorrelationID(r.Context())

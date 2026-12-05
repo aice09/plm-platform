@@ -543,6 +543,18 @@ lineage workflow (`docs/product/lifecycle.md`).
   requests, the row/advisory inversion of review (`TestLineageRowAndAdvisoryLocksDoNotInvert`, which deadlocked before
   the fix), and row-order tests for the request and the decision. Reverting either sort, or adding the old advisory
   lock to `Decide`, is caught by mutation check.
+- Lock order between approvals and projects (LIN-11). The order is: project rows (ascending id), then the approval row,
+  then advisory locks. Every route that touches an approval follows it:
+  - Decision routes (`POST /v1/approvals/{id}/decision`, `/cancel`, and `POST /v1/projects/{ref}/approve|reject`) read
+    the approval without locks to learn its projects, lock those project rows in id order, then lock the approval and
+    check that its project set did not change (else `409`). The keyed pre-reads of the handlers take no locks
+    (`kernel.OutsideUnitOfWork`).
+  - Project transitions and reviews lock the project row (`load`), then cancel the pending approval
+    (`CancelPending`): the same order, so they never wait on a decision that waits on them.
+  - A residual deadlock (`40P01`) or serialization failure (`40001`) rolls the request back and answers `503` with
+    `retry_later` and `Retry-After: 1`. A keyed request frees its key, so a retry with the same key runs again.
+  Tests: `tests/lin11_lock_order_test.go` (one NOWAIT probe per decision route, and the keyed 503 retry);
+  `tests/keyed_decision_locks_test.go`; `internal/platform/database/contention_test.go`.
 - Rules: each source, survivor and predecessor is ACTIVE, ON_HOLD or SUSPENDED. Each child is a new DRAFT project with
   no lineage. A merge may not make a project its own ancestor. A change involves at most 20 projects. The requester needs
   `governance.request` and read access on every involved project. The decider needs the step's role, must not be the
