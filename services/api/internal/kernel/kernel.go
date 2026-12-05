@@ -46,6 +46,8 @@ const (
 	CodeGovernanceFrozen     Code = "governance_frozen"
 	CodeDependency           Code = "dependency_unavailable"
 	CodeRateLimited          Code = "rate_limited"
+	// CodeRetryLater: the database rolled the request back to break a deadlock or serialization failure. Retry it.
+	CodeRetryLater Code = "retry_later"
 )
 
 // Error is a domain or application error carrying a stable code.

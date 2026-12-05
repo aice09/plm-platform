@@ -259,8 +259,8 @@ func (h *Handlers) decideProposal(approve bool) handlerFunc {
 			return err
 		}
 		ctx := r.Context()
-		// Visibility first (404), read outside the unit of work: a keyed request must not lock the project before
-		// the approval, as a plain one does. The version is checked in the decision transaction (SEC-43).
+		// Visibility first (404), read outside the unit of work with no locks (SEC-38). The decision locks the project
+		// row before the approval (LIN-11). The version is checked in the decision transaction (SEC-43).
 		p, err := h.Projects.Get(kernel.OutsideUnitOfWork(ctx), sub, r.PathValue("ref"))
 		if err != nil {
 			return err

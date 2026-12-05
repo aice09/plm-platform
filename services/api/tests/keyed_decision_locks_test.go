@@ -6,10 +6,9 @@ import (
 	"testing"
 )
 
-// SEC-38 follow-up: a keyed request runs its handler in one transaction. Its pre-reads (visibility, 404) must take
-// no row locks, so the lock order of a keyed decision matches a plain one: approval, then project. A keyed request
-// that held the project row while it waited for the approval could deadlock with a plain one.
-func TestKeyedDecisionTakesNoProjectLockBeforeTheApproval(t *testing.T) {
+// SEC-38 and LIN-11: a keyed request runs its handler in one transaction, and its pre-reads (visibility, 404) take
+// no row locks. Its lock order is the plain one: the project row first, then the approval row.
+func TestKeyedDecisionTakesProjectLockBeforeTheApproval(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	carol := e.token("carol", nil)
@@ -43,15 +42,17 @@ func TestKeyedDecisionTakesNoProjectLockBeforeTheApproval(t *testing.T) {
 	if err := waitForLockWait(e, holderPID); err != nil {
 		t.Fatal(err)
 	}
-	// NOWAIT: an error means another session holds the project row, which a keyed request must not do here
+	// NOWAIT: an error means another session holds the project row, as the keyed decision does while it waits (LIN-11)
 	var n int
-	if err := e.db.Pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM projects WHERE id::text=$1 FOR UPDATE NOWAIT) x`, id).Scan(&n); err != nil {
-		t.Fatalf("the keyed decision holds the project row while it waits for the approval: %v", err)
-	}
+	probeErr := e.db.Pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM projects WHERE id::text=$1 FOR UPDATE NOWAIT) x`, id).Scan(&n)
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r := <-result; r.status != 200 {
+	r := <-result
+	if probeErr == nil {
+		t.Fatalf("the keyed decision waits on the approval without holding the project row (LIN-11); status %d", r.status)
+	}
+	if r.status != 200 {
 		t.Fatalf("keyed decision after the approval is released: want 200, got %d %v", r.status, r.body)
 	}
 }

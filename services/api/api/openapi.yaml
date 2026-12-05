@@ -1839,10 +1839,15 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unavailable:
-      description: A dependency (PostgreSQL or the directory) is unavailable (`dependency_unavailable`). Safe to retry with the same Idempotency-Key.
+      description: A dependency (PostgreSQL or the directory) is unavailable (`dependency_unavailable`), or the database rolled the request back to break a deadlock (`retry_later`, with Retry-After in seconds). Safe to retry with the same Idempotency-Key.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/CorrelationID'
+        Retry-After:
+          description: Seconds to wait before a retry (present on `retry_later`).
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/json:
           schema:
@@ -1888,6 +1893,7 @@ components:
         - governance_frozen: 423
         - rate_limited: 429
         - dependency_unavailable: 503
+        - retry_later: 503
         - internal: 500
       type: string
       enum:
@@ -1902,6 +1908,7 @@ components:
         - approval_required
         - governance_frozen
         - dependency_unavailable
+        - retry_later
         - internal
     Actor:
       type: object
