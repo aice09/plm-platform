@@ -46,18 +46,27 @@ func (o *Owners) Put(ctx context.Context, next application.Owner) (*application.
 	if err != nil {
 		return nil, err
 	}
-	tag, err := q.Exec(ctx, `INSERT INTO organization_owners (org_id, owner_user_id, set_by, set_at, reason)
-		VALUES ($1,$2,$3,$4,$5) ON CONFLICT (org_id) DO NOTHING`,
-		string(next.OrgID), string(next.UserID), setBy, next.SetAt, next.Reason)
-	if err != nil {
-		return nil, database.MapError(err, "organization owner")
-	}
-	if tag.RowsAffected() == 1 {
-		return nil, nil
-	}
-	before, err := o.read(ctx, next.OrgID, "FOR UPDATE")
-	if err != nil {
-		return nil, err
+	// Two tries: a clear that commits between the insert's conflict and the locked read removes the row,
+	// so the insert runs again instead of answering 404.
+	var before application.Owner
+	for try := 0; ; try++ {
+		tag, err := q.Exec(ctx, `INSERT INTO organization_owners (org_id, owner_user_id, set_by, set_at, reason)
+			VALUES ($1,$2,$3,$4,$5) ON CONFLICT (org_id) DO NOTHING`,
+			string(next.OrgID), string(next.UserID), setBy, next.SetAt, next.Reason)
+		if err != nil {
+			return nil, database.MapError(err, "organization owner")
+		}
+		if tag.RowsAffected() == 1 {
+			return nil, nil
+		}
+		before, err = o.read(ctx, next.OrgID, "FOR UPDATE")
+		if kernel.CodeOf(err) == kernel.CodeNotFound && try == 0 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		break
 	}
 	if _, err := q.Exec(ctx, `UPDATE organization_owners SET owner_user_id=$2, set_by=$3, set_at=$4, reason=$5
 		WHERE org_id=$1`, string(next.OrgID), string(next.UserID), setBy, next.SetAt, next.Reason); err != nil {
