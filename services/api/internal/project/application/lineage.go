@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
@@ -81,26 +82,40 @@ func idStrings(ids []kernel.ID) []string {
 // requestLineage opens the approval of a split, merge or spin-off. Only the request is written here.
 func (s *Service) requestLineage(ctx context.Context, sub identity.Subject, ref string, kind gdomain.Kind,
 	payload map[string]any, reason string) (*gdomain.Approval, error) {
+	// The anchor is resolved before the unit of work, without a lock. The rows are then locked in ID order, the global
+	// order every path follows (rows sorted, then advisory locks sorted; LIN-9).
+	anchorID, err := s.ResolveID(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := idList(payload[partyKey(kind)])
+	if err != nil {
+		return nil, err
+	}
+	if err := checkParties(kind, anchorID, ids); err != nil {
+		return nil, err
+	}
 	var out *gdomain.Approval
-	err := s.UoW.Do(ctx, func(ctx context.Context) error {
-		anchor, err := s.readableProject(ctx, sub, ref)
-		if err != nil {
+	err = s.UoW.Do(ctx, func(ctx context.Context) error {
+		rows := map[kernel.ID]*domain.Project{}
+		for _, id := range lockOrder(append([]kernel.ID{anchorID}, ids...)) {
+			p, err := s.Repo.Get(ctx, id) // FOR UPDATE inside the unit of work
+			if err != nil {
+				return err
+			}
+			rows[id] = p
+		}
+		anchor := rows[anchorID]
+		if _, err := s.view(ctx, sub, anchor.State()); err != nil {
 			return err
 		}
 		if err := s.Authz.Require(ctx, sub, authz.GovernanceRequest, anchor.State()); err != nil {
 			return err
 		}
-		ids, err := idList(payload[partyKey(kind)])
-		if err != nil {
-			return err
-		}
-		if err := checkParties(kind, anchor.ID(), ids); err != nil {
-			return err
-		}
 		others := make([]*domain.Project, 0, len(ids))
 		for _, id := range ids {
-			p, err := s.readableProject(ctx, sub, id.String())
-			if err != nil {
+			p := rows[id]
+			if _, err := s.view(ctx, sub, p.State()); err != nil {
 				return err
 			}
 			if err := s.Authz.Require(ctx, sub, authz.GovernanceRequest, p.State()); err != nil {
@@ -240,10 +255,17 @@ func (s *Service) isAncestor(ctx context.Context, target, of kernel.ID) (bool, e
 	return false, nil
 }
 
+// lockOrder returns ids sorted by their text: the one order in which project rows are locked.
+func lockOrder(ids []kernel.ID) []kernel.ID {
+	out := slices.Clone(ids)
+	slices.SortFunc(out, func(x, y kernel.ID) int { return strings.Compare(x.String(), y.String()) })
+	return out
+}
+
 // executeLineage applies an approved split, merge or spin-off in the decision's transaction, and checks the rules
-// again first. The row locks were taken when the decision was recorded (Decide reads every involved project inside
-// its transaction, anchor first, then payload order). Two lineage changes cannot both be pending on one project, so
-// they do not contend for the same rows; no ordering is enforced beyond that (LIN-9).
+// again first. The rows were locked when the decision was recorded, in ID order (Decide reads every involved project
+// inside its transaction), so the reads here do not wait (LIN-9).
+
 func (s *Service) executeLineage(ctx context.Context, a *gdomain.Approval, m kernel.Meta) error {
 	ids, err := idList(a.Payload[partyKey(a.Kind)])
 	if err != nil {

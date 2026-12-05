@@ -531,11 +531,16 @@ lineage workflow (`docs/product/lifecycle.md`).
   Every involved project journals `lineage_recorded` with the links that touch it.
 - The request validates the rules and writes nothing except the approval. The approval execution checks the rules
   again, in the decision's transaction.
-- Concurrency (LIN-9). `governance.Open` and `Decide` take a transaction-scoped advisory lock per involved project
-  (anchor and payload ids), in sorted id order, before any pending check or project read. Two overlapping changes that
-  share a project therefore serialize: one opens, the other is refused with `409`. Removing either lock is caught by a
-  test that holds the lock in another transaction and checks that the request or decision waits. The sorted order
-  itself is not tested: reversing it survives the suite, because no test provokes a deadlock (a known gap).
+- Lock order (LIN-9). Every path locks in one global order: project rows first, in ascending id order, then advisory
+  locks, in ascending id order. A lineage request (`requestLineage`) locks the anchor and every involved row in id
+  order inside its unit of work, then `governance.Open` takes a transaction-scoped advisory lock per involved project
+  before its pending checks. A decision (`Decide`) reads, and so row-locks, the involved projects in id order and takes
+  no advisory lock: overlapping changes are still refused by `Open`'s pending checks, and a decision in flight keeps its
+  approval `PENDING` until it commits. Single-project callers of `Open` lock their own row first, as before. Two
+  overlapping changes that share a project serialize: one opens, the other is refused with `409`. Tests: overlapping
+  requests, the row/advisory inversion of review (`TestLineageRowAndAdvisoryLocksDoNotInvert`, which deadlocked before
+  the fix), and row-order tests for the request and the decision. Reverting either sort, or adding the old advisory
+  lock to `Decide`, is caught by mutation check.
 - Rules: each source, survivor and predecessor is ACTIVE, ON_HOLD or SUSPENDED. Each child is a new DRAFT project with
   no lineage. A merge may not make a project its own ancestor. A change involves at most 20 projects. The requester needs
   `governance.request` and read access on every involved project. The decider needs the step's role, must not be the
@@ -558,9 +563,9 @@ project row: rejected. A merge has many predecessors, and the links must be appe
 **Consequences.** Until the owner answers LIN-2 to LIN-5, a spin-off parent with active external grants or open resource
 requests stays live with those still attached. A split or merge is refused while its ending projects carry blocking
 closure facts (LIN-3). Lineage approvals are visible only to a reader of every involved project, and the refusal for
-another change on an involved project names neither the approval nor a hidden project id (LIN-6, closed). The advisory
-locks are taken per project, in id order; the locks are tested, and the id order is not (LIN-9). The children of a split are not activated by the split: each goes
-through its own approval.
+another change on an involved project names neither the approval nor a hidden project id (LIN-6, closed). Locks follow the
+global order of the lock-order bullet above (rows in id order, then advisory locks in id order), and the tests cover
+it (LIN-9). The children of a split are not activated by the split: each goes through its own approval.
 
 **Behaviour change outside lineage.** While a lineage change involving a project is pending, `governance.Open` refuses
 every other approval kind on that project with `409` (for example `membership.external_access`,

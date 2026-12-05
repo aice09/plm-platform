@@ -204,8 +204,8 @@ func TestLineageRequestWaitsForProjectLock(t *testing.T) {
 	}
 }
 
-// The same lock for the decision: Decide takes the locks of the involved projects before it reads them, so a decision
-// waits while another transaction holds the lock of a child.
+// The decision reads the involved project rows, locking them: while another transaction holds a child's row, the
+// decision waits.
 func TestLineageDecisionWaitsForProjectLock(t *testing.T) {
 	e := setup(t)
 	carol := e.token("carol", nil)
@@ -217,7 +217,7 @@ func TestLineageDecisionWaitsForProjectLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "project_change:"+c1); err != nil {
+	if _, err := tx.Exec(t.Context(), `SELECT id FROM projects WHERE id=$1 FOR UPDATE`, c1); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan resp, 1)
@@ -238,6 +238,120 @@ func TestLineageDecisionWaitsForProjectLock(t *testing.T) {
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("the decision did not finish after the lock was released")
+	}
+}
+
+// The inversion from review: a transaction that loads a project row and then takes its advisory lock (the RequestChange
+// path, which loads the project inside the unit of work before Open) against a decision that holds the advisory lock
+// and waits for the row. The global order is rows first, then advisory locks, so both must finish. The requester's
+// transaction is built by hand: it holds the row, asks for the advisory lock, and the decision is in flight meanwhile.
+func TestLineageRowAndAdvisoryLocksDoNotInvert(t *testing.T) {
+	e := setup(t)
+	carol := e.token("carol", nil)
+	src := liveProject(t, e, "bob", "carol")
+	id := e.must(lnRequest(e, carol, src, "project.spin_off", map[string]any{"child_ids": []string{fresh(e, "bob", "carol")}}), 201).body["id"].(string)
+
+	tx, err := e.db.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `SELECT id FROM projects WHERE id=$1 FOR UPDATE`, src); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan resp, 1)
+	go func() { done <- lnDecide(e, id, "approve") }()
+	time.Sleep(300 * time.Millisecond)
+	_, lockErr := tx.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "project_change:"+src)
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if lockErr != nil {
+		t.Fatalf("the requester's advisory lock failed, the transactions deadlocked: %v", lockErr)
+	}
+	select {
+	case r := <-done:
+		if r.status != 200 {
+			t.Fatalf("the decision must apply once the requester releases its row: %d %v", r.status, r.body)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the decision did not finish")
+	}
+}
+
+// lowAndHigh returns a live parent and a fresh child whose id sorts below the parent's: the order in which every
+// lineage path must lock the two rows is the child first, although the payload names the parent first.
+func lowAndHigh(t *testing.T, e *env) (parent, child string) {
+	t.Helper()
+	// Ids are time-ordered, so the child is created first: it sorts below the parent unless ids tie in one millisecond.
+	for i := 0; i < 20; i++ {
+		c := fresh(e, "bob", "carol")
+		if p := liveProject(t, e, "bob", "carol"); c < p {
+			return p, c
+		}
+	}
+	t.Fatal("no fresh child sorted below the parent in 20 tries")
+	return "", ""
+}
+
+// LIN-9 global order, decision side: a transaction holds the child's row, a decision on the spin-off starts, then the
+// transaction takes the parent's row. Rows sorted: the decision waits for the child and the transaction takes the
+// parent. Unsorted (the decision locks the parent first): deadlock.
+func TestLineageDecisionLocksRowsInIDOrder(t *testing.T) {
+	e := setup(t)
+	carol := e.token("carol", nil)
+	parent, child := lowAndHigh(t, e)
+	id := e.must(lnRequest(e, carol, parent, "project.spin_off", map[string]any{"child_ids": []string{child}}), 201).body["id"].(string)
+
+	tx, err := e.db.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `SELECT id FROM projects WHERE id=$1 FOR UPDATE`, child); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan resp, 1)
+	go func() { done <- lnDecide(e, id, "approve") }()
+	time.Sleep(300 * time.Millisecond)
+	_, lockErr := tx.Exec(t.Context(), `SELECT id FROM projects WHERE id=$1 FOR UPDATE`, parent)
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if lockErr != nil {
+		t.Fatalf("the rows were not locked in one order (deadlock): %v", lockErr)
+	}
+	if r := <-done; r.status != 200 {
+		t.Fatalf("the decision must apply: %d %v", r.status, r.body)
+	}
+}
+
+// LIN-9 global order, request side: the same two rows, now locked by a lineage request. The request must lock the
+// child's row before the parent's (the anchor is not locked first).
+func TestLineageRequestLocksRowsInIDOrder(t *testing.T) {
+	e := setup(t)
+	carol := e.token("carol", nil)
+	parent, child := lowAndHigh(t, e)
+
+	tx, err := e.db.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `SELECT id FROM projects WHERE id=$1 FOR UPDATE`, child); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan resp, 1)
+	go func() {
+		done <- lnRequest(e, carol, parent, "project.spin_off", map[string]any{"child_ids": []string{child}})
+	}()
+	time.Sleep(300 * time.Millisecond)
+	_, lockErr := tx.Exec(t.Context(), `SELECT id FROM projects WHERE id=$1 FOR UPDATE`, parent)
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if lockErr != nil {
+		t.Fatalf("the request and the transaction locked the rows in opposite orders (deadlock): %v", lockErr)
+	}
+	if r := <-done; r.status != 201 {
+		t.Fatalf("the request must open (a 500 here is the deadlock): %d %v", r.status, r.body)
 	}
 }
 

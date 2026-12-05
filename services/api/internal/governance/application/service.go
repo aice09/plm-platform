@@ -100,8 +100,9 @@ func (s *Service) StepsOf(ctx context.Context, kind domain.Kind) ([]domain.Step,
 func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kind, payload map[string]any, m kernel.Meta) (*domain.Approval, error) {
 	var out *domain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
-		// Changes that share a project are checked and inserted one at a time: the locks are taken before the
-		// pending checks, in ID order, so two overlapping requests cannot both see the project free (LIN-9).
+		// Changes that share a project are checked and inserted one at a time: the advisory locks are taken before the
+		// pending checks, in ID order, so two overlapping requests cannot both see the project free. Callers lock the
+		// project rows first (global order: rows sorted, then advisory locks sorted; LIN-9).
 		ids := append(domain.InvolvedProjectIDs(payload), projectID)
 		if err := s.Repo.LockProjects(ctx, sortedIDs(ids)); err != nil {
 			return err
@@ -208,11 +209,9 @@ func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID
 		if err != nil {
 			return err
 		}
-		// The involved projects are locked, and read, in ID order, the same order Open uses (LIN-9).
+		// The involved project rows are read (and so row-locked) in ID order. No advisory lock here: the global order
+		// is rows sorted, then advisory locks sorted, and Open takes the advisory locks after its callers' rows (LIN-9).
 		involved := sortedIDs(append(domain.InvolvedProjectIDs(a.Payload), a.ProjectID))
-		if err := s.Repo.LockProjects(ctx, involved); err != nil {
-			return err
-		}
 		states := map[kernel.ID]pdomain.State{}
 		for _, pid := range involved {
 			st, err := s.Projects.State(ctx, pid)
