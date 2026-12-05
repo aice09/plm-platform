@@ -649,6 +649,10 @@
             "loadBalancerIP": {
               "type": "string"
             },
+            "externalTrafficPolicy": {
+              "type": "string",
+              "enum": ["", "Cluster", "Local"]
+            },
             "annotations": {
               "type": "object",
               "additionalProperties": {
