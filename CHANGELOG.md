@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Changed
 
 - API: `If-Match` is required (428 missing, 412 stale) on freeze, approve and reject (project version),
