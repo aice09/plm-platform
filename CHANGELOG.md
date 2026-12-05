@@ -7,7 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ### Documentation
 
-- Break-glass runbook: records the owner's decisions on holders, approval, the 4-hour time bound, the after-review and the emergency write path (SEC-24).
+- Break-glass runbook: records default decisions (owner may change) on holders, approval, the 4-hour time bound, the after-review and the emergency write path (SEC-24).
 
 ## [0.9.0] - 2026-12-05
 

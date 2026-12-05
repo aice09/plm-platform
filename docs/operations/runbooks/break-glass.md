@@ -2,7 +2,7 @@
 
 **Purpose:** the procedure for an emergency use of platform administration. The specification (section 20, item 16) requires break-glass access to be time-bound, justified and audited.
 
-**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The owner accepted the defaults marked **Decided (2026-12-05)**. They are procedural: the platform does not enforce them. Items still marked **Owner decision** are open. Backlog: SEC-24. Threat: T-43 in the [Threat model](../../architecture/threat-model.md).
+**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The owner accepted the defaults marked **Default (2026-12-05)**. They are procedural: the platform does not enforce them. Items still marked **Owner decision** are open. Backlog: SEC-24. Threat: T-43 in the [Threat model](../../architecture/threat-model.md).
 
 **Audience:** the owner (decides), holders of the `plm-admin` realm role (use), the on-call operator (records and verifies), and the reviewer of the after-review.
 
@@ -10,7 +10,7 @@
 
 - Keycloak administration access for the realm `plm`, to assign or remove the realm role `plm-admin`. This is outside this repository.
 - An active directory account for the person who will use the role. PLM refuses administration and reads from an inactive account (`authz.CanAdminister` and `authz.Permissions`).
-- A ticket in which the emergency is recorded. Decided (2026-12-05): a private record kept by the owner, never a public GitHub issue, because the repository is public. Required fields: who, reason, project references, planned actions, correlation ID, grant time, revocation time.
+- A ticket in which the emergency is recorded. Default (2026-12-05): a private record kept by the owner, never a public GitHub issue, because the repository is public. Required fields: who, reason, project references, planned actions, correlation ID, grant time, revocation time.
 
 ## 1. What break-glass can do today
 
@@ -29,17 +29,17 @@ What `plm-admin` cannot do:
 - Decide approvals. The decision roles are `plm-approver` and `plm-security`, and a policy step may not name `plm-admin` (`service.go`, policy validation).
 - Lift a governance freeze. Lifting needs an approved `project.unfreeze` approval.
 
-There is no emergency write path. Decided (2026-12-05): none is added. Adding one needs a new owner decision, a code change and review.
+There is no emergency write path. Default (2026-12-05): none is added. Adding one needs a new owner decision, a code change and review.
 
 ## 2. Who may use it
 
 - Only holders of the realm role `plm-admin` may use break-glass. The role must be on the API allowlist, which it is.
-- Decided (2026-12-05): the owner is the only holder (maximum one). This is the compensating control "`plm-admin` is held by the owner only" in the decision log (ADR-0017). It is not checked by the platform.
+- Default (2026-12-05): the owner is the only holder (maximum one). This is the compensating control "`plm-admin` is held by the owner only" in the decision log (ADR-0017). It is not checked by the platform.
 - The platform does not enforce separation between `plm-admin` and `plm-approver`. Holding both lets one person change a policy and then decide approvals. See the recommendation in ADR-0017.
 
 ## 3. Grant
 
-1. The owner approves the named person, the reason and the time window, in the ticket. Decided (2026-12-05): the owner is the approver, and the ticket entry is the approval. Because the owner is also the only holder, this is self-approval; the after-review (section 7) is the check. PLM has no approval step for role grants and does not query Keycloak.
+1. The owner approves the named person, the reason and the time window, in the ticket. Default (2026-12-05): the owner is the approver, and the ticket entry is the approval. Because the owner is also the only holder, this is self-approval; the after-review (section 7) is the check. PLM has no approval step for role grants and does not query Keycloak.
 2. A Keycloak administrator assigns the realm role `plm-admin` to the person in the `plm` realm. The steps are in the Keycloak console and are not documented here.
 3. The person signs in again, so that the new token carries the role. The API reads realm roles from the token on each request, not from a database.
 4. Verify with the person's own token: `GET /v1/me` returns `platform_roles` containing `plm-admin` and `active` set to `true`.
@@ -52,11 +52,11 @@ Expected result: the administration call `GET /v1/admin/approval-policies` retur
 2. Tag the investigation with one correlation ID. Send `X-Correlation-ID` with a value of up to 64 characters on each request. The API echoes it and writes it to the access log, so the requests can be found later.
 3. Give a reason to every change. Catalog, role and policy changes need a reason (`a catalog change needs a reason`, `a policy change needs a reason`). A governance freeze needs a reason (`a freeze needs a reason`). Reads have no reason field, so the ticket is the justification for reads.
 4. Keep to the capabilities in section 1. If a step needs a capability outside that list, stop and escalate to the owner.
-5. Decided (2026-12-05): one use lasts at most 4 hours from the grant. When it is exceeded, remove the role (section 5) and record the overrun in the ticket; a further use needs a new ticket entry.
+5. Default (2026-12-05): one use lasts at most 4 hours from the grant. When it is exceeded, remove the role (section 5) and record the overrun in the ticket; a further use needs a new ticket entry.
 
 ## 5. Time bound and revocation
 
-PLM does not expire platform roles. Access lasts as long as the Keycloak assignment and the directory account stays active. Decided (2026-12-05): the time bound is enforced by hand. The holder removes the role at the end of the use, and at the latest 4 hours after the grant. Automatic removal in Keycloak is not set up.
+PLM does not expire platform roles. Access lasts as long as the Keycloak assignment and the directory account stays active. Default (2026-12-05): the time bound is enforced by hand. The holder removes the role at the end of the use, and at the latest 4 hours after the grant. Automatic removal in Keycloak is not set up.
 
 To end access:
 
@@ -83,7 +83,7 @@ Notes:
 
 ## 7. After-review
 
-Decided (2026-12-05): the owner reviews, within 24 hours of the revocation. The owner is also the only holder, so this is a self-review; that residual risk is accepted until a second reviewer exists.
+Default (2026-12-05): the owner reviews, within 24 hours of the revocation. The owner is also the only holder, so this is a self-review; that residual risk is accepted until a second reviewer exists.
 
 1. Fix the window from the grant to the revocation, as recorded in the ticket.
 2. List the administrative changes in the window (read-only):
