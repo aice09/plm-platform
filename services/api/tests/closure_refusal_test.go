@@ -98,7 +98,8 @@ func TestClosureRefusalWithIdempotencyKey(t *testing.T) {
 	approver := e.token("approver", []string{"plm-approver"})
 	body := map[string]any{"decision": "approve"}
 	for i := range 2 {
-		r := e.do(approver, "POST", "/v1/approvals/"+closeID+"/decision", body, "Idempotency-Key", "k-close-refused")
+		r := e.do(approver, "POST", "/v1/approvals/"+closeID+"/decision", body, "Idempotency-Key", "k-close-refused",
+			"If-Match", e.approvalETag(closeID))
 		if r.status != 409 {
 			t.Fatalf("attempt %d: want 409, got %d %v", i, r.status, r.body)
 		}
