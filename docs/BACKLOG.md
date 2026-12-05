@@ -47,7 +47,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | OPS-1 | Helm chart (api, web, worker, migration Job, NetworkPolicy, monitoring) | FND-1 | implemented | lint, template, kubeconform |
 | OPS-3 | Deploy to the `plm` namespace via GitOps; smoke tests | OPS-1, IDN-1, ORG-1 | deployed, verified (except a user login, OPS-7) | Health, migrations, login, Talaan, API, UI, metrics, traces |
 | OPS-6 | Registry pull token with `read:packages` for `aice09/plm-*`; then unpin pods from the control-plane node (logs reach Loki again) | OPS-3 | done another way (decided under the owner's delegation, 2026-12-05): no pull token. Release images are exported by CI and imported on the nodes (kubernetes-infra `import-images.sh`, homepc01-03 and homepc05); pods run on workers since v0.9.1 and logs reach Loki. Owner: release/deploy session. Revisit only if n1 must pull from GHCR | Pods run on workers from imported images |
-| OPS-7 | PLM people in Talaan and matching Keycloak users; then a browser login test | OPS-3 | todo (owner) | Sign in, create a project, approve it |
+| OPS-7 | PLM people in Talaan and matching Keycloak users; then a browser login test | OPS-3 | done (2026-12-05): Keycloak test users (requester, approver, auditor) matching Talaan users; browser sign-in, create, submit, approve and auditor read-only verified on n1 | Sign in, create a project, approve it |
 
 ## Next phases
 
@@ -98,7 +98,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | AUD-2 | Anchor journal chain heads outside the database | AUD-1 | todo |
 | AUD-3 | Retention and legal-hold rules (owner decision), permission-controlled export | AUD-1 | todo |
 | ORG-3 | Event-driven directory sync when Talaan offers a scoped change feed | ORG-2 | todo |
-| OPS-2 | CNPG backups to object storage and a tested restore (**needs owner approval** for a bucket and user) | OPS-3 | todo (owner) |
+| OPS-2 | CNPG backups to object storage and a tested restore (**needs owner approval** for a bucket and user) | OPS-3 | done (kubernetes-infra 2800d76, 2026-12-05): daily CronJob `plm-backup` 02:30 Manila, encrypted `pg_dump` to an RGW bucket, 30-day lifecycle, restore drill into a throwaway Postgres matched live. On-site only |
 | OPS-4 | SLOs, Grafana dashboard, load test | OPS-3 | implemented (SLO rules, burn-rate alerts, dashboard; load test todo) |
 | OPS-5 | Public exposure via the tunnel (**owner decision**) | OPS-3 | todo (owner) |
 | DOC-2 | Documentation hosting decision (private repo: Pages unavailable on the plan; Backstage TechDocs?) | DOC-1 | todo (owner) |
@@ -145,5 +145,5 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-41 | No endpoint removes a stale identity link (SQL only); add an admin endpoint or a runbook with the exact statement, audit and approval | SEC-14, SEC-37 | partly done (`docs/operations/runbooks/identity-link-removal.md` with the exact SQL; no endpoint). Open: approver and the audit row are owner decisions |
 | SEC-42 | `POST /v1/approvals/{id}/decision` and `/cancel` take no `If-Match`, though an approval has a `version`. Not in the SEC-36 list; needs the approval's version in the web approval UI (`decideApprovalAction`) | SEC-36 | done (`tests/approval_if_match_test.go`, `apps/web/app/(app)/actions.test.ts`); breaking for API clients |
 | SEC-43 | The project `If-Match` on approve/reject is a pre-check: `Decide` commits in its own transaction, so a project change between the check and the decision is not caught. Move the version check into the decision transaction | SEC-36 | done (`Governance.DecideProposal`; `tests/proposal_version_test.go` fails on 0.7.1, passes here) |
-| SEC-44 | nginx and API limits key on the address the peer sees. With the LoadBalancer on `externalTrafficPolicy: Cluster` that is usually a node or CNI tunnel address, so the nginx limits are shared and `allowFrom` must admit it. Chart value `web.lan.externalTrafficPolicy` (`Local` keeps the client address); the API never trusts forwarded headers | SEC-15 | implemented (chart value, `rules.sh`); n1 switches to `Local` once the web pod runs on a worker (kubernetes-infra) |
+| SEC-44 | nginx and API limits key on the address the peer sees. With the LoadBalancer on `externalTrafficPolicy: Cluster` that is usually a node or CNI tunnel address, so the nginx limits are shared and `allowFrom` must admit it. Chart value `web.lan.externalTrafficPolicy` (`Local` keeps the client address); the API never trusts forwarded headers | SEC-15 | done (chart value `web.lan.externalTrafficPolicy`, `rules.sh`; n1 runs `Local` since 0.9.1, web pod on a worker, `allowFrom` LAN ranges) |
 | SEC-45 | n1 values (kubernetes-infra, not in this repo): `web.lan.allowFrom` non-empty when `web.lan.enabled`; `networkPolicy.egress.postgres.to` set (the migration Job now needs it too). Owner: infra | SEC-16 | done (set in kubernetes-infra n1 values; confirmed by infra review of #40) |
