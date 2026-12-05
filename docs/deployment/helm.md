@@ -1,6 +1,6 @@
 # Helm chart
 
-The chart is in `deploy/helm/plm`. It is named `plm`, version `0.7.0`, with application version `0.7.0`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
+The chart is in `deploy/helm/plm`. It is named `plm`, version `0.7.1`, with application version `0.7.1`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
 
 ## Files
 
@@ -23,6 +23,7 @@ The chart is in `deploy/helm/plm`. It is named `plm`, version `0.7.0`, with appl
 | `app.logLevel` | `info` | Rendered as `PLM_LOG_LEVEL` |
 | `app.projectCodePrefix` | `PRJ` | Rendered as `PLM_PROJECT_CODE_PREFIX` |
 | `oidc.issuer`, `oidc.audience`, `oidc.talaanClaim` | empty, empty, empty | Rendered as `PLM_OIDC_ISSUER`, `PLM_OIDC_AUDIENCE` (empty falls back to `plm-api` in the application), `PLM_OIDC_TALAAN_CLAIM` |
+| `oidc.caConfigMap` | empty | ConfigMap with the issuer's CA under `ca.crt`, for an issuer that is not publicly trusted. Mounted at `/etc/plm/oidc` on the API and the web; rendered as `PLM_OIDC_CA_FILE` (API) and `NODE_EXTRA_CA_CERTS` (web) |
 | `oidc.authorizedParties` | empty | Rendered as `PLM_OIDC_AUTHORIZED_PARTIES`; empty falls back to `web.keycloak.clientId`. The token `azp` must be in this list |
 | `talaan.mode` | `http` | `http` or `mock`. The server refuses `mock` unless `talaan.allowMocks` is `true`. |
 | `talaan.allowMocks` | `false` | Rendered as `PLM_ALLOW_MOCKS` |

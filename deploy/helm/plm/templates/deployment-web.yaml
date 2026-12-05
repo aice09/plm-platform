@@ -90,6 +90,9 @@ spec:
               mountPath: /tmp
             - name: next-cache
               mountPath: /app/.next/cache
+            {{- if .Values.oidc.caConfigMap }}
+            {{- include "plm.oidcCAVolumeMount" . | nindent 12 }}
+            {{- end }}
         {{- if .Values.web.lan.enabled }}
         # shortcut: nginx reads the certificate at start only, so a renewed certificate is used after the
         # next pod restart (renewBefore leaves a month); add a reload watcher if restarts become rarer.
@@ -125,6 +128,9 @@ spec:
         - name: next-cache
           emptyDir:
             sizeLimit: 256Mi
+        {{- if .Values.oidc.caConfigMap }}
+        {{- include "plm.oidcCAVolume" . | nindent 8 }}
+        {{- end }}
         {{- if .Values.web.lan.enabled }}
         - name: lan-proxy-conf
           configMap:

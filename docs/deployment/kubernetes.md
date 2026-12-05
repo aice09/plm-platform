@@ -69,6 +69,7 @@ The release namespace must already contain:
 | Secret `plm-api-secrets` (default) | API, worker, migration | Keys `database-url`, `outbox-signing-secret`, `talaan-password`. See [Configuration and secrets](configuration-and-secrets.md). |
 | Secret `plm-web-secrets` (default) | web | Keys `auth-secret`, `keycloak-secret` |
 | ConfigMap with `ca.crt` (optional) | API, worker | Referenced by `talaan.caConfigMap` |
+| ConfigMap with `ca.crt` (optional) | API, web | Referenced by `oidc.caConfigMap` (an issuer behind an internal CA) |
 | PostgreSQL 17 reachable from the namespace | API, worker, migration | The database must allow the `btree_gist` extension to be created |
 | OIDC issuer reachable from the API | API | Discovery runs at startup |
 | Talaan endpoint reachable from the API and worker | API, worker | Required in `http` mode |

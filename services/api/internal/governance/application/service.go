@@ -201,68 +201,120 @@ func (s *Service) executor(k domain.Kind) (Executor, error) {
 
 // Decide records a decision on the current step. A rejection ends the approval and
 // applies its effect. An approval that meets a step's quorum moves on; the change is
-// applied in the same transaction as the decision that meets the last step.
-func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID, approve bool, reason string) (*domain.Approval, error) {
+// applied in the same transaction as the decision that meets the last step. version is
+// the approval version the caller based the decision on; 0 skips the check (the API
+// refuses 0 before it gets here).
+func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID, version int64, approve bool, reason string) (*domain.Approval, error) {
 	var out *domain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
 		a, err := s.Repo.Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		// The involved project rows are read (and so row-locked) in ID order. No advisory lock here: the global order
-		// is rows sorted, then advisory locks sorted, and Open takes the advisory locks after its callers' rows (LIN-9).
-		involved := sortedIDs(append(domain.InvolvedProjectIDs(a.Payload), a.ProjectID))
-		states := map[kernel.ID]pdomain.State{}
-		for _, pid := range involved {
-			st, err := s.Projects.State(ctx, pid)
-			if err != nil {
-				return err
-			}
-			states[pid] = st
-		}
-		p := states[a.ProjectID]
-		// Checked at every step: RequiredRole is the role of the current step. A lineage change involves
-		// more projects, and the initiator of each of them is a party to it.
-		excluded := []kernel.ExternalRef{a.RequestedBy, p.Origin.InitiatorID, subjectOf(a)}
-		for _, pid := range domain.InvolvedProjectIDs(a.Payload) {
-			if pid != a.ProjectID {
-				excluded = append(excluded, states[pid].Origin.InitiatorID)
-			}
-		}
-		if err := authz.CanDecideApproval(sub, a.RequiredRole, excluded...); err != nil {
-			return err
-		}
-		before := a.Version
-		m := s.meta(ctx, sub, reason)
-		if err := a.Decide(approve, m); err != nil {
-			return err
-		}
-		ex, err := s.executor(a.Kind)
-		if err != nil {
-			return err
-		}
-		m.ApprovalRef = a.ID.String()
-		switch a.Status {
-		case domain.Approved:
-			if err := ex.ExecuteApproval(ctx, a, m); err != nil {
-				return err
-			}
-			if err := a.MarkExecuted(m); err != nil {
-				return err
-			}
-		case domain.Rejected:
-			if err := ex.RejectApproval(ctx, a, m); err != nil {
-				return err
-			}
-		}
-		out = a
-		return s.Repo.Save(ctx, a, before)
+		out, err = s.decide(ctx, sub, a, version, 0, approve, reason)
+		return err
 	})
 	return out, err
 }
 
-// Cancel withdraws a pending approval; only its requester may.
-func (s *Service) Cancel(ctx context.Context, sub identity.Subject, id kernel.ID, reason string) (*domain.Approval, error) {
+// DecideProposal decides the pending proposal approval of a project. projectVersion is the project version the
+// caller based the decision on (0 skips the check). The version is compared after the project row is locked, in the
+// decision transaction, so a change committed before the decision is refused and one that waits runs after it.
+// Lock order is that of Decide: the approval row, then the project rows in ID order; no advisory lock.
+func (s *Service) DecideProposal(ctx context.Context, sub identity.Subject, projectID kernel.ID, projectVersion int64, approve bool, reason string) (*domain.Approval, error) {
+	var out *domain.Approval
+	err := s.UoW.Do(ctx, func(ctx context.Context) error {
+		pending, err := s.Repo.PendingFor(ctx, projectID, domain.KindProjectApproval)
+		if err != nil {
+			return err
+		}
+		if pending == nil {
+			// No approval row to order against, so the project row is locked first to answer the version check.
+			st, err := s.Projects.State(ctx, projectID)
+			if err != nil {
+				return err
+			}
+			if projectVersion != 0 && st.Version != projectVersion {
+				return versionMismatch("project", st.Version, projectVersion)
+			}
+			return kernel.Errf(kernel.CodeInvalidTransition, "the project has no pending proposal approval")
+		}
+		a, err := s.Repo.Get(ctx, pending.ID)
+		if err != nil {
+			return err
+		}
+		out, err = s.decide(ctx, sub, a, 0, projectVersion, approve, reason)
+		return err
+	})
+	return out, err
+}
+
+func versionMismatch(what string, current, sent int64) error {
+	return kernel.Errf(kernel.CodeVersionMismatch, "%s changed (version %d, you sent %d); reload and retry", what, current, sent)
+}
+
+// decide applies a decision to a, already locked in the caller's unit of work. approvalVersion and projectVersion
+// are the versions the caller based the decision on; 0 skips a check.
+func (s *Service) decide(ctx context.Context, sub identity.Subject, a *domain.Approval, approvalVersion, projectVersion int64,
+	approve bool, reason string) (*domain.Approval, error) {
+	// The involved project rows are read (and so row-locked) in ID order. No advisory lock here: the global order
+	// is rows sorted, then advisory locks sorted, and Open takes the advisory locks after its callers' rows (LIN-9).
+	involved := sortedIDs(append(domain.InvolvedProjectIDs(a.Payload), a.ProjectID))
+	states := map[kernel.ID]pdomain.State{}
+	for _, pid := range involved {
+		st, err := s.Projects.State(ctx, pid)
+		if err != nil {
+			return nil, err
+		}
+		states[pid] = st
+	}
+	p := states[a.ProjectID]
+	// Checked at every step: RequiredRole is the role of the current step. A lineage change involves
+	// more projects, and the initiator of each of them is a party to it.
+	excluded := []kernel.ExternalRef{a.RequestedBy, p.Origin.InitiatorID, subjectOf(a)}
+	for _, pid := range domain.InvolvedProjectIDs(a.Payload) {
+		if pid != a.ProjectID {
+			excluded = append(excluded, states[pid].Origin.InitiatorID)
+		}
+	}
+	if err := authz.CanDecideApproval(sub, a.RequiredRole, excluded...); err != nil {
+		return nil, err
+	}
+	if projectVersion != 0 && p.Version != projectVersion {
+		return nil, versionMismatch("project", p.Version, projectVersion)
+	}
+	if approvalVersion != 0 && a.Version != approvalVersion {
+		return nil, versionMismatch("approval", a.Version, approvalVersion)
+	}
+	before := a.Version
+	m := s.meta(ctx, sub, reason)
+	if err := a.Decide(approve, m); err != nil {
+		return nil, err
+	}
+	ex, err := s.executor(a.Kind)
+	if err != nil {
+		return nil, err
+	}
+	m.ApprovalRef = a.ID.String()
+	switch a.Status {
+	case domain.Approved:
+		if err := ex.ExecuteApproval(ctx, a, m); err != nil {
+			return nil, err
+		}
+		if err := a.MarkExecuted(m); err != nil {
+			return nil, err
+		}
+	case domain.Rejected:
+		if err := ex.RejectApproval(ctx, a, m); err != nil {
+			return nil, err
+		}
+	}
+	return a, s.Repo.Save(ctx, a, before)
+}
+
+// Cancel withdraws a pending approval; only its requester may. version is the approval version the caller based
+// the cancel on; 0 skips the check (the API refuses 0 before it gets here).
+func (s *Service) Cancel(ctx context.Context, sub identity.Subject, id kernel.ID, version int64, reason string) (*domain.Approval, error) {
 	var out *domain.Approval
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
 		a, err := s.Repo.Get(ctx, id)
@@ -271,6 +323,9 @@ func (s *Service) Cancel(ctx context.Context, sub identity.Subject, id kernel.ID
 		}
 		if a.RequestedBy != sub.UserID {
 			return kernel.Errf(kernel.CodeForbidden, "only the requester may cancel")
+		}
+		if version != 0 && a.Version != version {
+			return versionMismatch("approval", a.Version, version)
 		}
 		before := a.Version
 		if err := a.Cancel(s.meta(ctx, sub, reason)); err != nil {

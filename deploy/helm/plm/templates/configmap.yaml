@@ -10,6 +10,9 @@ PLM_OIDC_ISSUER: {{ .Values.oidc.issuer | quote }}
 PLM_OIDC_AUDIENCE: {{ .Values.oidc.audience | quote }}
 PLM_OIDC_TALAAN_CLAIM: {{ .Values.oidc.talaanClaim | quote }}
 PLM_OIDC_AUTHORIZED_PARTIES: {{ .Values.oidc.authorizedParties | default .Values.web.keycloak.clientId | quote }}
+{{- if .Values.oidc.caConfigMap }}
+PLM_OIDC_CA_FILE: "/etc/plm/oidc/ca.crt"
+{{- end }}
 PLM_TALAAN_MODE: {{ .Values.talaan.mode | quote }}
 PLM_ALLOW_MOCKS: {{ .Values.talaan.allowMocks | toString | quote }}
 PLM_TALAAN_URL: {{ .Values.talaan.url | quote }}
@@ -34,6 +37,9 @@ AUTH_URL: {{ . | quote }}
 {{- end }}
 AUTH_KEYCLOAK_ISSUER: {{ .Values.web.keycloak.issuer | quote }}
 AUTH_KEYCLOAK_ID: {{ .Values.web.keycloak.clientId | quote }}
+{{- if .Values.oidc.caConfigMap }}
+NODE_EXTRA_CA_CERTS: "/etc/plm/oidc/ca.crt"
+{{- end }}
 {{- end -}}
 ---
 apiVersion: v1

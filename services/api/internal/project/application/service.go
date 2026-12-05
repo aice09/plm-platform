@@ -530,8 +530,8 @@ func (s *Service) ChangeResponsibility(ctx context.Context, sub identity.Subject
 
 // Freeze places a governance freeze; only platform approvers/admins may.
 func (s *Service) Freeze(ctx context.Context, sub identity.Subject, ref string, version int64, reason string) (View, error) {
-	if !sub.HasRole(identity.RoleApprover) && !sub.HasRole(identity.RolePlatformAdmin) {
-		return View{}, kernel.Errf(kernel.CodeForbidden, "governance freezes are placed by approvers")
+	if !sub.Active || (!sub.HasRole(identity.RoleApprover) && !sub.HasRole(identity.RolePlatformAdmin)) {
+		return View{}, kernel.Errf(kernel.CodeForbidden, "governance freezes are placed by active approvers")
 	}
 	var out View
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {

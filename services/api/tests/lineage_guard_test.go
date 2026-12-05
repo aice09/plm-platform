@@ -364,7 +364,7 @@ func TestLineagePendingRequestCanBeCancelled(t *testing.T) {
 	id := e.must(lnRequest(e, carol, src, "project.split", map[string]any{"child_ids": []string{c1, c2}}), 201).body["id"].(string)
 
 	e.must(lnRequest(e, carol, src, "project.classification", map[string]any{"classification": "INTERNAL"}), 409)
-	c := e.must(e.do(carol, "POST", "/v1/approvals/"+id+"/cancel", map[string]any{"reason": "withdrawn"}), 200)
+	c := e.must(e.do(carol, "POST", "/v1/approvals/"+id+"/cancel", map[string]any{"reason": "withdrawn"}, "If-Match", e.approvalETag(id)), 200)
 	if c.body["status"] != "CANCELLED" {
 		t.Fatalf("cancelled approval status: %v", c.body["status"])
 	}

@@ -15,6 +15,7 @@ PLM reads all configuration from environment variables in `services/api/internal
 | `PLM_OIDC_ISSUER` | none | `serve` (required) | OIDC issuer URL. Discovery runs at startup. Authentication cannot be disabled. |
 | `PLM_OIDC_AUDIENCE` | `plm-api` | `serve` | Audience that access tokens must contain. |
 | `PLM_OIDC_AUTHORIZED_PARTIES` | none | `serve` (required) | Comma-separated client ids allowed as a token's `azp`: the web client (`plm-web` in the chart). A token with an `azp` outside this list is refused with `401`. Tokens without `azp` are accepted. |
+| `PLM_OIDC_CA_FILE` | empty | `serve` | PEM file with the CA certificate that signs the issuer's endpoint, for an issuer that is not publicly trusted. Empty uses the system roots. |
 | `PLM_OIDC_TALAAN_CLAIM` | empty | `serve` | Optional token claim that carries the Talaan user ID. It is read only for a first link. Once a login is linked, a different value in the claim is refused with `403`. Keep it empty unless the attribute is admin-only. |
 | `PLM_TALAAN_MODE` | `http` | `serve`, `worker` | `http` (Talaan API) or `mock` (fixtures). Any other value stops startup. |
 | `PLM_TALAAN_URL` | none | `http` mode (required) | Base URL of the Talaan HTTP API. Must be `https://` (the bind password travels in Basic auth). `http://` stops startup unless `PLM_ALLOW_MOCKS=true`. |
@@ -81,7 +82,7 @@ PLM never treats the Keycloak `sub` claim as a user ID. The subject is resolved 
 
 1. If `(issuer, sub)` is in the `identity_links` table, that link is the identity. The token's `preferred_username` and `PLM_OIDC_TALAAN_CLAIM` never change it. A claim that names a different directory account is refused with `403`.
 2. Otherwise this is a first link. It uses `PLM_OIDC_TALAAN_CLAIM` when the token carries it as a non-empty string. If not, it looks up `preferred_username` in the directory (one lookup).
-3. A directory account can be linked to one login only. A new Keycloak account that reuses a linked username or claim is refused with `403`. To recover after a Keycloak account is recreated, an administrator deletes the old `identity_links` row for that directory account.
+3. A directory account can be linked to one login only. A new Keycloak account that reuses a linked username or claim is refused with `403`. To recover after a Keycloak account is recreated, an administrator deletes the old `identity_links` row for that directory account. The procedure is in [Identity link removal](../operations/runbooks/identity-link-removal.md).
 
 Relationship, organization and department are always read from the directory, never from token claims. From the token, only the platform roles on the allowlist (`plm-admin`, `plm-approver`, `plm-auditor`, `plm-security`) are honoured.
 

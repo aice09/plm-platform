@@ -13,7 +13,8 @@ info:
     - Errors use the `Error` envelope with a stable `code`. Unclassified server failures are
       HTTP 500 with code `internal`; quote the `correlation_id` when reporting them.
     - Optimistic concurrency: project responses carry `ETag: "<version>"`; send `If-Match` on
-      updates, lifecycle actions and responsibility changes. The header is required: a missing one
+      updates, lifecycle actions, responsibility changes, approval decisions and cancellations (the approval's
+      `version`). The header is required: a missing one
       yields 428 `precondition_required`, `"0"` yields 422, and a stale value yields 412 `version_mismatch`.
     - Idempotency: every POST accepts an `Idempotency-Key` (max 128 characters). A repeated
       request with the same key and body replays the stored response with
@@ -1164,10 +1165,11 @@ paths:
     post:
       tags: [Approvals]
       operationId: decideApproval
-      summary: Approve or reject. Only an active internal decider holding the step's role, who is not the requester, initiator or subject, may decide (403 otherwise). Approval executes the change in the same transaction, exactly once; a grant that the requester may no longer make is refused with 403 and the approval stays pending. When the requester has left the directory, the grant cannot be checked, so the decision is refused with 409 and the approval stays pending until it is cancelled.
+      summary: Approve or reject. Only an active internal decider holding the step's role, who is not the requester, initiator or subject, may decide (403 otherwise). If-Match is the approval's `version`, checked in the decision transaction (412 when stale). Approval executes the change in the same transaction, exactly once; a grant that the requester may no longer make is refused with 403 and the approval stays pending. When the requester has left the directory, the grant cannot be checked, so the decision is refused with 409 and the approval stays pending until it is cancelled.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -1189,10 +1191,14 @@ paths:
           $ref: '#/components/responses/NotFound'
         "409":
           $ref: '#/components/responses/Conflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
         "422":
           $ref: '#/components/responses/ValidationFailed'
         "423":
           $ref: '#/components/responses/Locked'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
         "503":
           $ref: '#/components/responses/Unavailable'
   /v1/approvals/{id}/cancel:
@@ -1201,10 +1207,11 @@ paths:
     post:
       tags: [Approvals]
       operationId: cancelApproval
-      summary: Withdraw a pending approval. Only its requester may cancel.
+      summary: Withdraw a pending approval. Only its requester may cancel. If-Match is the approval's `version` (412 when stale).
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         $ref: '#/components/requestBodies/OptionalReason'
       responses:
@@ -1222,6 +1229,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         "409":
           $ref: '#/components/responses/Conflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/roles:
     get:
       tags: [Platform]
@@ -1673,7 +1684,7 @@ components:
       name: If-Match
       in: header
       required: true
-      description: The version of the record the write is based on, quoted (for example `"3"`). For project writes (PATCH, lifecycle actions, responsibility changes, freeze, approve, reject) it is the project version from the last ETag. For `DELETE /members/{id}` it is that membership's `version`; for leaving a department it is the participation's `version`. A missing header is 428 `precondition_required`; a stale value is 412 `version_mismatch`. `"0"` is not a version and is refused with 422.
+      description: The version of the record the write is based on, quoted (for example `"3"`). For project writes (PATCH, lifecycle actions, responsibility changes, freeze, approve, reject) it is the project version from the last ETag. For `DELETE /members/{id}` it is that membership's `version`; for leaving a department it is the participation's `version`; for deciding or cancelling an approval it is the approval's `version`. A missing header is 428 `precondition_required`; a stale value is 412 `version_mismatch`. `"0"` is not a version and is refused with 422.
       schema:
         type: string
     ProjectRef:
@@ -1792,7 +1803,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     PreconditionRequired:
-      description: The write has no If-Match header (`precondition_required`). Read the project, send its ETag as If-Match, and retry.
+      description: The write has no If-Match header (`precondition_required`). Read the record, send its version as If-Match, and retry.
       headers:
         X-Correlation-ID:
           $ref: '#/components/headers/CorrelationID'
