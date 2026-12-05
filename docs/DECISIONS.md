@@ -364,9 +364,9 @@ Hash-chaining `admin_audit` is part of AUD-2.
 Role changes take effect in this instance at once and in other instances within the 30-second catalog cache TTL.
 
 **Known gap: dual control for policy changes (SEC-12).** A single `plm-admin` can change a policy and no second
-person approves it. The hash chain of `admin_audit` is not anchored outside the database either, so a privileged
-database user could alter it. The compensating controls are: `plm-admin` is held by the owner only, and every change
-is recorded in `admin_audit` with actor, reason and before and after state. Dual control and chain anchoring belong
+person approves it. `admin_audit` is append-only but not hash-chained or anchored outside the
+database (T-41), so a privileged database user could alter it. The compensating controls are: `plm-admin` is held by the owner only, and every change
+is recorded in `admin_audit` with actor, reason and before and after state. Dual control, a hash chain and its anchoring belong
 to AUD-2 (anchor chain heads outside the database). Until then this gap stays open.
 
 **Recommendation.** Hold `plm-admin` and `plm-approver` with different people. The platform does not enforce this. It

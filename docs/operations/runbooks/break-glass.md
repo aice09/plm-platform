@@ -115,7 +115,7 @@ Expected result: every change in the window has an `admin_audit` or `project_eve
 ## 8. Known limits
 
 - Reads are not audited in PLM (see section 6).
-- A single `plm-admin` can change an approval policy without a second approver. Dual control is open (SEC-12). The hash chain of `admin_audit` is not anchored outside the database (AUD-2). Both are described in ADR-0017.
+- A single `plm-admin` can change an approval policy without a second approver. Dual control is open (SEC-12). `admin_audit` is append-only but not hash-chained or anchored outside the database (T-41; SEC-12, AUD-2). Both are described in ADR-0017.
 
 ## 9. Troubleshooting
 
@@ -123,8 +123,8 @@ Expected result: every change in the window has an `admin_audit` or `project_eve
 |---|---|---|
 | `403` `forbidden` with `administration requires the plm-admin role` | The role is missing from the token, or the token was issued before the grant | Check the role in Keycloak. The person signs in again. Check `GET /v1/me`. |
 | `403` `forbidden` with `your account is not in the directory` | No directory account for the person | The owner creates or corrects the directory account. |
-| `403` on the freeze endpoint with `governance freezes are placed by approvers` | The token has neither `plm-approver` nor `plm-admin` | Check the realm roles. |
-| `403` on the integrity endpoint with `integrity checks are for auditors` | The message names auditors only. The code allows `plm-admin` as well | Check that the token has `plm-admin` or `plm-auditor`. The wording is a known inconsistency. |
+| `403` on the freeze endpoint with `governance freezes are placed by active approvers` | The token has neither `plm-approver` nor `plm-admin`, or the directory account is inactive | Check the realm roles and the account in the directory. |
+| `403` on the integrity endpoint with `integrity checks are for active auditors and administrators` | The token has neither `plm-auditor` nor `plm-admin`, or the directory account is inactive | Check the realm roles and the account in the directory. |
 
 ## 10. Recovery and rollback
 
