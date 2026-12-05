@@ -5,6 +5,36 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+### Added
+
+- API: project lineage (LIN-1, ADR-0019, migration 0010). Split, merge and spin-off are governed change
+  requests (`project.split`, `project.merge`, `project.spin_off`) through the approval matrix. A split source
+  becomes SPLIT and merge predecessors become MERGED; a spin-off parent stays live. Children must be new DRAFT
+  projects. Lineage links are append-only and journaled on every involved project.
+  `GET /v1/projects/{ref}/lineage?depth=` returns the graph (default depth 3, maximum 10) without projects
+  the caller can't read. Members, budgets, resources and grants don't move (owner question LIN-2).
+- API: data sharing (SHR-1, ADR-0018, migration 0009). External grants are revalidated when another external
+  grant of the project expires, and through an entry point for project transfer. A grant that fails a rule
+  (role no longer external-allowed or over the external allowance, RESTRICTED project, inactive grantee,
+  sponsor no longer an active internal user, requester above the grant ceiling) is removed and journaled as
+  `member_revoked`. An ended external grant owes the Data Sharing system a notice;
+  `PLM_DATA_SHARING_MODE=disabled` (default) keeps notices in the database.
+
+### Changed
+
+- API: while a split, merge or spin-off is pending, every other change request on the involved projects is
+  refused with 409. Cancel the lineage request to free them.
+- API: a split or merge is refused with 409 while a project that ends has external grants that haven't ended,
+  open or allocated RMS resources, or other pending approvals. Checked at request and again at execution.
+
+### Security
+
+- API: lineage approvals are visible only to readers of every involved project; the 409 for a pending lineage
+  change names no approval or project. Multi-project changes lock project rows in id order, then advisory
+  locks in id order, so concurrent requests and decisions can't deadlock.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
