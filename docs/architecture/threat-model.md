@@ -92,8 +92,8 @@ Residual is the risk with today's controls.
 
 | ID | Threat | Existing control | Residual | Recommended control |
 |---|---|---|---|---|
-| T-06 | Stolen session cookie (it holds the refresh token) | Encrypted JWT; tokens not sent to the browser; `__Secure-` prefix over https [V `auth.ts`, `lib/auth/session.ts`] | Medium | Refresh-token rotation with reuse detection [A]; cookie prefix and SameSite check; maximum session age; `AUTH_SECRET` rotation runbook (SEC-19, SEC-22). |
-| T-07 | Sign-out leaves the Keycloak session alive, so sign-in is silent again | Local sign-out only [V `app/signin/actions.ts`] | Low | Redirect to `end_session_endpoint` (SEC-19). |
+| T-06 | Stolen session cookie (it holds the refresh token) | Encrypted JWT; tokens not sent to the browser; `__Host-` prefix, HttpOnly, Secure and SameSite=Lax over https [V `auth.ts`, `lib/auth/cookies.ts`, `lib/auth/session.ts`] | Medium | Refreshed refresh token stored on each refresh, forced sign-in on refresh failure (SEC-19); reuse detection in Keycloak's refresh-token rotation setting [A]; maximum session age; `AUTH_SECRET` rotation runbook (SEC-22). |
+| T-07 | Sign-out leaves the Keycloak session alive, so sign-in is silent again | RP-initiated logout to the discovered `end_session_endpoint` with `id_token_hint`; local sign-out only when discovery fails or `AUTH_URL` is unset [V `app/signin/actions.ts`, `lib/auth/logout.ts`] | Low | Keycloak must list the app origin as a valid post-logout redirect URI for `plm-web` (SEC-19). |
 | T-08 | Cross-site POST to server actions | Next.js origin check [A]; CSP `form-action` [V `proxy.ts`] | Low | CI test with a cross-origin POST. |
 | T-09 | XSS | Nonce CSP with `strict-dynamic`, `frame-ancestors 'none'` [V `proxy.ts`] | Low | Drop `style-src 'unsafe-inline'` if possible. |
 

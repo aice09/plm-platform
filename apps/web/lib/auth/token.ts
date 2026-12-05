@@ -6,6 +6,8 @@ export const REFRESH_ERROR = "RefreshAccessTokenError" as const;
 export interface AuthToken {
   accessToken?: string;
   refreshToken?: string;
+  /** Kept for RP-initiated logout (id_token_hint). Not sent to the browser. */
+  idToken?: string;
   /** Access-token expiry, epoch milliseconds. */
   expiresAt?: number;
   error?: typeof REFRESH_ERROR;
@@ -28,6 +30,7 @@ export function needsRefresh(token: AuthToken, now: number): boolean {
 interface TokenResponse {
   access_token?: unknown;
   refresh_token?: unknown;
+  id_token?: unknown;
   expires_in?: unknown;
 }
 
@@ -68,6 +71,7 @@ export async function refreshAccessToken(token: AuthToken, cfg: RefreshConfig): 
     accessToken: body.access_token,
     // Keycloak may rotate the refresh token; keep the old one when it is not returned.
     refreshToken: typeof body.refresh_token === "string" ? body.refresh_token : token.refreshToken,
+    idToken: typeof body.id_token === "string" ? body.id_token : token.idToken,
     expiresAt: now() + body.expires_in * 1000,
     error: undefined,
   };
