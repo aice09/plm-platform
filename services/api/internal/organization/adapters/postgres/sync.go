@@ -176,7 +176,8 @@ func (s *SyncStore) Apply(ctx context.Context, id kernel.ID, started, finished t
 
 // checkRemovals is the bulk-removal guard. Before any write, it counts the active users the snapshot would take
 // away (missing from it, or present but locked) or strip of their organization (their department is missing, as in
-// a partial read of the departments), and refuses the run when they exceed the floor and the percentage.
+// a partial read of the departments), and refuses the run when they exceed the floor and the percentage, or when
+// they are every active user (unless the percentage is 100).
 func checkRemovals(ctx context.Context, q database.Querier, users []organization.User, maxPercent int) error {
 	kept := make([]string, 0, len(users))
 	var orgless []string
@@ -194,7 +195,10 @@ func checkRemovals(ctx context.Context, q database.Querier, users []organization
 		FROM directory_users`, kept, orgless).Scan(&active, &removed); err != nil {
 		return err
 	}
-	if removed > application.RemovalFloor && removed*100 > maxPercent*active {
+	// Removing every active user is refused whatever the floor: in a small directory it is how a source with
+	// other IDs (a wrong base DN, a mapping difference) shows, and it would leave no administrator.
+	all := active > 0 && removed == active && maxPercent < 100
+	if all || (removed > application.RemovalFloor && removed*100 > maxPercent*active) {
 		return &organization.SourceError{Code: organization.SyncTooManyRemovals,
 			Err: kernel.Errf(kernel.CodeValidation, "the sync would deactivate or strip the organization of %d of %d active users", removed, active)}
 	}

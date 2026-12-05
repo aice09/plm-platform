@@ -492,3 +492,37 @@ func TestDirectorySyncGuardCountsUsersLosingTheirOrganization(t *testing.T) {
 		t.Fatalf("losing most users' organization must be refused: %+v %v", r, err)
 	}
 }
+
+// In a small directory the floor allows any removal, so a source answering with other IDs (a wrong base DN or a
+// mapping difference) would deactivate every user, the administrators included. Removing every active user is
+// refused unless the limit is raised to 100.
+func TestDirectorySyncRefusesRemovingEveryUser(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	for id := range e.dir.Users {
+		if id != "u-alice" && id != "u-bob" && id != "u-carol" {
+			delete(e.dir.Users, id)
+		}
+	}
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.Status != oapp.StatusSucceeded {
+		t.Fatalf("first sync: %+v %v", r, err)
+	}
+	for _, name := range []string{"alice", "bob", "carol"} {
+		old := e.dir.Users[kernel.ExternalRef("u-"+name)]
+		delete(e.dir.Users, old.ID)
+		old.ID = kernel.ExternalRef("other-" + name)
+		e.dir.Users[old.ID] = old
+	}
+	r, err := e.app.DirectorySync.Run(ctx)
+	if err != nil || r.ErrorCode != organization.SyncTooManyRemovals {
+		t.Fatalf("a source with other IDs for every user must be refused: %+v %v", r, err)
+	}
+	if n := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE active AND id LIKE 'u-%'"); n != 3 {
+		t.Fatalf("no user may be deactivated by a refused run: %d active", n)
+	}
+	e.app.DirectorySync.MaxRemovedPercent = 100
+	defer func() { e.app.DirectorySync.MaxRemovedPercent = 0 }()
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.Status != oapp.StatusSucceeded {
+		t.Fatalf("a limit of 100 lets an intended replacement through: %+v %v", r, err)
+	}
+}
