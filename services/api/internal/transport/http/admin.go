@@ -5,6 +5,7 @@ import (
 
 	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
 	"github.com/aice09/plm-platform/services/api/internal/identity"
+	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	mapp "github.com/aice09/plm-platform/services/api/internal/membership/application"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
 )
@@ -84,6 +85,44 @@ func (h *Handlers) deleteRole(w http.ResponseWriter, r *http.Request, sub identi
 		return err
 	}
 	if err := h.Members.DeleteRole(r.Context(), sub, r.PathValue("key"), reason); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// getOwner, setOwner and clearOwner administer the owner of an organization (ADR-0020, step 1).
+func (h *Handlers) getOwner(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	o, err := h.Owners.Get(r.Context(), sub, kernel.ExternalRef(r.PathValue("org_id")))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, o)
+	return nil
+}
+
+func (h *Handlers) setOwner(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	var b struct {
+		UserID kernel.ExternalRef `json:"user_id"`
+		Reason string             `json:"reason"`
+	}
+	if err := decode(r, &b); err != nil {
+		return err
+	}
+	o, err := h.Owners.Set(r.Context(), sub, kernel.ExternalRef(r.PathValue("org_id")), b.UserID, b.Reason)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, o)
+	return nil
+}
+
+func (h *Handlers) clearOwner(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	reason, err := optionalReason(r)
+	if err != nil {
+		return err
+	}
+	if err := h.Owners.Clear(r.Context(), sub, kernel.ExternalRef(r.PathValue("org_id")), reason); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

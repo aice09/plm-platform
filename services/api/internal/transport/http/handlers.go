@@ -17,6 +17,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	mapp "github.com/aice09/plm-platform/services/api/internal/membership/application"
 	"github.com/aice09/plm-platform/services/api/internal/organization"
+	oapp "github.com/aice09/plm-platform/services/api/internal/organization/application"
 	ptapp "github.com/aice09/plm-platform/services/api/internal/participation/application"
 	papp "github.com/aice09/plm-platform/services/api/internal/project/application"
 	pdomain "github.com/aice09/plm-platform/services/api/internal/project/domain"
@@ -38,6 +39,7 @@ type Handlers struct {
 	Finance     *fapp.Service
 	Governance  *gapp.Service
 	RMS         *rmsapp.Service
+	Owners      *oapp.Service
 	Directory   organization.Directory
 	Chain       ChainVerifier
 	Integration map[string]HealthCheck
@@ -89,6 +91,9 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("POST /v1/admin/roles", a(h.createRole))
 	mux.HandleFunc("PUT /v1/admin/roles/{key}", a(h.updateRole))
 	mux.HandleFunc("DELETE /v1/admin/roles/{key}", a(h.deleteRole))
+	mux.HandleFunc("GET /v1/admin/organizations/{org_id}/owner", a(h.getOwner))
+	mux.HandleFunc("PUT /v1/admin/organizations/{org_id}/owner", a(h.setOwner))
+	mux.HandleFunc("DELETE /v1/admin/organizations/{org_id}/owner", a(h.clearOwner))
 	mux.HandleFunc("GET /v1/admin/classifications", a(h.listCatalog(papp.ClassificationCatalog)))
 	mux.HandleFunc("POST /v1/admin/classifications", a(h.createCatalog(papp.ClassificationCatalog)))
 	mux.HandleFunc("PUT /v1/admin/classifications/{key}", a(h.updateCatalog(papp.ClassificationCatalog)))

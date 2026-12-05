@@ -118,6 +118,7 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `POST /v1/admin/roles`, `PUT`/`DELETE /v1/admin/roles/{key}` | Configurable project roles. System roles cannot be changed or deleted. Administrators only. |
 | `GET`/`POST /v1/admin/classifications`, `PUT /v1/admin/classifications/{key}` | Classification catalog. System values cannot be deactivated. Administrators only. |
 | `GET`/`POST /v1/admin/project-types`, `PUT /v1/admin/project-types/{key}` | Project type catalog, checked on project create and details update. Administrators only. |
+| `GET`/`PUT`/`DELETE /v1/admin/organizations/{org_id}/owner` | Recorded owner of an organization (ADR-0020, step 1). PUT takes `{"user_id","reason"}` and needs an active member of the organization; DELETE takes an optional `reason`, which is required. Every change is audited. Administrators only. Nothing enforces the owner yet. |
 | `GET /v1/directory/organizations` | Organizations from the directory. Internal callers see all; others see only their own organization (SEC-18) |
 | `GET /v1/directory/organizations/{id}/departments` | Departments of one organization. Another organization than the caller's is `404` for non-internal callers (SEC-18) |
 | `GET /v1/directory/users?q=...` | User search for internal users by username or display name. `q` needs at least 3 characters (surrounding spaces ignored). Returns up to 20 results, without e-mail addresses (SEC-18) |

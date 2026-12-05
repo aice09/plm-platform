@@ -108,7 +108,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-6 | Journal hash: canonical `jsonb_build_array` encoding over every column, `hash_version`, one shared SQL function for trigger and `VerifyChain`, tamper tests incl. separator shift (F-2) | — | tested (`tests/journal_hash_test.go`, migration 0007) |
 | SEC-7 | Database role split: migrator role for the Job only, app role without DDL, TRUNCATE or trigger rights, separate secrets | — | todo |
 | SEC-8 | Access audit for sensitive reads and exports (spec §20.11) | — | todo |
-| SEC-9 | Cross-organization participation and transfer need the receiving organization's owner | SEC-3 | todo |
+| SEC-9 | Cross-organization participation and transfer need the receiving organization's owner | SEC-3 | partly done (ADR-0020 step 1: owners stored and administered, `tests/org_owner_test.go`; not enforced). Open: enforce at request and decision time, after owners are recorded on n1 |
 | SEC-10 | RMS identity scoped to ownership change; per-step idempotency; reconcile before COMPLETED | RMS-2 | todo |
 | SEC-11 | Decider-role allowlist for approval policy steps; refuse `plm-auditor` and `plm-admin` | GOV-2 | tested (`TestApprovalPolicyDefaultsAndValidation`, `tests/approval_matrix_test.go`) |
 | SEC-12 | Dual control for approval policy changes; hash-chain `admin_audit` (with AUD-2) | GOV-2 | todo |

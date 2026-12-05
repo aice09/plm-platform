@@ -23,6 +23,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/organization/adapters/mock"
 	orgpg "github.com/aice09/plm-platform/services/api/internal/organization/adapters/postgres"
 	"github.com/aice09/plm-platform/services/api/internal/organization/adapters/talaan"
+	oapp "github.com/aice09/plm-platform/services/api/internal/organization/application"
 	"github.com/aice09/plm-platform/services/api/internal/outbox"
 	ptpg "github.com/aice09/plm-platform/services/api/internal/participation/adapters/postgres"
 	ptapp "github.com/aice09/plm-platform/services/api/internal/participation/application"
@@ -51,6 +52,7 @@ type App struct {
 	Governance *gapp.Service
 	RMS        *rmsapp.Service
 	Sharing    *sharingapp.Service
+	Owners     *oapp.Service
 	Catalog    *mpg.Catalog
 	GovRepo    *gpg.Repository
 	ProjRepo   *ppg.Repository
@@ -96,8 +98,9 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	gov.Projects = projectFacts{repo: projRepo}
 	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts, "finance": fin}
+	owners := &oapp.Service{UoW: db, Store: &orgpg.Owners{DB: db}, Directory: dir, Audit: db, Clock: clock}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
-		RMS: rms, Sharing: sharing, Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
+		RMS: rms, Sharing: sharing, Owners: owners, Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
 
 // DataSharingPort builds the Data Sharing adapter selected by PLM_DATA_SHARING_MODE.
@@ -202,7 +205,7 @@ func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now
 // HTTPHandler builds the API handler.
 func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator, limit *transport.RateLimiter, cursors *transport.CursorCodec) http.Handler {
 	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Finance: a.Finance, Governance: a.Governance,
-		RMS: a.RMS, Directory: a.Directory, Chain: a.DB, Cursors: cursors, Log: log, Integration: map[string]transport.HealthCheck{
+		RMS: a.RMS, Owners: a.Owners, Directory: a.Directory, Chain: a.DB, Cursors: cursors, Log: log, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
 			"talaan": func(ctx context.Context) error {
 				_, err := a.Directory.Organizations(ctx)

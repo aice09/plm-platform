@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- Organization owners (ADR-0020, step 1): migration 0011, and `GET`, `PUT` and `DELETE /v1/admin/organizations/{org_id}/owner` for `plm-admin`, with a required reason and an `admin_audit` row. Nothing enforces owners yet; SEC-9 will, in a later release.
+
 ## [0.9.1] - 2026-12-05
 
 ### Added
