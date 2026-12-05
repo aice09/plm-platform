@@ -176,7 +176,8 @@ func (s *SyncStore) Apply(ctx context.Context, id kernel.ID, started, finished t
 
 // checkRemovals is the bulk-removal guard. Before any write, it counts the active users the snapshot would take
 // away (missing from it, or present but locked) or strip of their organization (their department is missing, as in
-// a partial read of the departments), and refuses the run when they exceed the floor and the percentage.
+// a partial read of the departments), and refuses the run when they exceed the floor and the percentage, or when
+// they are every active user (unless the percentage is 100).
 func checkRemovals(ctx context.Context, q database.Querier, users []organization.User, maxPercent int) error {
 	kept := make([]string, 0, len(users))
 	var orgless []string

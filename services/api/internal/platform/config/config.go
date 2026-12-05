@@ -45,7 +45,8 @@ type Config struct {
 	// (PLM_DIRECTORY_SYNC_INTERVAL, default 10m, at most 15m: ADR-0021).
 	DirectorySyncInterval time.Duration
 	// DirectorySyncMaxRemovedPercent bounds the share of active users one sync run may deactivate
-	// (PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT, 1 to 100, default 50). Up to 5 users may always be removed.
+	// (PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT, 1 to 100, default 50). Up to 5 users may always be removed,
+	// but never every active user unless the value is 100.
 	DirectorySyncMaxRemovedPercent int
 
 	// SecretsKey seals stored secrets such as the directory bind password (ADR-0021): "<keyid>:<base64 of 32 bytes>".

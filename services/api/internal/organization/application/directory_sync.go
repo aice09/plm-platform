@@ -64,7 +64,8 @@ type SyncStore interface {
 	Begin(ctx context.Context, started time.Time) (kernel.ID, error)
 	// Apply writes the snapshot, deactivates rows it did not see and marks the run SUCCEEDED, in one transaction.
 	// It fails with a too_many_removals SourceError when it would deactivate more than maxRemovedPercent of the
-	// active users (and more than RemovalFloor of them), and then changes nothing.
+	// active users (and more than RemovalFloor of them), or every active user while maxRemovedPercent is below 100,
+	// and then changes nothing.
 	Apply(ctx context.Context, id kernel.ID, started, finished time.Time, snap Snapshot, maxRemovedPercent int) (Counts, error)
 	// Fail marks the run FAILED with a code.
 	Fail(ctx context.Context, id kernel.ID, finished time.Time, code string) error
@@ -106,7 +107,7 @@ type SyncService struct {
 }
 
 // DefaultMaxRemovedPercent and RemovalFloor shape the bulk-removal guard: a run may always deactivate up to
-// RemovalFloor users, and beyond that at most the percentage of the active users.
+// RemovalFloor users, and beyond that at most the percentage of the active users; never all of them below 100.
 const (
 	DefaultMaxRemovedPercent = 50
 	RemovalFloor             = 5
