@@ -13,6 +13,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -102,18 +103,21 @@ func (c *Client) search(ctx context.Context, base, scope, filter, attrs string) 
 	req.SetBasicAuth(c.cfg.Username, c.cfg.Password)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, kernel.Errf(kernel.CodeDependency, "directory unavailable: %v", err)
+		return nil, sourceErr(syncCode(err), kernel.Errf(kernel.CodeDependency, "directory unavailable: %v", err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound { // base entry does not exist
 		return nil, nil
 	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, sourceErr(organization.SyncBindFailed, kernel.Errf(kernel.CodeDependency, "directory returned %s", resp.Status))
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, kernel.Errf(kernel.CodeDependency, "directory returned %s", resp.Status)
+		return nil, sourceErr(organization.SyncUnreachable, kernel.Errf(kernel.CodeDependency, "directory returned %s", resp.Status))
 	}
 	var out []entry
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, kernel.Errf(kernel.CodeDependency, "directory response: %v", err)
+		return nil, sourceErr(organization.SyncMappingFailed, kernel.Errf(kernel.CodeDependency, "directory response: %v", err))
 	}
 	c.mu.Lock()
 	if len(c.cache) > 10_000 {
@@ -122,6 +126,24 @@ func (c *Client) search(ctx context.Context, base, scope, filter, attrs string) 
 	c.cache[key] = cached{v: out, at: time.Now()}
 	c.mu.Unlock()
 	return out, nil
+}
+
+// sourceErr classifies a failed directory read for the sync record (organization.SourceError).
+func sourceErr(code string, err error) error { return &organization.SourceError{Code: code, Err: err} }
+
+// syncCode maps a transport failure to a sync code. The raw error text is never stored.
+func syncCode(err error) string {
+	var ue x509.UnknownAuthorityError
+	var he x509.HostnameError
+	var ce *tls.CertificateVerificationError
+	var ne interface{ Timeout() bool }
+	switch {
+	case errors.As(err, &ue), errors.As(err, &he), errors.As(err, &ce):
+		return organization.SyncTLSFailed
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
+		return organization.SyncTimeout
+	}
+	return organization.SyncUnreachable
 }
 
 // mail is not requested: no caller needs it, and the directory search does not match on it (SEC-18).
@@ -176,9 +198,41 @@ func (c *Client) UserByUsername(ctx context.Context, username string) (organizat
 	return c.toUser(ctx, e), nil
 }
 
-func (c *Client) SearchUsers(ctx context.Context, query string, limit int) ([]organization.User, error) {
+// AllUsers lists every inetOrgPerson under ou=people (the directory sync, ADR-0021).
+func (c *Client) AllUsers(ctx context.Context) ([]organization.User, error) {
+	es, err := c.search(ctx, c.people(), "sub", "(objectClass=inetOrgPerson)", userAttrs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]organization.User, 0, len(es))
+	for _, e := range es {
+		out = append(out, c.toUser(ctx, e))
+	}
+	return out, nil
+}
+
+// SearchUsers filters by organization in the LDAP query itself: the matching departmentNumber values are the
+// organization's departments, so a member is found even when more than limit others match.
+func (c *Client) SearchUsers(ctx context.Context, query string, orgID kernel.ExternalRef, limit int) ([]organization.User, error) {
 	q := escape(query)
-	es, err := c.search(ctx, c.people(), "sub", "(&(objectClass=inetOrgPerson)(|(uid=*"+q+"*)(cn=*"+q+"*)))", userAttrs)
+	filter := "(&(objectClass=inetOrgPerson)(|(uid=*" + q + "*)(cn=*" + q + "*)))"
+	if orgID != "" {
+		depts, err := c.Departments(ctx, orgID)
+		if err != nil {
+			return nil, err
+		}
+		if len(depts) == 0 {
+			return []organization.User{}, nil
+		}
+		var deptClause strings.Builder
+		deptClause.WriteString("(|")
+		for _, d := range depts {
+			deptClause.WriteString("(departmentNumber=" + escape(string(d.ID)) + ")")
+		}
+		deptClause.WriteString(")")
+		filter = "(&(objectClass=inetOrgPerson)(|(uid=*" + q + "*)(cn=*" + q + "*))" + deptClause.String() + ")"
+	}
+	es, err := c.search(ctx, c.people(), "sub", filter, userAttrs)
 	if err != nil {
 		return nil, err
 	}

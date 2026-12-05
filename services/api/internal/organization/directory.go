@@ -42,6 +42,26 @@ type Change struct {
 	OccurredAt time.Time
 }
 
+// Sync failure codes stored in directory_sync_runs. Codes only: never the raw error text or a DN.
+const (
+	SyncUnreachable   = "unreachable"
+	SyncTimeout       = "timeout"
+	SyncTLSFailed     = "tls_failed"
+	SyncBindFailed    = "bind_failed"
+	SyncMappingFailed = "mapping_failed"
+	SyncInternal      = "internal"
+)
+
+// SourceError is a failed read of the directory source, classified with a sync code. Err keeps the
+// kernel error the API answers with; the sync records Code only.
+type SourceError struct {
+	Code string
+	Err  error
+}
+
+func (e *SourceError) Error() string { return e.Err.Error() }
+func (e *SourceError) Unwrap() error { return e.Err }
+
 // Directory is the outbound port to the authoritative directory (Talaan).
 // Lookups return kernel.CodeNotFound when an ID is unknown and
 // kernel.CodeDependency when the directory is unreachable.
@@ -52,7 +72,10 @@ type Directory interface {
 	Department(ctx context.Context, id kernel.ExternalRef) (Department, error)
 	Organizations(ctx context.Context) ([]Organization, error)
 	Departments(ctx context.Context, orgID kernel.ExternalRef) ([]Department, error)
-	SearchUsers(ctx context.Context, query string, limit int) ([]User, error)
+	// AllUsers lists every user the directory holds. Only the directory sync calls it (ADR-0021).
+	AllUsers(ctx context.Context) ([]User, error)
+	// SearchUsers matches name fragments. A non-empty orgID keeps only that organization's users, before the limit.
+	SearchUsers(ctx context.Context, query string, orgID kernel.ExternalRef, limit int) ([]User, error)
 	// Changes returns directory changes after seq, for event-driven sync and reconciliation.
 	Changes(ctx context.Context, after uint64, limit int) ([]Change, uint64, error)
 }

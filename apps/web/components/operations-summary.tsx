@@ -44,6 +44,13 @@ export function OperationsSummaryView({ summary }: { summary: OperationsSummary 
     { label: "RMS dispatch pending", value: String(summary.rms_dispatch.pending) },
     { label: "RMS dispatch failed", value: String(summary.rms_dispatch.failed) },
     { label: "Open directory drift findings", value: String(summary.directory_drift.open) },
+    { label: "Last directory sync", value: formatDateTime(summary.directory_sync.last_succeeded_at) },
+    { label: "Last directory sync status", value: summary.directory_sync.last_status || "-" },
+    { label: "Last directory sync error code", value: summary.directory_sync.last_error_code || "-" },
+    {
+      label: "Directory sync age",
+      value: summary.directory_sync.age_seconds === null ? "-" : `${summary.directory_sync.age_seconds} s`,
+    },
     { label: "Sharing notices owed", value: String(summary.sharing_notices_owed) },
   ];
   return (

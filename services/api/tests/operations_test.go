@@ -9,7 +9,7 @@ import (
 
 // The operations summary (UI-5, ADR-0022): counts only, for platform administrators and auditors.
 
-var operationsKeys = []string{"commit", "directory_drift", "generated_at", "outbox", "rms_dispatch",
+var operationsKeys = []string{"commit", "directory_drift", "directory_sync", "generated_at", "outbox", "rms_dispatch",
 	"sharing_notices_owed", "version"}
 
 func TestOperationsSummaryRoles(t *testing.T) {
@@ -41,7 +41,7 @@ func TestOperationsSummaryRoles(t *testing.T) {
 			if !reflect.DeepEqual(keys, operationsKeys) {
 				t.Fatalf("keys: got %v, want %v", keys, operationsKeys)
 			}
-			for _, section := range []string{"outbox", "rms_dispatch", "directory_drift"} {
+			for _, section := range []string{"outbox", "rms_dispatch", "directory_drift", "directory_sync"} {
 				if _, ok := r.body[section].(map[string]any); !ok {
 					t.Fatalf("%s must be an object: %v", section, r.body[section])
 				}

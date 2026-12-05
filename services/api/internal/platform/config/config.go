@@ -39,6 +39,10 @@ type Config struct {
 
 	WorkerInterval time.Duration
 
+	// DirectorySyncInterval is how often the worker copies the directory source into PLM's tables
+	// (PLM_DIRECTORY_SYNC_INTERVAL, default 10m, at most 15m: ADR-0021).
+	DirectorySyncInterval time.Duration
+
 	// RateLimitPerSecond and RateLimitBurst bound each subject's requests (and each client address's
 	// unauthenticated ones). A per-second rate of 0 disables the limit.
 	RateLimitPerSecond float64
@@ -85,6 +89,11 @@ func Load() (Config, error) {
 		return Config{}, errors.New("PLM_SHARING_MISSING_THRESHOLD must be a share above 0 and at most 1")
 	}
 	c.SharingMissingThreshold = missing
+	syncEvery, err := time.ParseDuration(env("PLM_DIRECTORY_SYNC_INTERVAL", "10m"))
+	if err != nil || syncEvery <= 0 || syncEvery > 15*time.Minute {
+		return Config{}, errors.New("PLM_DIRECTORY_SYNC_INTERVAL must be a duration above 0 and at most 15m")
+	}
+	c.DirectorySyncInterval = syncEvery
 	for _, u := range strings.Split(os.Getenv("PLM_OUTBOX_WEBHOOK_URLS"), ",") {
 		if u = strings.TrimSpace(u); u != "" {
 			c.OutboxURLs = append(c.OutboxURLs, u)

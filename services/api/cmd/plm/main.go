@@ -42,7 +42,11 @@ func main() {
 		fmt.Println(version)
 		return
 	}
-	cfg, _ := config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "invalid configuration:", err)
+		os.Exit(2)
+	}
 	log := observability.Logger(cfg.LogLevel).With("cmd", cmd, "version", version, "commit", commit)
 	if err := cfg.Validate(cmd); err != nil {
 		log.Error("invalid configuration", "err", err)
@@ -50,7 +54,6 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	var err error
 	switch cmd {
 	case "migrate":
 		err = migrate(ctx, cfg, log)
@@ -193,6 +196,15 @@ func work(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 		return err
 	})
+	// Only the worker contacts the directory source (ADR-0021). A requested run is picked up within 15 seconds.
+	every(15*time.Second, "directory-sync", func(ctx context.Context) error {
+		r, err := app.DirectorySync.RunDue(ctx, cfg.DirectorySyncInterval)
+		if r != nil && r.Status == "FAILED" {
+			log.Error("directory sync failed", "error_code", r.ErrorCode)
+		}
+		return err
+	})
+	every(15*time.Second, "directory-sync-metrics", app.DirectorySyncStore.MeasureFreshness)
 	every(15*time.Minute, "directory-reconciliation", func(ctx context.Context) error {
 		r, err := app.Reconcile(ctx)
 		if err == nil && r.Drift > 0 {

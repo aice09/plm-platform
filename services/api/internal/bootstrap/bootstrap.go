@@ -55,11 +55,14 @@ type App struct {
 	RMS        *rmsapp.Service
 	Sharing    *sharingapp.Service
 	Owners     *oapp.Service
-	Ops        *opsapp.Service
-	Catalog    *mpg.Catalog
-	GovRepo    *gpg.Repository
-	ProjRepo   *ppg.Repository
-	Clock      kernel.Clock
+	// DirectorySync copies the source into the directory tables; the worker runs it (ADR-0021).
+	DirectorySync      *oapp.SyncService
+	DirectorySyncStore *orgpg.SyncStore
+	Ops                *opsapp.Service
+	Catalog            *mpg.Catalog
+	GovRepo            *gpg.Repository
+	ProjRepo           *ppg.Repository
+	Clock              kernel.Clock
 }
 
 func Directory(cfg config.Config) (organization.Directory, error) {
@@ -76,8 +79,13 @@ func Directory(cfg config.Config) (organization.Directory, error) {
 	return nil, fmt.Errorf("unknown PLM_TALAAN_MODE %q", cfg.TalaanMode)
 }
 
-// Wire builds the application services over db and dir.
-func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codePrefix string) *App {
+// Wire builds the application services over db. source is the configured directory adapter: services read
+// through the cutover gate (the tables once a sync has succeeded), and the sync reads source directly.
+func Wire(db *database.DB, source organization.Directory, clock kernel.Clock, codePrefix string) *App {
+	tables := &orgpg.Directory{DB: db}
+	dir := &oapp.Cutover{Source: source, Tables: tables, Succeeded: tables.HasSucceeded, Clock: clock, Recheck: 30 * time.Second}
+	syncStore := &orgpg.SyncStore{DB: db}
+	dirSync := &oapp.SyncService{Store: syncStore, Source: source, Clock: clock}
 	memRepo := &mpg.Repository{DB: db}
 	catalog := &mpg.Catalog{DB: db, TTL: 30 * time.Second}
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}
@@ -104,7 +112,8 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	owners := &oapp.Service{UoW: db, Store: &orgpg.Owners{DB: db}, Directory: dir, Audit: db, Clock: clock}
 	ops := &opsapp.Service{Store: &opspg.Store{DB: db}, Clock: clock}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
-		RMS: rms, Sharing: sharing, Owners: owners, Ops: ops, Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
+		RMS: rms, Sharing: sharing, Owners: owners, DirectorySync: dirSync, DirectorySyncStore: syncStore, Ops: ops,
+		Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
 
 // DataSharingPort builds the Data Sharing adapter selected by PLM_DATA_SHARING_MODE.
@@ -209,7 +218,8 @@ func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now
 // HTTPHandler builds the API handler.
 func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator, limit *transport.RateLimiter, cursors *transport.CursorCodec) http.Handler {
 	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Finance: a.Finance, Governance: a.Governance,
-		RMS: a.RMS, Owners: a.Owners, Ops: a.Ops, Directory: a.Directory, Chain: a.DB, Cursors: cursors, Log: log, Integration: map[string]transport.HealthCheck{
+		RMS: a.RMS, Owners: a.Owners, Ops: a.Ops, DirectorySync: a.DirectorySync, Directory: a.Directory, Chain: a.DB,
+		Cursors: cursors, Log: log, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
 			"talaan": func(ctx context.Context) error {
 				_, err := a.Directory.Organizations(ctx)

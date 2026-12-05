@@ -116,6 +116,10 @@ worker:
     repository: aice09/plm-api
     tag: ""
     digest: ""
+  # How often the worker copies the directory source into PLM's tables (PLM_DIRECTORY_SYNC_INTERVAL, ADR-0021).
+  # Whole minutes from 1 to 15; the server refuses a longer interval at startup. The stale-sync alert fires
+  # after three intervals.
+  directorySyncInterval: 10m
   replicas: 1
   adminPort: 9090
   terminationGracePeriodSeconds: 30

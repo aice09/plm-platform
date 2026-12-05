@@ -392,14 +392,35 @@ export const PLATFORM_ROLE_SECURITY = "plm-security";
 
 /** GET /v1/admin/organizations/{org_id}/owner. */
 /** GET /v1/admin/operations: counts only (ADR-0022). */
+/** The last successful directory sync and the latest finished run (codes only). */
+export interface DirectorySync {
+  last_succeeded_at: string | null;
+  last_status: string;
+  last_error_code: string;
+  age_seconds: number | null;
+}
+
 export interface OperationsSummary {
   version: string;
   commit: string;
   outbox: { pending: number; failed: number; oldest_pending_age_seconds: number };
   rms_dispatch: { pending: number; failed: number };
   directory_drift: { open: number };
+  directory_sync: DirectorySync;
   sharing_notices_owed: number;
   generated_at: string;
+}
+
+/** One directory sync run from GET /v1/admin/directory/sync-runs. error_code is a code, never raw text. */
+export interface DirectorySyncRun {
+  id: string;
+  started_at: string;
+  finished_at?: string;
+  status: "REQUESTED" | "RUNNING" | "SUCCEEDED" | "FAILED";
+  error_code?: string;
+  added: number;
+  updated: number;
+  deactivated: number;
 }
 
 export interface OrganizationOwner {

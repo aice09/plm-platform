@@ -135,9 +135,12 @@ export async function decideApprovalAction(
   );
 }
 
-export async function searchDirectoryAction(q: string): Promise<ActionResult<DirectoryUser[]>> {
+/** Searches the directory. With organizationId, the API matches only that organization's users (before its limit). */
+export async function searchDirectoryAction(q: string, organizationId?: string): Promise<ActionResult<DirectoryUser[]>> {
   return runAction(async () => {
-    const page = await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", { query: { q } });
+    const page = await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", {
+      query: { q, organization_id: organizationId },
+    });
     return page.items ?? [];
   });
 }

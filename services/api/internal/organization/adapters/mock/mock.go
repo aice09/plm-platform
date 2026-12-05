@@ -81,14 +81,27 @@ func (d *Directory) UserByUsername(_ context.Context, name string) (organization
 	return organization.User{}, notFound("user")
 }
 
-func (d *Directory) SearchUsers(_ context.Context, q string, limit int) ([]organization.User, error) {
+func (d *Directory) SearchUsers(_ context.Context, q string, orgID kernel.ExternalRef, limit int) ([]organization.User, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	out := []organization.User{}
 	for _, u := range d.Users {
+		if orgID != "" && u.OrgID != orgID {
+			continue
+		}
 		if len(out) < limit && (strings.Contains(u.Username, q) || strings.Contains(strings.ToLower(u.DisplayName), strings.ToLower(q))) {
 			out = append(out, u)
 		}
+	}
+	return out, nil
+}
+
+func (d *Directory) AllUsers(context.Context) ([]organization.User, error) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	out := []organization.User{}
+	for _, u := range d.Users {
+		out = append(out, u)
 	}
 	return out, nil
 }

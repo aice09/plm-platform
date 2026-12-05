@@ -12,6 +12,7 @@ PLM reads all configuration from environment variables in `services/api/internal
 | `PLM_LOG_LEVEL` | `info` | all | Log level for the JSON logger. Standard `slog` level names are accepted. |
 | `PLM_RATE_LIMIT_PER_SECOND` | `10` | `serve` | Token refill rate per subject (SEC-15). A request over the limit gets `429 rate_limited` with `Retry-After`. Unauthenticated requests are limited per client address with the same settings. `0` turns the limit off; a negative or non-numeric value stops startup. |
 | `PLM_RATE_LIMIT_BURST` | `60` | `serve` | Bucket size: how many requests a subject can make at once before the refill rate applies. Must be a whole number, 1 or more. |
+| `PLM_DIRECTORY_SYNC_INTERVAL` | `10m` | `worker` | How often the worker copies the directory source into PLM's tables (ADR-0021). A duration above 0 and at most `15m`; a longer value stops startup. A requested sync (`POST /v1/admin/directory/sync`) runs within about 15 seconds regardless. |
 | `PLM_SHARING_MISSING_THRESHOLD` | `0.2` | `worker` | Share of directory reads (grantees and sponsors) that may come back missing in one revalidation run before revocations stop and an alert is logged (SHR-9). Must be above 0 and at most 1. |
 | `PLM_OIDC_ISSUER` | none | `serve` (required) | OIDC issuer URL. Discovery runs at startup. Authentication cannot be disabled. |
 | `PLM_OIDC_AUDIENCE` | `plm-api` | `serve` | Audience that access tokens must contain. |

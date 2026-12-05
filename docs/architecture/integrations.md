@@ -17,6 +17,17 @@ The adapter `services/api/internal/organization/adapters/talaan/talaan.go` calls
 - Timeout: 5 seconds per request. Errors other than not-found become `dependency_unavailable`.
 - Cache: lookups are cached for 1 minute in memory.
 
+### Read model and sync (ORG-4, ADR-0021)
+
+PLM keeps its own copy of the directory in the tables `directory_organizations`, `directory_departments` and `directory_users`. The ID of every row is the source ID (the Talaan `entryUUID`), so references stay valid.
+
+- **Sync.** The worker copies the source into the tables every `PLM_DIRECTORY_SYNC_INTERVAL` (default `10m`, at most `15m`). An administrator can request a run now with `POST /v1/admin/directory/sync`; the worker picks it up within about 15 seconds. Each run is recorded in `directory_sync_runs` with its status, counts and, on failure, an error code: `unreachable`, `timeout`, `tls_failed`, `bind_failed`, `mapping_failed` or `internal`. Raw error text and DNs are never stored. Only one run can hold the sync lock at a time; a second run is skipped with "already running".
+- **Upsert, never delete.** A row the source no longer returns is marked inactive and keeps its ID. A returning row is reactivated under the same ID. Usernames are unique in the users table.
+- **Cutover.** Reads go to the Talaan adapter until the first sync succeeds. After that they go to the tables. The server checks for a successful run every 30 seconds until it finds one, then keeps using the tables. An inactive row answers `not_found`, as the directory does for an entry that is gone, so reconciliation still reports a dissolved department.
+- **Rollback.** The tables are additive. The previous release never reads them, so rolling back the release restores the direct Talaan reads; the table rows and sync runs stay in the database and are harmless.
+- **Search.** `GET /v1/directory/users` with `organization_id` filters by organization in the query itself. Against the source the filter is part of the LDAP query; against the tables it is part of the SQL. Either way a member is found even when more than 20 others match.
+- **Freshness.** The worker exports `plm_directory_sync_last_success_timestamp_seconds`. The `PLMDirectorySyncStale` alert fires when the last success is older than three intervals.
+
 ### Attribute mapping
 
 | Object | Location in the directory | Attributes used | Notes |
@@ -31,7 +42,9 @@ The base DN is configured with `PLM_TALAAN_BASE_DN`. The adapter builds `ou=peop
 
 - The adapter's change feed (`Changes`) exists but no caller uses it. Organizational changes are detected only by the periodic reconciliation, which compares every department reference. Deleted and moved departments are therefore found within about 15 minutes.
 - The user search matches username and display name only, and returns neither `mail` nor any e-mail address (SEC-18). Talaan has no size parameter in this contract, so every match is fetched before the 20-result cap is applied.
-- Department and organization active flags are always `true`. A dissolved department is detected as missing, not as inactive.
+- The source reports organization and department active flags as always `true`. Once the tables serve reads, a department or organization the source no longer returns is inactive there and answers `not_found`, so a dissolved department is detected as missing.
+- In table mode a locked user (`pwdAccountLockedTime` set) also answers `not_found`, because the tables serve only active rows. The source answered an inactive user with `active: false`.
+- The user search on the tables matches `display_name` (the source's `displayName`, or `cn` when that is empty), not `cn` alone.
 - The specification's requirement to consume organizational events (section 6) is not met. see BACKLOG
 
 ## Keycloak

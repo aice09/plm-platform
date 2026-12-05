@@ -1,0 +1,233 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/aice09/plm-platform/services/api/internal/authz"
+	"github.com/aice09/plm-platform/services/api/internal/identity"
+	"github.com/aice09/plm-platform/services/api/internal/kernel"
+	"github.com/aice09/plm-platform/services/api/internal/organization"
+)
+
+// ErrAlreadyRunning means another sync holds the lock. The run is skipped and nothing is recorded.
+var ErrAlreadyRunning = errors.New("already running")
+
+// Statuses of a directory_sync_runs row.
+const (
+	StatusRequested = "REQUESTED"
+	StatusRunning   = "RUNNING"
+	StatusSucceeded = "SUCCEEDED"
+	StatusFailed    = "FAILED"
+)
+
+// Snapshot is everything one sync read from the source. Users carry their organization, taken from the
+// snapshot's departments.
+type Snapshot struct {
+	Orgs  []organization.Organization
+	Depts []organization.Department
+	Users []organization.User
+}
+
+// Counts are the rows one successful run added, updated and deactivated, over all three tables.
+type Counts struct{ Added, Updated, Deactivated int }
+
+// RunResult is the outcome of one run that reached the run record.
+type RunResult struct {
+	ID        kernel.ID
+	Status    string
+	ErrorCode string
+	Counts    Counts
+}
+
+// SyncRun is one row of directory_sync_runs, as the sync-runs endpoint shows it. Codes only.
+type SyncRun struct {
+	ID          kernel.ID  `json:"id"`
+	StartedAt   time.Time  `json:"started_at"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	Status      string     `json:"status"`
+	ErrorCode   string     `json:"error_code,omitempty"`
+	Added       int        `json:"added"`
+	Updated     int        `json:"updated"`
+	Deactivated int        `json:"deactivated"`
+}
+
+// SyncStore is the port to directory_sync_runs and the directory tables.
+type SyncStore interface {
+	// TryLock takes the sync lock without waiting. release frees it.
+	TryLock(ctx context.Context) (release func(), ok bool, err error)
+	// Pending reports whether an administrator asked for a run, and when the last run started.
+	Pending(ctx context.Context) (requested bool, lastStarted time.Time, err error)
+	// Begin records the start of a run: it claims a REQUESTED row, or inserts one. It first fails any RUNNING row
+	// left by a worker that stopped, which is safe because the lock is held.
+	Begin(ctx context.Context, started time.Time) (kernel.ID, error)
+	// Apply writes the snapshot, deactivates rows it did not see and marks the run SUCCEEDED, in one transaction.
+	Apply(ctx context.Context, id kernel.ID, started, finished time.Time, snap Snapshot) (Counts, error)
+	// Fail marks the run FAILED with a code.
+	Fail(ctx context.Context, id kernel.ID, finished time.Time, code string) error
+	// Request inserts a REQUESTED run, or returns the one already requested.
+	Request(ctx context.Context, now time.Time) (kernel.ID, error)
+	// Runs returns the latest runs, newest first.
+	Runs(ctx context.Context, limit int) ([]SyncRun, error)
+	// LastSucceeded returns when the last successful run finished, or the zero time.
+	LastSucceeded(ctx context.Context) (time.Time, error)
+}
+
+// SyncService copies the directory source into PLM's tables (ADR-0021). Only the worker runs it.
+type SyncService struct {
+	Store SyncStore
+	// Source is the configured directory adapter. The sync never reads through the cutover gate.
+	Source organization.Directory
+	Clock  kernel.Clock
+}
+
+// RunsLimit is how many runs the sync-runs endpoint returns.
+const RunsLimit = 20
+
+// Request asks the worker for a run now. Administrators only. Returns the run id.
+func (s *SyncService) Request(ctx context.Context, sub identity.Subject) (kernel.ID, error) {
+	if err := authz.CanAdminister(sub); err != nil {
+		return kernel.ID{}, err
+	}
+	return s.Store.Request(ctx, s.Clock.Now())
+}
+
+// Runs returns the latest sync runs. Administrators and auditors only.
+func (s *SyncService) Runs(ctx context.Context, sub identity.Subject) ([]SyncRun, error) {
+	if err := authz.CanViewOperations(sub); err != nil {
+		return nil, err
+	}
+	return s.Store.Runs(ctx, RunsLimit)
+}
+
+// LastSucceeded returns when the last successful sync finished, or the zero time.
+func (s *SyncService) LastSucceeded(ctx context.Context) (time.Time, error) {
+	return s.Store.LastSucceeded(ctx)
+}
+
+// RunDue is the worker's entry point. It runs a sync when one was requested or the interval has passed since the
+// last start, and returns nil when neither holds or another run holds the lock.
+func (s *SyncService) RunDue(ctx context.Context, interval time.Duration) (*RunResult, error) {
+	requested, last, err := s.Store.Pending(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !requested && s.Clock.Now().Sub(last) < interval {
+		return nil, nil
+	}
+	r, err := s.Run(ctx)
+	if errors.Is(err, ErrAlreadyRunning) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// Run reads the source and copies it into the tables. A failed read or mapping is recorded as a FAILED run with
+// its code and returned as a result, not as an error. ErrAlreadyRunning means the lock was taken.
+func (s *SyncService) Run(ctx context.Context) (RunResult, error) {
+	release, ok, err := s.Store.TryLock(ctx)
+	if err != nil {
+		return RunResult{}, err
+	}
+	if !ok {
+		return RunResult{}, ErrAlreadyRunning
+	}
+	defer release()
+	started := s.Clock.Now()
+	id, err := s.Store.Begin(ctx, started)
+	if err != nil {
+		return RunResult{}, err
+	}
+	snap, err := s.read(ctx)
+	if err == nil {
+		var counts Counts
+		counts, err = s.Store.Apply(ctx, id, started, s.Clock.Now(), snap)
+		if err == nil {
+			return RunResult{ID: id, Status: StatusSucceeded, Counts: counts}, nil
+		}
+	}
+	code := syncCode(err)
+	// The failure is recorded even when ctx ended the run, so the run does not stay RUNNING.
+	if err := s.Store.Fail(context.WithoutCancel(ctx), id, s.Clock.Now(), code); err != nil {
+		return RunResult{}, err
+	}
+	return RunResult{ID: id, Status: StatusFailed, ErrorCode: code}, nil
+}
+
+// syncCode maps a failure to a stored code. Only codes are kept; the error text is dropped.
+func syncCode(err error) string {
+	var se *organization.SourceError
+	if errors.As(err, &se) {
+		return se.Code
+	}
+	switch kernel.CodeOf(err) {
+	case kernel.CodeDependency:
+		return organization.SyncUnreachable
+	case kernel.CodeValidation, kernel.CodeConflict:
+		return organization.SyncMappingFailed
+	}
+	return organization.SyncInternal
+}
+
+// read takes the whole snapshot from the source, and checks that it can be stored.
+func (s *SyncService) read(ctx context.Context) (Snapshot, error) {
+	var snap Snapshot
+	var err error
+	if snap.Orgs, err = s.Source.Organizations(ctx); err != nil {
+		return Snapshot{}, err
+	}
+	for _, o := range snap.Orgs {
+		depts, err := s.Source.Departments(ctx, o.ID)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		snap.Depts = append(snap.Depts, depts...)
+	}
+	if snap.Users, err = s.Source.AllUsers(ctx); err != nil {
+		return Snapshot{}, err
+	}
+	return snap, checkSnapshot(&snap)
+}
+
+// checkSnapshot refuses data the tables cannot hold: empty or repeated IDs and empty or repeated usernames. Each is
+// a mapping failure. It also sets every user's organization from the snapshot's departments.
+func checkSnapshot(snap *Snapshot) error {
+	// An empty answer is what a wrong base DN gives (a 404 reads as no entries). Copying it would deactivate every
+	// row, so it is refused rather than stored.
+	if len(snap.Orgs) == 0 || len(snap.Users) == 0 {
+		return kernel.Errf(kernel.CodeValidation, "the directory source returned no organizations or no users")
+	}
+	orgOf := map[kernel.ExternalRef]kernel.ExternalRef{}
+	orgIDs := map[kernel.ExternalRef]bool{}
+	for _, o := range snap.Orgs {
+		if o.ID == "" || orgIDs[o.ID] {
+			return kernel.Errf(kernel.CodeValidation, "organization ids must be unique and not empty")
+		}
+		orgIDs[o.ID] = true
+	}
+	deptIDs := map[kernel.ExternalRef]bool{}
+	for _, d := range snap.Depts {
+		if d.ID == "" || deptIDs[d.ID] {
+			return kernel.Errf(kernel.CodeValidation, "department ids must be unique and not empty")
+		}
+		deptIDs[d.ID] = true
+		orgOf[d.ID] = d.OrgID
+	}
+	names := map[string]bool{}
+	userIDs := map[kernel.ExternalRef]bool{}
+	for i := range snap.Users {
+		u := &snap.Users[i]
+		if u.ID == "" || u.Username == "" || userIDs[u.ID] || names[u.Username] {
+			return kernel.Errf(kernel.CodeValidation, "user ids and usernames must be unique and not empty")
+		}
+		userIDs[u.ID], names[u.Username] = true, true
+		// A department the source no longer lists (dissolved, ORG-2) leaves the user without an organization;
+		// it does not fail the run, which would stop every other change from being copied.
+		u.OrgID = orgOf[u.DepartmentID]
+	}
+	return nil
+}

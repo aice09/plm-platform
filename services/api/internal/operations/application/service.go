@@ -27,6 +27,11 @@ type Counts struct {
 	RMSFailed          int64
 	DriftOpen          int64
 	SharingNoticesOwed int64
+	// DirectorySucceeded is when the last successful directory sync finished (zero when none has).
+	// DirectoryStatus and DirectoryErrorCode describe the latest finished run ("" when none has finished).
+	DirectorySucceeded time.Time
+	DirectoryStatus    string
+	DirectoryErrorCode string
 }
 
 // Store is the outbound port that reads the counts.
@@ -56,6 +61,14 @@ type DirectoryDrift struct {
 	Open int64 `json:"open"`
 }
 
+// DirectorySync is the last successful directory sync and the latest finished run. Codes only.
+type DirectorySync struct {
+	LastSucceededAt *time.Time `json:"last_succeeded_at"`
+	LastStatus      string     `json:"last_status"`
+	LastErrorCode   string     `json:"last_error_code"`
+	AgeSeconds      *int64     `json:"age_seconds"`
+}
+
 // Summary is the body of GET /v1/admin/operations.
 type Summary struct {
 	Version            string         `json:"version"`
@@ -63,6 +76,7 @@ type Summary struct {
 	Outbox             Outbox         `json:"outbox"`
 	RMSDispatch        RMSDispatch    `json:"rms_dispatch"`
 	DirectoryDrift     DirectoryDrift `json:"directory_drift"`
+	DirectorySync      DirectorySync  `json:"directory_sync"`
 	SharingNoticesOwed int64          `json:"sharing_notices_owed"`
 	GeneratedAt        time.Time      `json:"generated_at"`
 }
@@ -81,12 +95,22 @@ func (s *Service) Summary(ctx context.Context, sub identity.Subject) (Summary, e
 	if d := now.Sub(c.OldestPending); !c.OldestPending.IsZero() && d > 0 {
 		age = int64(d.Seconds())
 	}
+	ds := DirectorySync{LastStatus: c.DirectoryStatus, LastErrorCode: c.DirectoryErrorCode}
+	if !c.DirectorySucceeded.IsZero() {
+		ds.LastSucceededAt = &c.DirectorySucceeded
+		a := int64(now.Sub(c.DirectorySucceeded).Seconds())
+		if a < 0 {
+			a = 0
+		}
+		ds.AgeSeconds = &a
+	}
 	return Summary{
 		Version:            s.Build.Version,
 		Commit:             s.Build.Commit,
 		Outbox:             Outbox{Pending: c.OutboxPending, Failed: c.OutboxFailed, OldestPendingAgeSeconds: age},
 		RMSDispatch:        RMSDispatch{Pending: c.RMSPending, Failed: c.RMSFailed},
 		DirectoryDrift:     DirectoryDrift{Open: c.DriftOpen},
+		DirectorySync:      ds,
 		SharingNoticesOwed: c.SharingNoticesOwed,
 		GeneratedAt:        now,
 	}, nil
