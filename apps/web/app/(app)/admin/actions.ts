@@ -2,7 +2,17 @@
 
 import { runAction, type ActionResult } from "@/lib/api/action";
 import { plm } from "@/lib/api/server";
-import type { ApprovalKind, ApprovalStep, DirectorySource, OrganizationOwner, PolicyView, Role } from "@/lib/api/types";
+import type {
+  ApprovalKind,
+  ApprovalStep,
+  Department,
+  DirectorySource,
+  DirectoryUser,
+  Organization,
+  OrganizationOwner,
+  PolicyView,
+  Role,
+} from "@/lib/api/types";
 
 // Administration mutations. Each one calls a documented /v1/admin endpoint; the API checks
 // plm-admin and writes the audit row. None of these endpoints takes If-Match.
@@ -113,6 +123,113 @@ export async function setDirectorySourceAction(input: DirectorySourceInput): Pro
   };
   if (input.bindPassword) body.bind_password = input.bindPassword;
   return runAction(() => plm<DirectorySource>("/v1/admin/directory/source", { method: "PUT", body }));
+}
+
+// Local directory administration (ORG-5). The API refuses every write unless the directory source is local.
+// Nothing is deleted: active false deactivates. Each write is audited with its reason.
+
+export interface LocalOrganizationInput {
+  name: string;
+  reason: string;
+}
+
+export interface LocalOrganizationUpdate extends LocalOrganizationInput {
+  active: boolean;
+}
+
+export interface LocalDepartmentInput {
+  organizationId: string;
+  name: string;
+  reason: string;
+}
+
+export interface LocalDepartmentUpdate extends LocalDepartmentInput {
+  active: boolean;
+}
+
+export interface LocalUserInput {
+  username: string;
+  displayName: string;
+  departmentId: string;
+  relationship: "INTERNAL" | "EXTERNAL" | "RESEARCHER";
+  reason: string;
+}
+
+export interface LocalUserUpdate {
+  displayName: string;
+  departmentId: string;
+  relationship: "INTERNAL" | "EXTERNAL" | "RESEARCHER";
+  active: boolean;
+  reason: string;
+}
+
+/** POST /v1/admin/directory/organizations. */
+export async function createDirectoryOrganizationAction(input: LocalOrganizationInput): Promise<ActionResult<Organization>> {
+  return runAction(() =>
+    plm<Organization>("/v1/admin/directory/organizations", { method: "POST", body: { name: input.name, reason: input.reason } }),
+  );
+}
+
+/** PUT /v1/admin/directory/organizations/{id}. */
+export async function replaceDirectoryOrganizationAction(id: string, input: LocalOrganizationUpdate): Promise<ActionResult<Organization>> {
+  return runAction(() =>
+    plm<Organization>(`/v1/admin/directory/organizations/${enc(id)}`, {
+      method: "PUT",
+      body: { name: input.name, active: input.active, reason: input.reason },
+    }),
+  );
+}
+
+/** POST /v1/admin/directory/departments. */
+export async function createDirectoryDepartmentAction(input: LocalDepartmentInput): Promise<ActionResult<Department>> {
+  return runAction(() =>
+    plm<Department>("/v1/admin/directory/departments", {
+      method: "POST",
+      body: { organization_id: input.organizationId, name: input.name, reason: input.reason },
+    }),
+  );
+}
+
+/** PUT /v1/admin/directory/departments/{id}. Moving it to another organization moves its users. */
+export async function replaceDirectoryDepartmentAction(id: string, input: LocalDepartmentUpdate): Promise<ActionResult<Department>> {
+  return runAction(() =>
+    plm<Department>(`/v1/admin/directory/departments/${enc(id)}`, {
+      method: "PUT",
+      body: { organization_id: input.organizationId, name: input.name, active: input.active, reason: input.reason },
+    }),
+  );
+}
+
+/** POST /v1/admin/directory/users. The username is set here and never changes. */
+export async function createDirectoryUserAction(input: LocalUserInput): Promise<ActionResult<DirectoryUser>> {
+  return runAction(() =>
+    plm<DirectoryUser>("/v1/admin/directory/users", {
+      method: "POST",
+      body: {
+        username: input.username,
+        display_name: input.displayName,
+        department_id: input.departmentId,
+        relationship: input.relationship,
+        reason: input.reason,
+      },
+    }),
+  );
+}
+
+/** PUT /v1/admin/directory/users/{id}. The username is not sent: it is fixed after creation. */
+export async function replaceDirectoryUserAction(id: string, input: LocalUserUpdate): Promise<ActionResult<DirectoryUser>> {
+  return runAction(() =>
+    plm<DirectoryUser>(`/v1/admin/directory/users/${enc(id)}`, {
+      method: "PUT",
+      body: {
+        display_name: input.displayName,
+        department_id: input.departmentId,
+        relationship: input.relationship,
+        active: input.active,
+        reason: input.reason,
+      },
+    }),
+  );
 }
 
 /** DELETE /v1/admin/organizations/{org_id}/owner. The reason travels in a JSON body. */

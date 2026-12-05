@@ -11,6 +11,7 @@ import type {
   Department,
   DirectoryUser,
   DirectorySource,
+  DirectoryListing,
   DirectorySyncRun,
   LineageGraph,
   Me,
@@ -120,6 +121,15 @@ export const searchUsers = async (q: string, organizationId?: string): Promise<D
 /** The latest directory sync runs, newest first (administrators and auditors). */
 export const listDirectorySyncRuns = async (): Promise<DirectorySyncRun[]> =>
   orEmpty((await plm<{ items: DirectorySyncRun[] | null }>("/v1/admin/directory/sync-runs")).items);
+
+/** Every directory organization, active or not (ORG-5). Administrators and auditors. */
+export const listLocalOrganizations = () => plm<DirectoryListing<Organization>>("/v1/admin/directory/organizations");
+
+/** Every directory department, active or not (ORG-5). */
+export const listLocalDepartments = () => plm<DirectoryListing<Department>>("/v1/admin/directory/departments");
+
+/** Every directory user, active or not (ORG-5). Not a search: no name filter, no 20-result cap. */
+export const listLocalUsers = () => plm<DirectoryListing<DirectoryUser>>("/v1/admin/directory/users");
 
 /** The stored directory source, or null when none is stored (the API answers 404). Other failures still throw. */
 export const getDirectorySource = async (): Promise<DirectorySource | null> => {
