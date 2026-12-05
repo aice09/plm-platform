@@ -78,6 +78,9 @@ nav:
           - Directory drift: operations/runbooks/directory-drift.md
           - Migration failure: operations/runbooks/migration-failure.md
           - Approval stuck: operations/runbooks/approval-stuck.md
+          - Break-glass access: operations/runbooks/break-glass.md
+          - Second-link refusal: operations/runbooks/second-link-refusal.md
+          - Identity link removal: operations/runbooks/identity-link-removal.md
   - Project:
       - Specification: PLM_Project_Requirements_and_Architecture.md
       - Project assessment: PROJECT_ASSESSMENT.md

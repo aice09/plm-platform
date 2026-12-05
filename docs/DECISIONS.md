@@ -219,8 +219,7 @@ an exclusion constraint against overlapping periods.
   refuses join and leave (`423`).
 - The approver is recorded as the actor of an approved join; the requester stays on the approval.
 
-**Consequences.** `ChangePrimaryDepartment` does not yet refuse a department that currently participates
-(BACKLOG DEP-2).
+**Consequences.** A primary-department change refuses a department that participates now or in a later period (`409`, BACKLOG DEP-2, tested). The check runs both when the change is requested and when its approval executes.
 
 ## ADR-0013: JSON wire format
 
