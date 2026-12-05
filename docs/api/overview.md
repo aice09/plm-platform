@@ -67,7 +67,7 @@ List endpoints return `{"items": [...], "next_cursor": "..."}`. Pass `next_curso
 | Endpoint | Default limit | Maximum | Cursor |
 |---|---|---|---|
 | `GET /v1/projects` | 50 | 200 | project code of the last item |
-| `GET /v1/approvals` | 50 | 200 | approval ID of the last row scanned. A request scans at most 10 times `limit` rows, so a page can be short or empty while `next_cursor` is set |
+| `GET /v1/approvals` | 50 | 200 | opaque and encrypted (SEC-33); a cursor that does not open is `422`. A request scans at most 10 times `limit` rows, so a page can be short or empty while `next_cursor` is set |
 | `GET /v1/projects/{ref}/history` | 100 | 500 | sequence number of the last event |
 
 ## Dates
@@ -118,9 +118,9 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `POST /v1/admin/roles`, `PUT`/`DELETE /v1/admin/roles/{key}` | Configurable project roles. System roles cannot be changed or deleted. Administrators only. |
 | `GET`/`POST /v1/admin/classifications`, `PUT /v1/admin/classifications/{key}` | Classification catalog. System values cannot be deactivated. Administrators only. |
 | `GET`/`POST /v1/admin/project-types`, `PUT /v1/admin/project-types/{key}` | Project type catalog, checked on project create and details update. Administrators only. |
-| `GET /v1/directory/organizations` | Organizations from the directory |
-| `GET /v1/directory/organizations/{id}/departments` | Departments of one organization |
-| `GET /v1/directory/users?q=...` | User search for internal users. `q` needs at least 2 characters. Returns up to 20 results. |
+| `GET /v1/directory/organizations` | Organizations from the directory. Internal callers see all; others see only their own organization (SEC-18) |
+| `GET /v1/directory/organizations/{id}/departments` | Departments of one organization. Another organization than the caller's is `404` for non-internal callers (SEC-18) |
+| `GET /v1/directory/users?q=...` | User search for internal users by username or display name. `q` needs at least 3 characters (surrounding spaces ignored). Returns up to 20 results, without e-mail addresses (SEC-18) |
 | `GET /v1/integrations/health` | Status of `postgres` and `talaan`. `200` when all are ok, otherwise `503`. |
 
 ### Lifecycle actions

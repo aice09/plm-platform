@@ -47,7 +47,7 @@ lookups are cached for 60 s); ADR-0012 says DEP-2 isn't done (it is).
 | Approvals, decisions, policies | `approvals`, `approval_decisions`, `approval_policies` |
 | Journal, outbox, admin audit | `project_events` (hash chain), `outbox`, `admin_audit` |
 | Role and classification catalogs | `project_roles`, `classifications`, `project_types` |
-| Directory data including email | Talaan, cached in the API process |
+| Directory data (names, usernames; no e-mail since SEC-18) | Talaan, cached in the API process |
 | Identity links | `identity_links (issuer, subject → talaan_user_id)` |
 | Session tokens | Encrypted Auth.js JWT cookie |
 | Secrets | `AUTH_SECRET`, `AUTH_KEYCLOAK_SECRET`, `PLM_DATABASE_URL` (shared by the migration Job and the API), `PLM_OUTBOX_SIGNING_SECRET`, `PLM_TALAAN_PASSWORD` |
@@ -92,8 +92,8 @@ Residual is the risk with today's controls.
 
 | ID | Threat | Existing control | Residual | Recommended control |
 |---|---|---|---|---|
-| T-06 | Stolen session cookie (it holds the refresh token) | Encrypted JWT; tokens not sent to the browser; `__Secure-` prefix over https [V `auth.ts`, `lib/auth/session.ts`] | Medium | Refresh-token rotation with reuse detection [A]; cookie prefix and SameSite check; maximum session age; `AUTH_SECRET` rotation runbook (SEC-19, SEC-22). |
-| T-07 | Sign-out leaves the Keycloak session alive, so sign-in is silent again | Local sign-out only [V `app/signin/actions.ts`] | Low | Redirect to `end_session_endpoint` (SEC-19). |
+| T-06 | Stolen session cookie (it holds the refresh token) | Encrypted JWT; tokens not sent to the browser; `__Host-` prefix, HttpOnly, Secure and SameSite=Lax over https [V `auth.ts`, `lib/auth/cookies.ts`, `lib/auth/session.ts`] | Medium | Refreshed refresh token stored on each refresh, forced sign-in on refresh failure (SEC-19); reuse detection in Keycloak's refresh-token rotation setting [A]; maximum session age; `AUTH_SECRET` rotation runbook (SEC-22). |
+| T-07 | Sign-out leaves the Keycloak session alive, so sign-in is silent again | RP-initiated logout to the discovered `end_session_endpoint` with `id_token_hint`; local sign-out only when discovery fails or `AUTH_URL` is unset [V `app/signin/actions.ts`, `lib/auth/logout.ts`] | Low | Keycloak must list the app origin as a valid post-logout redirect URI for `plm-web` (SEC-19). |
 | T-08 | Cross-site POST to server actions | Next.js origin check [A]; CSP `form-action` [V `proxy.ts`] | Low | CI test with a cross-origin POST. |
 | T-09 | XSS | Nonce CSP with `strict-dynamic`, `frame-ancestors 'none'` [V `proxy.ts`] | Low | Drop `style-src 'unsafe-inline'` if possible. |
 
@@ -137,8 +137,8 @@ Residual is the risk with today's controls.
 | ID | Threat | Existing control | Residual | Recommended control |
 |---|---|---|---|---|
 | T-30 | Another organization's department joins with no say from that organization | Approval required (ADR-0012); decider not organization-scoped [V] | Medium | Receiving organization's owner decides (SEC-9). |
-| T-31 | Enumeration of people and email with a 2-character directory query | `q` ≥ 2 [V `handlers.go`]; all matches fetched before the limit [V `talaan.go`] | Medium | Minimum 3 characters, size limit, drop `mail`, rate limit, audit (SEC-18). |
-| T-32 | External subjects list all organizations and departments | No subject filter [V `handlers.go`] | Low | Restrict (SEC-18). |
+| T-31 | Enumeration of people and email with a 2-character directory query | `q` ≥ 2 [V `handlers.go`]; all matches fetched before the limit [V `talaan.go`] | Medium | Minimum 3 characters, size limit, drop `mail`, rate limit, audit (SEC-18). Done: 3 characters, 20 results, no `mail` fetched or matched, searches logged by actor and length. Residual: the Talaan search has no size parameter, so all matches are fetched before the cap. |
+| T-32 | External subjects list all organizations and departments | No subject filter [V `handlers.go`] | Low | Restrict (SEC-18). Done: non-internal callers see their own organization and its departments only. |
 | T-33 | Talaan Basic-auth password over plaintext if the URL is `http://` | Presence check only [V `config/config.go`] | Medium if http is used [A] | Require `https://` (SEC-17). |
 
 ### B7 Project transfer (not built)

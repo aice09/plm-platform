@@ -2,9 +2,13 @@ package http
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	fapp "github.com/aice09/plm-platform/services/api/internal/finance/application"
 	gapp "github.com/aice09/plm-platform/services/api/internal/governance/application"
@@ -37,6 +41,8 @@ type Handlers struct {
 	Directory   organization.Directory
 	Chain       ChainVerifier
 	Integration map[string]HealthCheck
+	Cursors     *CursorCodec
+	Log         *slog.Logger
 }
 
 func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFunc) {
@@ -584,7 +590,13 @@ func (h *Handlers) event(w http.ResponseWriter, r *http.Request, sub identity.Su
 
 func (h *Handlers) listApprovals(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
 	q := r.URL.Query()
-	f := gapp.ListFilter{Status: q.Get("status"), Cursor: q.Get("cursor")}
+	f := gapp.ListFilter{Status: q.Get("status")}
+	// The cursor is opaque (SEC-33): it is opened here and sealed again below, so no approval id leaves in clear.
+	cursor, err := h.Cursors.Open(q.Get("cursor"))
+	if err != nil {
+		return err
+	}
+	f.Cursor = cursor
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
 	if ref := q.Get("project"); ref != "" {
 		// Governance decides whether the caller may see the project's approvals (SEC-3).
@@ -597,6 +609,9 @@ func (h *Handlers) listApprovals(w http.ResponseWriter, r *http.Request, sub ide
 	page, err := h.Governance.List(r.Context(), sub, f)
 	if err != nil {
 		return err
+	}
+	if page.NextCursor != "" {
+		page.NextCursor = h.Cursors.Seal(page.NextCursor)
 	}
 	writeJSON(w, 200, page)
 	return nil
@@ -672,17 +687,27 @@ func (h *Handlers) roles(w http.ResponseWriter, r *http.Request, _ identity.Subj
 	return nil
 }
 
-func (h *Handlers) orgs(w http.ResponseWriter, r *http.Request, _ identity.Subject) error {
+// orgs lists the organizations the caller may see: every one for an INTERNAL subject, otherwise only their own (SEC-18).
+func (h *Handlers) orgs(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
 	o, err := h.Directory.Organizations(r.Context())
 	if err != nil {
 		return err
+	}
+	if sub.Relationship != identity.Internal {
+		o = slices.DeleteFunc(o, func(x organization.Organization) bool { return x.ID != sub.OrgID })
 	}
 	writeJSON(w, 200, map[string]any{"items": o})
 	return nil
 }
 
-func (h *Handlers) depts(w http.ResponseWriter, r *http.Request, _ identity.Subject) error {
-	d, err := h.Directory.Departments(r.Context(), kernel.ExternalRef(r.PathValue("id")))
+// depts lists the departments of an organization the caller may see. Another organization is not found, the same
+// answer as an unknown one, so a non-INTERNAL subject cannot probe the directory (SEC-18).
+func (h *Handlers) depts(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	orgID := kernel.ExternalRef(r.PathValue("id"))
+	if sub.Relationship != identity.Internal && orgID != sub.OrgID {
+		return kernel.Errf(kernel.CodeNotFound, "organization not found")
+	}
+	d, err := h.Directory.Departments(r.Context(), orgID)
 	if err != nil {
 		return err
 	}
@@ -690,18 +715,24 @@ func (h *Handlers) depts(w http.ResponseWriter, r *http.Request, _ identity.Subj
 	return nil
 }
 
+// userSearchLimit caps the people one search returns (SEC-18).
+const userSearchLimit = 20
+
 func (h *Handlers) users(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
 	if sub.Relationship != identity.Internal {
 		return kernel.Errf(kernel.CodeForbidden, "directory search is for internal users")
 	}
-	q := r.URL.Query().Get("q")
-	if len(q) < 2 {
-		return kernel.Errf(kernel.CodeValidation, "q needs at least 2 characters")
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if utf8.RuneCountInString(q) < 3 {
+		return kernel.Errf(kernel.CodeValidation, "q needs at least 3 characters")
 	}
-	u, err := h.Directory.SearchUsers(r.Context(), q, 20)
+	u, err := h.Directory.SearchUsers(r.Context(), q, userSearchLimit)
 	if err != nil {
 		return err
 	}
+	// The query text is not logged: it is a name fragment. Lengths and counts show how the search is used.
+	h.Log.InfoContext(r.Context(), "directory search", "actor", sub.UserID, "query_length", utf8.RuneCountInString(q),
+		"results", len(u), "correlation_id", kernel.CorrelationID(r.Context()))
 	writeJSON(w, 200, map[string]any{"items": u})
 	return nil
 }

@@ -116,7 +116,11 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("oidc discovery: %w", err)
 	}
-	api := &http.Server{Addr: cfg.HTTPAddr, Handler: otelhttp.NewHandler(app.HTTPHandler(log, auth, transport.NewRateLimiter(cfg.RateLimitPerSecond, cfg.RateLimitBurst)), "plm-api"),
+	cursors, err := transport.NewCursorCodec(cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	api := &http.Server{Addr: cfg.HTTPAddr, Handler: otelhttp.NewHandler(app.HTTPHandler(log, auth, transport.NewRateLimiter(cfg.RateLimitPerSecond, cfg.RateLimitBurst), cursors), "plm-api"),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second}
 	admin := observability.AdminServer(cfg.AdminAddr, func(ctx context.Context) error { return app.DB.Pool.Ping(ctx) })
 	return run(ctx, log, api, admin)

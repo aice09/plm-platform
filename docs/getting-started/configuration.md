@@ -97,7 +97,7 @@ A subject that cannot be found in the directory is refused with `403` and the me
 {
   "organizations": [{"id": "org-example-a", "name": "Example Research Organization", "active": true}],
   "departments": [{"id": "dept-example-rnd", "organization_id": "org-example-a", "name": "Research and Development", "active": true}],
-  "users": [{"id": "u-alice", "username": "alice", "display_name": "Alice Example", "email": "alice@example.org", "department_id": "dept-example-rnd", "relationship": "INTERNAL", "active": true}]
+  "users": [{"id": "u-alice", "username": "alice", "display_name": "Alice Example", "department_id": "dept-example-rnd", "relationship": "INTERNAL", "active": true}]
 }
 ```
 
@@ -105,7 +105,7 @@ A subject that cannot be found in the directory is refused with `403` and the me
 |---|---|
 | `organizations` | `id`, `name`, `active` |
 | `departments` | `id`, `organization_id`, `name`, `active` |
-| `users` | `id`, `username`, `display_name`, `email` (optional), `organization_id` (optional, derived from the department when omitted), `department_id`, `relationship` (`INTERNAL`, `EXTERNAL` or `RESEARCHER`), `active` |
+| `users` | `id`, `username`, `display_name`, `organization_id` (optional, derived from the department when omitted), `department_id`, `relationship` (`INTERNAL`, `EXTERNAL` or `RESEARCHER`), `active` |
 
 Rules that follow from the code:
 

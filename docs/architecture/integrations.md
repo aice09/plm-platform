@@ -21,7 +21,7 @@ The adapter `services/api/internal/organization/adapters/talaan/talaan.go` calls
 
 | Object | Location in the directory | Attributes used | Notes |
 |---|---|---|---|
-| User | `ou=people` under the base DN, `inetOrgPerson` | `entryUUID` (ID), `uid` (username), `cn` and `displayName`, `mail`, `employeeType`, `departmentNumber`, `pwdAccountLockedTime` | `employeeType` must be `INTERNAL` or `RESEARCHER`; any other or missing value is treated as `EXTERNAL` (fail-safe). `departmentNumber` holds the department's entry UUID. The user is inactive when `pwdAccountLockedTime` is set. |
+| User | `ou=people` under the base DN, `inetOrgPerson` | `entryUUID` (ID), `uid` (username), `cn` and `displayName`, `employeeType`, `departmentNumber`, `pwdAccountLockedTime` | `employeeType` must be `INTERNAL` or `RESEARCHER`; any other or missing value is treated as `EXTERNAL` (fail-safe). `departmentNumber` holds the department's entry UUID. The user is inactive when `pwdAccountLockedTime` is set. |
 | Organization | `ou=organizations` under the base DN, `organization` class | `entryUUID`, `o` | Active is always reported as true because the directory has no such flag in this mapping. |
 | Department | `organizationalUnit` directly under an organization | `entryUUID`, `ou` | The owning organization comes from the parent entry. Active is always reported as true. |
 
@@ -30,6 +30,7 @@ The base DN is configured with `PLM_TALAAN_BASE_DN`. The adapter builds `ou=peop
 ### Known limits
 
 - The adapter's change feed (`Changes`) exists but no caller uses it. Organizational changes are detected only by the periodic reconciliation, which compares every department reference. Deleted and moved departments are therefore found within about 15 minutes.
+- The user search matches username and display name only, and returns neither `mail` nor any e-mail address (SEC-18). Talaan has no size parameter in this contract, so every match is fetched before the 20-result cap is applied.
 - Department and organization active flags are always `true`. A dissolved department is detected as missing, not as inactive.
 - The specification's requirement to consume organizational events (section 6) is not met. see BACKLOG
 

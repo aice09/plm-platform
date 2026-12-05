@@ -1,5 +1,6 @@
 import NextAuth from "next-auth";
 import Keycloak from "next-auth/providers/keycloak";
+import { sessionCookie } from "@/lib/auth/cookies";
 import { ensureFreshToken, type AuthToken } from "@/lib/auth/token";
 
 const refreshCfg = () => ({
@@ -12,6 +13,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Keycloak],
   session: { strategy: "jwt" },
   pages: { signIn: "/signin" },
+  cookies: { sessionToken: sessionCookie(process.env.AUTH_URL) },
   callbacks: {
     async jwt({ token, account }) {
       if (account?.access_token) {
@@ -19,6 +21,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           ...token,
           accessToken: account.access_token,
           refreshToken: account.refresh_token,
+          idToken: account.id_token,
           expiresAt: account.expires_at ? account.expires_at * 1000 : Date.now() + 5 * 60_000,
           error: undefined,
         };

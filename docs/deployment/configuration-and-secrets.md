@@ -24,6 +24,8 @@ The API and worker share the ConfigMap `<fullname>-api`, rendered from `values.y
 
 The web ConfigMap sets `PLM_API_URL`, `AUTH_URL` (when `web.publicUrl` is set), `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID`.
 
+Sign-out ends the Keycloak session too. It redirects to the issuer's discovered `end_session_endpoint` with `post_logout_redirect_uri` set to the origin of `AUTH_URL` (with a trailing `/`). The `plm-web` client in Keycloak must list that URI under "Valid post logout redirect URIs". Without `web.publicUrl`, sign-out is local only.
+
 ## Secret items
 
 | Variable | Secret (default name) | Key (default) | Used by |
@@ -40,6 +42,7 @@ Requirements that follow from the code:
 
 - `PLM_OUTBOX_SIGNING_SECRET` must be at least 32 bytes when webhook URLs are configured. The worker refuses to start otherwise. The chart always injects the variable, so the Secret must contain the key even when no webhooks are set.
 - `PLM_DATABASE_URL` is a PostgreSQL connection string. It contains the database password. Store it only in the Secret.
+- The API derives the approval queue cursor key from that password (SEC-33), so `plm serve` refuses a URL without one. Rotating the database password makes the queue cursors handed out before the rotation invalid (`422`); the queue then restarts from its first page.
 - The chart injects `PLM_TALAAN_PASSWORD` only in `http` mode.
 
 ## How the chart refers to secrets

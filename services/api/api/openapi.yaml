@@ -1110,7 +1110,7 @@ paths:
     get:
       tags: [Approvals]
       operationId: listApprovals
-      summary: Approval queue. Active internal approvers and auditors see every project; external identities see only projects they can read as members. Others must filter by a project they can read. The queue scans at most 10 times the limit per request, so a page can be shorter than the limit or empty and still carry next_cursor, which resumes after the last scanned row.
+      summary: Approval queue. Active internal approvers and auditors see every project; external identities see only projects they can read as members. Others must filter by a project they can read. The queue scans at most 10 times the limit per request, so a page can be shorter than the limit or empty and still carry next_cursor, which resumes after the last scanned row. The cursor is opaque and encrypted. A changed, expired or foreign cursor is 422 (SEC-33).
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - name: status
@@ -1549,7 +1549,7 @@ paths:
     get:
       tags: [Directory]
       operationId: listOrganizations
-      summary: Organizations from the directory (Talaan).
+      summary: Organizations from the directory (Talaan). Internal callers see every organization; any other caller sees only their own (SEC-18).
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       responses:
@@ -1580,7 +1580,7 @@ paths:
     get:
       tags: [Directory]
       operationId: listDirectoryDepartments
-      summary: Departments of an organization from the directory.
+      summary: Departments of an organization from the directory. Internal callers may read any organization; any other caller only their own. Another organization is 404, the same as an unknown one (SEC-18).
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       responses:
@@ -1604,7 +1604,7 @@ paths:
     get:
       tags: [Directory]
       operationId: searchUsers
-      summary: Search internal users by name or username (at least two characters). Internal callers only.
+      summary: Search internal users by username or display name (at least three characters, surrounding spaces ignored). Internal callers only. Email addresses are neither matched nor returned (SEC-18).
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - name: q
@@ -1612,7 +1612,7 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 2
+            minLength: 3
       responses:
         "200":
           description: Up to 20 matching users.
@@ -1733,7 +1733,7 @@ components:
       name: cursor
       in: query
       required: false
-      description: Opaque cursor from the previous page's `next_cursor`.
+      description: Opaque cursor from the previous page's `next_cursor`. Do not parse or build it. A cursor that does not open is 422 with code `validation_failed`.
       schema:
         type: string
     Limit:
@@ -3094,8 +3094,6 @@ components:
         username:
           type: string
         display_name:
-          type: string
-        email:
           type: string
         organization_id:
           type: string

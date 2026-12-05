@@ -5,6 +5,22 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** API: the approval queue `next_cursor` is opaque and encrypted. Cursors issued before this release,
+  or altered ones, return `422 validation_failed`; restart the queue without a cursor (SEC-33).
+- **Breaking:** API: `plm serve` refuses a `PLM_DATABASE_URL` without a password, because the queue cursor key is
+  derived from it. Rotating that password makes outstanding queue cursors return `422` (SEC-33).
+- **Breaking:** API: `GET /v1/directory/users` needs at least 3 characters; `email` is no longer returned or
+  matched. Callers that are not `INTERNAL` see only their own organization in `GET /v1/directory/organizations`,
+  and another organization's departments return `404` (SEC-18).
+
+### Security
+
+- Web: the session cookie is `__Host-`-prefixed over https (Secure, HttpOnly, SameSite=Lax); every existing session
+  ends once on upgrade. Sign-out also ends the Keycloak session through RP-initiated logout (`end_session_endpoint`),
+  so `plm-web` needs the app origin as a valid post-logout redirect URI (SEC-19).
+
 ## [0.8.0] - 2026-12-05
 
 ### Added

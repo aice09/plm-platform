@@ -30,7 +30,7 @@ Realm roles from Keycloak. The API honours only the four names on its allowlist 
 | `plm-approver` | Decides approvals and starts or returns a proposal review, only as an active internal user, without project membership (see Separation of duties); may place a governance freeze. The default policy of every kind is one decision by `plm-approver`, until an administrator stores a different policy |
 | `plm-security` | A decider in approval policy steps, for the kinds whose policy names it (the decision roles are `plm-approver` and `plm-security`). Sees approvals of its own step role. Cannot place a freeze |
 
-Approvers and admins do not gain project write permissions. Approval decisions are made through the approval queue. The directory search endpoint is available to any internal user, not to a platform role.
+Approvers and admins do not gain project write permissions. Approval decisions are made through the approval queue. The directory search endpoint is available to any internal user, not to a platform role. The organization and department lists are open to internal users; any other caller sees only its own organization (SEC-18).
 
 ### Project roles
 

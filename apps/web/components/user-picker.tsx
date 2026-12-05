@@ -32,8 +32,8 @@ export function UserPicker({ name, label, required, hint, onSelect }: UserPicker
 
   const search = () => {
     const q = query.trim();
-    if (q.length < 2) {
-      setError("Type at least 2 characters to search.");
+    if (q.length < 3) {
+      setError("Type at least 3 characters to search.");
       return;
     }
     setError(null);
@@ -99,7 +99,7 @@ export function UserPicker({ name, label, required, hint, onSelect }: UserPicker
             </Button>
           </div>
           <p id={hintId} className="text-xs text-muted-foreground">
-            {hint ?? "Search by name or username (at least 2 characters)."}
+            {hint ?? "Search by name or username (at least 3 characters)."}
           </p>
         </>
       )}

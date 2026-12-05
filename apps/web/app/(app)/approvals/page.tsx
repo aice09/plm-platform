@@ -66,7 +66,16 @@ export default async function ApprovalsPage({
         </CardHeader>
         <CardContent>
           {!page.ok ? (
-            <ErrorState error={page.error} />
+            <>
+              <ErrorState error={page.error} />
+              {cursor ? (
+                <p className="mt-3 text-sm">
+                  <Link href={`/approvals?status=${encodeURIComponent(status)}`} className="underline">
+                    Start again from the first page
+                  </Link>
+                </p>
+              ) : null}
+            </>
           ) : (page.data.items ?? []).length === 0 && !page.data.next_cursor ? (
             <p className="text-sm text-muted-foreground">No requests match this filter.</p>
           ) : (
