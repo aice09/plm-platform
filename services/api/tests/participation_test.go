@@ -15,7 +15,7 @@ func TestDepartmentParticipation(t *testing.T) {
 	alice := e.token("alice", nil)
 	id := newProject(e, alice)
 	carol := e.token("carol", nil) // manager: departments.manage
-	approver := e.token("approver", []string{"plm-approver"})
+	approver := setUpOrgBOwner(e)  // org-b's owner decides its cross-organization joins (SEC-9)
 	e.dir.PutDepartment(organization.Department{ID: "dept-a3", OrgID: "org-a", Name: "QA", Active: true})
 	e.dir.PutDepartment(organization.Department{ID: "dept-b2", OrgID: "org-b", Name: "Field", Active: true})
 	joinPath := "/v1/projects/" + id + "/departments"
@@ -144,7 +144,7 @@ func TestSinglePendingCrossOrgRequestPerDepartment(t *testing.T) {
 	e := setup(t)
 	id := newProject(e, e.token("alice", nil))
 	carol := e.token("carol", nil)
-	approver := e.token("approver", []string{"plm-approver"})
+	approver := setUpOrgBOwner(e) // org-b's owner decides its cross-organization joins (SEC-9)
 	joinPath := "/v1/projects/" + id + "/departments"
 
 	first := e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "lab tests"}), 202)
@@ -184,11 +184,12 @@ func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
 	}
 
 	// cross-org request, then a freeze: the approval cannot execute and stays pending
+	olga := setUpOrgBOwner(e)
 	req := e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "lab"}), 202)
 	aid := req.body["approval"].(map[string]any)["id"].(string)
 	approver := e.token("approver", []string{"plm-approver"})
 	e.must(e.write(approver, "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
-	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid))); code != "governance_frozen" {
+	if code := errCode(e.do(olga, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"}, "If-Match", e.approvalETag(aid))); code != "governance_frozen" {
 		t.Fatalf("approving into a frozen project: want governance_frozen, got %q", code)
 	}
 	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "PENDING" {

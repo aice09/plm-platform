@@ -1426,7 +1426,7 @@ paths:
     put:
       tags: [Administration]
       operationId: setOrganizationOwner
-      summary: Record a user as the owner of an organization, replacing any owner. The user must be an active member of the organization. Platform administrators only. Audited. Nothing enforces the owner yet (ADR-0020, step 1).
+      summary: Record a user as the owner of an organization, replacing any owner. The user must be an active member of the organization. Platform administrators only. Audited. The owner decides cross-organization joins of the organization's departments (SEC-9, ADR-0020); without an owner those joins are refused.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:

@@ -35,6 +35,12 @@ type ApprovalOpener interface {
 	Open(ctx context.Context, projectID kernel.ID, kind gdomain.Kind, payload map[string]any, m kernel.Meta) (*gdomain.Approval, error)
 }
 
+// OwnerDirectory gives participation the active owner of an organization (ADR-0020). It returns the owner's
+// user ID; ok is false when the organization has no owner that still counts.
+type OwnerDirectory interface {
+	ActiveOwnerID(ctx context.Context, orgID kernel.ExternalRef) (owner kernel.ExternalRef, ok bool, err error)
+}
+
 type Service struct {
 	UoW       kernel.UnitOfWork
 	Repo      Repository
@@ -42,6 +48,7 @@ type Service struct {
 	Directory organization.Directory
 	Authz     *authz.Authorizer
 	Approvals ApprovalOpener
+	Owners    OwnerDirectory
 	Clock     kernel.Clock
 }
 
@@ -126,6 +133,10 @@ func (s *Service) Join(ctx context.Context, sub identity.Subject, projectID kern
 			return err
 		}
 		if jin.CrossOrg() {
+			// SEC-9: the joining department's organization must have an owner who can decide, and is not a party.
+			if err := s.checkRequestOwner(ctx, sub.UserID, dept.OrgID, st.Origin.InitiatorID); err != nil {
+				return err
+			}
 			payload := map[string]any{"department_id": dept.ID, "organization_id": dept.OrgID,
 				"purpose": in.Purpose, "valid_from": from.Format(time.RFC3339Nano)}
 			if in.ValidUntil != nil {
@@ -138,6 +149,22 @@ func (s *Service) Join(ctx context.Context, sub identity.Subject, projectID kern
 		return s.Repo.Create(ctx, p)
 	})
 	return out, err
+}
+
+// checkRequestOwner refuses a cross-organization join that no owner of orgID could decide (SEC-9, ADR-0020):
+// no active owner is 403; an owner who requested or initiated the join is 409. The decision repeats both checks.
+func (s *Service) checkRequestOwner(ctx context.Context, requester, orgID, initiator kernel.ExternalRef) error {
+	owner, ok, err := s.Owners.ActiveOwnerID(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return kernel.Errf(kernel.CodeForbidden, "organization %s has no owner, so its departments cannot join another organization's project; an administrator must record one", orgID)
+	}
+	if owner == requester || owner == initiator {
+		return kernel.Errf(kernel.CodeConflict, "the owner of organization %s requested or initiated this join and could never decide it", orgID)
+	}
+	return nil
 }
 
 func (s *Service) noOverlap(ctx context.Context, projectID kernel.ID, dept kernel.ExternalRef, from time.Time, until *time.Time) error {
