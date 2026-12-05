@@ -616,6 +616,9 @@ step's role, whatever their organization.
 - SEC-9, when it ships: the decider of a `participation.cross_org` approval must also be the receiving organization's
   owner. The check runs at decision time, so approvals already pending when SEC-9 deploys are checked too: a pending
   approval whose decider is not the owner is refused, and the owner decides it instead.
+- SoD with the owner. A decider may not be the requester or the project's initiator. If the receiving organization's
+  owner is either, the approval could never be decided, so the request is refused at request time with `409`. The
+  check runs again at decision time, because the owner can change while the approval is pending.
 - Lock order. Owner rows are read without `FOR UPDATE` and take no place in the LIN-9/LIN-11 order. A change of owner
   that races a decision is resolved by the decision's read: the decision sees the owner as committed when it reads.
   The admin write locks only the owner row.
