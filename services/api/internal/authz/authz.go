@@ -200,6 +200,23 @@ func CanAdminister(s identity.Subject) error {
 	return nil
 }
 
+// CanFreeze gates governance freezes: active approvers and platform administrators. The project service uses it
+// for the freeze itself and for the freeze entry in allowed_actions, so both answer the same question.
+func CanFreeze(s identity.Subject) error {
+	if !s.Active || (!s.HasRole(identity.RoleApprover) && !s.HasRole(identity.RolePlatformAdmin)) {
+		return kernel.Errf(kernel.CodeForbidden, "governance freezes are placed by active approvers")
+	}
+	return nil
+}
+
+// CanViewOperations gates the operations summary: active auditors and platform administrators.
+func CanViewOperations(s identity.Subject) error {
+	if !s.Active || (!s.HasRole(identity.RoleAuditor) && !s.HasRole(identity.RolePlatformAdmin)) {
+		return kernel.Errf(kernel.CodeForbidden, "operations are for active auditors and administrators")
+	}
+	return nil
+}
+
 // CanCreateProject: only active internal people may initiate projects.
 func CanCreateProject(s identity.Subject) error {
 	if !s.Active || s.UserID == "" || s.Relationship != identity.Internal {

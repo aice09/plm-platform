@@ -93,7 +93,14 @@ export function OrganizationOwnerDialog({ orgId, orgName, currentOwnerId }: Orga
             submit();
           }}
         >
-          <UserPicker name="user_id" label="Owner" required onSelect={setSelected} />
+          <UserPicker
+            name="user_id"
+            label="Owner"
+            required
+            hint="Search by name or username (at least 3 characters). Only members of this organization are listed."
+            filter={(u) => u.organization_id === orgId}
+            onSelect={setSelected}
+          />
           <div className="grid gap-2">
             <Label htmlFor={reasonId}>Reason (required)</Label>
             <Textarea id={reasonId} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} aria-required="true" />

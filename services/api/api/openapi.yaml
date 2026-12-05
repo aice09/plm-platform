@@ -1399,6 +1399,31 @@ paths:
           $ref: '#/components/responses/NotFound'
         "409":
           $ref: '#/components/responses/Conflict'
+  /v1/admin/operations:
+    get:
+      tags: [Administration]
+      operationId: getOperations
+      summary: Operations counts for the console. Counts only, never rows or identities. Auditors and platform administrators. Sent with Cache-Control no-store. Outbox pending and failed are disjoint (a failed row has a last error); pending counts undelivered rows without one, and the oldest pending age covers all undelivered rows. RMS counts are requests in status PENDING and FAILED. Directory drift counts unresolved findings. Sharing notices owed counts external grants whose notice is still due.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The operations summary.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationsSummary'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "503":
+          $ref: '#/components/responses/Unavailable'
   /v1/admin/organizations/{org_id}/owner:
     parameters:
       - name: org_id
@@ -1664,6 +1689,35 @@ paths:
                       $ref: '#/components/schemas/Department'
         "401":
           $ref: '#/components/responses/Unauthorized'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/directory/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Talaan user ID (entryUUID).
+        schema:
+          type: string
+    get:
+      tags: [Directory]
+      operationId: getDirectoryUser
+      summary: One directory user by Talaan ID. Internal callers only, the same rule as the search (SEC-18). Email addresses are never returned.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
         "503":
           $ref: '#/components/responses/Unavailable'
   /v1/directory/users:
@@ -2020,6 +2074,7 @@ components:
       type: string
       enum: [DRAFT, PROPOSED, UNDER_REVIEW, APPROVED, ACTIVE, ON_HOLD, SUSPENDED, CLOSING, CLOSED, ARCHIVED, REJECTED, CANCELLED, SPLIT, MERGED]
     LifecycleAction:
+      description: Lifecycle command names. `freeze` is not a transition; it is listed in a project's allowed_actions when the caller may place a governance freeze (active plm-approver or plm-admin) and the project is not terminal.
       type: string
       enum:
         - submit
@@ -2041,6 +2096,7 @@ components:
         - cancel
         - mark_split
         - mark_merged
+        - freeze
     ProjectOrigin:
       description: Immutable provenance captured at initiation (spec section 5.4).
       type: object
@@ -3184,6 +3240,51 @@ components:
           type: string
         active:
           type: boolean
+    OperationsSummary:
+      type: object
+      required: [version, commit, outbox, rms_dispatch, directory_drift, sharing_notices_owed, generated_at]
+      properties:
+        version:
+          type: string
+        commit:
+          type: string
+        outbox:
+          type: object
+          required: [pending, failed, oldest_pending_age_seconds]
+          properties:
+            pending:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+            oldest_pending_age_seconds:
+              type: integer
+              minimum: 0
+              description: Age of the oldest undelivered outbox row, 0 when none is pending.
+        rms_dispatch:
+          type: object
+          required: [pending, failed]
+          properties:
+            pending:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+        directory_drift:
+          type: object
+          required: [open]
+          properties:
+            open:
+              type: integer
+              minimum: 0
+        sharing_notices_owed:
+          type: integer
+          minimum: 0
+        generated_at:
+          type: string
+          format: date-time
     User:
       type: object
       required: [id, username, display_name, relationship, active]

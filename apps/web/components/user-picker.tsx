@@ -14,13 +14,15 @@ export interface UserPickerProps {
   required?: boolean;
   hint?: string;
   onSelect?: (user: DirectoryUser | null) => void;
+  /** Keeps only the results a caller may offer, for example the members of one organization. */
+  filter?: (user: DirectoryUser) => boolean;
 }
 
 /**
  * Searches the directory and stores the selected user's ID in a hidden field. Searching
  * is an explicit action (button or Enter), so it works without extra JavaScript state.
  */
-export function UserPicker({ name, label, required, hint, onSelect }: UserPickerProps) {
+export function UserPicker({ name, label, required, hint, onSelect, filter }: UserPickerProps) {
   const inputId = useId();
   const hintId = useId();
   const resultsId = useId();
@@ -48,6 +50,8 @@ export function UserPicker({ name, label, required, hint, onSelect }: UserPicker
       }
     });
   };
+
+  const shown = results && filter ? results.filter(filter) : results;
 
   const choose = (user: DirectoryUser) => {
     setSelected(user);
@@ -109,12 +113,12 @@ export function UserPicker({ name, label, required, hint, onSelect }: UserPicker
         </p>
       ) : null}
       <div id={resultsId} aria-live="polite">
-        {!selected && results ? (
-          results.length === 0 ? (
+        {!selected && shown ? (
+          shown.length === 0 ? (
             <p className="text-sm text-muted-foreground">No matching users.</p>
           ) : (
             <ul className="divide-y rounded-md border" aria-label="Search results">
-              {results.map((u) => (
+              {shown.map((u) => (
                 <li key={u.id}>
                   <button
                     type="button"

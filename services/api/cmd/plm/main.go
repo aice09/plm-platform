@@ -18,6 +18,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/bootstrap"
 	"github.com/aice09/plm-platform/services/api/internal/identity/adapters/oidc"
 	"github.com/aice09/plm-platform/services/api/internal/kernel"
+	opsapp "github.com/aice09/plm-platform/services/api/internal/operations/application"
 	"github.com/aice09/plm-platform/services/api/internal/platform/config"
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
 	"github.com/aice09/plm-platform/services/api/internal/platform/observability"
@@ -102,6 +103,7 @@ func setup(ctx context.Context, cfg config.Config) (*bootstrap.App, func(context
 	}
 	app.ConnectDataSharing(sharingPort)
 	app.Sharing.MissingThreshold = cfg.SharingMissingThreshold
+	app.Ops.Build = opsapp.Build{Version: version, Commit: commit}
 	return app, func(ctx context.Context) error { db.Pool.Close(); return shutdown(ctx) }, nil
 }
 

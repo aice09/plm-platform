@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { AdminGate } from "@/components/admin-gate";
 
-// Every page under /admin renders only after GET /v1/me shows plm-admin. The API still
-// refuses each admin call on its own.
+// Shared frame for the Administration area and the Operations page. Only the administration pages
+// are gated by plm-admin (see the administration group layout).
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid gap-6">
@@ -11,7 +10,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           Administration
         </Link>
       </nav>
-      <AdminGate>{children}</AdminGate>
+      {children}
     </div>
   );
 }

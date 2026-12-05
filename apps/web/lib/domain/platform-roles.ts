@@ -24,6 +24,11 @@ export function canDecideApprovals(roles: string[] | null | undefined): boolean 
   return DECISION_ROLES.some((r) => hasPlatformRole(roles, r));
 }
 
+/** The Operations page: platform administrators and auditors (GET /v1/admin/operations). */
+export function canViewOperations(roles: string[] | null | undefined): boolean {
+  return isPlatformAdmin(roles) || hasPlatformRole(roles, PLATFORM_ROLE_AUDITOR);
+}
+
 export interface NavLink {
   href: string;
   label: string;
@@ -50,6 +55,7 @@ export function navSections(roles: string[] | null | undefined): NavSection[] {
     // The approvals list with every status: a read-only history for auditors.
     sections.push({ title: "Audit", links: [{ href: "/approvals?status=", label: "Approval history" }] });
   }
+  if (canViewOperations(roles)) sections.push({ title: "Operations", links: [{ href: "/admin/operations", label: "Operations" }] });
   if (isPlatformAdmin(roles)) sections.push({ title: "Administration", links: [{ href: "/admin", label: "Administration" }] });
   return sections;
 }

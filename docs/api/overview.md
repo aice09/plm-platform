@@ -85,7 +85,7 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `GET /v1/me` | Current subject: user ID, username, relationship, organization, department, active flag, platform roles |
 | `GET /v1/projects` | List visible projects. Filters: `status`, `owner_organization_id`, `department_id`, `classification`, `q` (name or code), `cursor`, `limit` |
 | `POST /v1/projects` | Create a project in `DRAFT` (`201`) |
-| `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller |
+| `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller. `allowed_actions` includes `freeze` exactly when the caller may place a governance freeze (active `plm-approver` or `plm-admin`) and the project is not terminal. Freeze is not a lifecycle transition: it has its own endpoint below. |
 | `PATCH /v1/projects/{ref}` | Update `name`, `description`, `objective` or `type`. Requires `If-Match`. |
 | `POST /v1/projects/{ref}/{action}` | Lifecycle action (see the list below). Optional body `{"reason": "..."}`. Requires `If-Match`. |
 | `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Requires `If-Match` with the project's version. Optional `reason`. Needs read access to the project; other approvers use `POST /v1/approvals/{id}/decision` (GOV-7). |
@@ -117,11 +117,13 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `GET /v1/admin/approval-policies`, `GET`/`PUT /v1/admin/approval-policies/{kind}` | Approval policy (ordered steps with role and quorum). Platform administrators only. |
 | `POST /v1/admin/roles`, `PUT`/`DELETE /v1/admin/roles/{key}` | Configurable project roles. System roles cannot be changed or deleted. Administrators only. |
 | `GET`/`POST /v1/admin/classifications`, `PUT /v1/admin/classifications/{key}` | Classification catalog. System values cannot be deactivated. Administrators only. |
+| `GET /v1/admin/operations` | Operations counts for the console: `version` and `commit`, outbox `pending`, `failed` and `oldest_pending_age_seconds`, RMS dispatch `pending` and `failed` requests, open `directory_drift` findings, `sharing_notices_owed`, `generated_at`. Counts only, never rows or identities. Auditors and administrators. Sent with `Cache-Control: no-store`. |
 | `GET`/`POST /v1/admin/project-types`, `PUT /v1/admin/project-types/{key}` | Project type catalog, checked on project create and details update. Administrators only. |
 | `GET`/`PUT`/`DELETE /v1/admin/organizations/{org_id}/owner` | Recorded owner of an organization (ADR-0020, step 1). PUT takes `{"user_id","reason"}` and needs an active member of the organization; DELETE needs a JSON body `{"reason"}`. Every change is audited. Administrators only. Nothing enforces the owner yet. PUT takes no `If-Match`: it replaces the whole record, the last write wins, and `admin_audit` keeps the before and after state of each change. |
 | `GET /v1/directory/organizations` | Organizations from the directory. Internal callers see all; others see only their own organization (SEC-18) |
 | `GET /v1/directory/organizations/{id}/departments` | Departments of one organization. Another organization than the caller's is `404` for non-internal callers (SEC-18) |
 | `GET /v1/directory/users?q=...` | User search for internal users by username or display name. `q` needs at least 3 characters (surrounding spaces ignored). Returns up to 20 results, without e-mail addresses (SEC-18) |
+| `GET /v1/directory/users/{id}` | One directory user by Talaan ID, with the same rule as the search: internal callers only (`403` otherwise), no e-mail address. An unknown ID is `404` |
 | `GET /v1/integrations/health` | Status of `postgres` and `talaan`. `200` when all are ok, otherwise `503`. |
 
 ### Lifecycle actions
@@ -129,6 +131,8 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 `{action}` in `POST /v1/projects/{ref}/{action}` may be one of:
 
 `submit`, `withdraw`, `start_review`, `return`, `activate`, `hold`, `resume`, `suspend`, `start_closure`, `abort_closure`, `archive`, `cancel`.
+
+`freeze` appears in `allowed_actions` for callers who may freeze, but it is not a value of `{action}`: use `POST /v1/projects/{ref}/freeze`.
 
 Actions that need an approval (`approve`, `reject`, `reinstate`, `close`, `reopen`) return `409` with `approval_required` when called here. Use the endpoints above. To check whether a project can be closed, read `GET /v1/projects/{ref}/closure-checklist`. An unknown action returns `404`. Lifecycle rules are in [Lifecycle](../product/lifecycle.md).
 

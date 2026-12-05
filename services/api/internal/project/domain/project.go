@@ -414,7 +414,7 @@ func (p *Project) Reclassify(c string, m kernel.Meta) error {
 
 // Freeze places the project under a governance freeze (e.g. a dispute).
 func (p *Project) Freeze(m kernel.Meta) error {
-	if p.s.Status.Terminal() {
+	if !p.s.Status.CanFreeze() {
 		return kernel.Errf(kernel.CodeInvalidTransition, "project is %s", p.s.Status)
 	}
 	if strings.TrimSpace(m.Reason) == "" {

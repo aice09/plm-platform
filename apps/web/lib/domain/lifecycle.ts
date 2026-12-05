@@ -38,6 +38,8 @@ export const ACTION_META: Record<ProjectAction, ActionMeta> = {
   },
   mark_split: { label: "Mark split", from: ["ACTIVE", "ON_HOLD", "SUSPENDED"], requiresReason: true, hidden: true },
   mark_merged: { label: "Mark merged", from: ["ACTIVE", "ON_HOLD", "SUSPENDED"], requiresReason: true, hidden: true },
+  // A freeze has its own endpoint and form (governance panel), so it is never a lifecycle button.
+  freeze: { label: "Freeze governance", from: [], requiresReason: true, hidden: true },
 };
 
 /** Actions a user could take from this status once the other preconditions hold. */

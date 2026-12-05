@@ -146,7 +146,7 @@ func (s *Service) Create(ctx context.Context, sub identity.Subject, in CreateInp
 		if err := s.Repo.Create(ctx, p); err != nil {
 			return err
 		}
-		out = View{State: p.State(), AllowedActions: domain.AllowedActions(p.Status())}
+		out = View{State: p.State(), AllowedActions: actions(sub, p.Status(), true)}
 		return nil
 	})
 	return out, err
@@ -166,10 +166,21 @@ func (s *Service) view(ctx context.Context, sub identity.Subject, p domain.State
 		v.Permissions = append(v.Permissions, perm)
 	}
 	slices.Sort(v.Permissions) // stable order for clients and ETags
-	if perms[authz.ProjectLifecycle] {
-		v.AllowedActions = domain.AllowedActions(p.Status)
-	}
+	v.AllowedActions = actions(sub, p.Status, perms[authz.ProjectLifecycle])
 	return v, nil
+}
+
+// actions lists what the caller may do next: the lifecycle actions valid from st when lifecycle is granted, and
+// freeze whenever the caller may freeze and st allows it (a freeze is not a lifecycle transition).
+func actions(sub identity.Subject, st domain.Status, lifecycle bool) []domain.Action {
+	out := []domain.Action{}
+	if lifecycle {
+		out = domain.AllowedActions(st)
+	}
+	if authz.CanFreeze(sub) == nil && st.CanFreeze() {
+		out = append(out, domain.ActFreeze)
+	}
+	return out
 }
 
 // Get returns a project the caller may read; id may be a UUID or a project code.
@@ -530,8 +541,8 @@ func (s *Service) ChangeResponsibility(ctx context.Context, sub identity.Subject
 
 // Freeze places a governance freeze; only platform approvers/admins may.
 func (s *Service) Freeze(ctx context.Context, sub identity.Subject, ref string, version int64, reason string) (View, error) {
-	if !sub.Active || (!sub.HasRole(identity.RoleApprover) && !sub.HasRole(identity.RolePlatformAdmin)) {
-		return View{}, kernel.Errf(kernel.CodeForbidden, "governance freezes are placed by active approvers")
+	if err := authz.CanFreeze(sub); err != nil {
+		return View{}, err
 	}
 	var out View
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {

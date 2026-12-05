@@ -35,7 +35,7 @@ flowchart LR
     migrate --> db
 ```
 
-The web frontend is a Next.js application in `apps/web`. Its sidebar shows sections by the caller's platform roles from `GET /v1/me`: everyone gets the dashboard and projects; `plm-approver` and `plm-security` get the approval queue; `plm-auditor` gets the approval history; `plm-admin` gets the Administration area (approval policies, roles, catalogs, organizations and their owners). Project controls appear only when the project's `permissions` or `allowed_actions` allow them. These are display rules: the API checks every request, and the frontend has no database or directory access. The rest of the frontend's behaviour is not documented here beyond the points in [Integrations](integrations.md).
+The web frontend is a Next.js application in `apps/web`. Its sidebar shows sections by the caller's platform roles from `GET /v1/me`: everyone gets the dashboard and projects; `plm-approver` and `plm-security` get the approval queue; `plm-auditor` gets the approval history and the Operations page; `plm-admin` gets the Administration area (approval policies, roles, catalogs, organizations and their owners) and the Operations page. Project controls appear only when the project's `permissions` or `allowed_actions` allow them. These are display rules: the API checks every request, and the frontend has no database or directory access. The rest of the frontend's behaviour is not documented here beyond the points in [Integrations](integrations.md).
 
 ## Request path
 

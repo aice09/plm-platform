@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDecideApprovals, isPlatformAdmin, navSections } from "@/lib/domain/platform-roles";
+import { canDecideApprovals, canViewOperations, isPlatformAdmin, navSections } from "@/lib/domain/platform-roles";
 
 const hrefs = (roles: string[] | null) => navSections(roles).flatMap((s) => s.links.map((l) => l.href));
 
@@ -46,5 +46,20 @@ describe("role gates", () => {
   it("canDecideApprovals covers approver and security", () => {
     expect(canDecideApprovals(["plm-security"])).toBe(true);
     expect(canDecideApprovals(["plm-auditor"])).toBe(false);
+  });
+});
+
+describe("Operations page access", () => {
+  it("is open to plm-admin and plm-auditor only", () => {
+    expect(canViewOperations(["plm-admin"])).toBe(true);
+    expect(canViewOperations(["plm-auditor"])).toBe(true);
+    expect(canViewOperations(["plm-approver", "plm-security"])).toBe(false);
+    expect(canViewOperations(null)).toBe(false);
+  });
+
+  it("links Operations in the sidebar for administrators and auditors", () => {
+    expect(hrefs(["plm-auditor"])).toContain("/admin/operations");
+    expect(hrefs(["plm-admin"])).toContain("/admin/operations");
+    expect(hrefs(["plm-approver"])).not.toContain("/admin/operations");
   });
 });
