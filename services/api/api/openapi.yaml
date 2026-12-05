@@ -1546,6 +1546,282 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         "503":
           $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/organizations:
+    get:
+      tags: [Administration]
+      operationId: listLocalDirectoryOrganizations
+      summary: Every directory organization, active or not, by name (ORG-5, ADR-0021). Works in both source modes; in ldap mode it shows the synced copy. Platform administrators and auditors. Sent with Cache-Control no-store. truncated is true when there are more rows than the list returns (5000).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The organizations.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectoryListing'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+    post:
+      tags: [Administration]
+      operationId: createLocalDirectoryOrganization
+      summary: Add an active organization with a new id (ADR-0021, local mode). Refused with 409 unless the directory source is local. Platform administrators only. Requires a reason. Audited in admin_audit as directory_organization.create.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalOrganizationCreate'
+      responses:
+        "201":
+          description: The organization created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/organizations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Administration]
+      operationId: updateLocalDirectoryOrganization
+      summary: Change an organization's name or active flag (ADR-0021, local mode). Deactivation is the only removal; nothing is deleted. An organization with active departments or active users is not deactivated (409), so deactivate those first. Refused with 409 unless the directory source is local. Last write wins. Platform administrators only. Requires a reason. Audited as directory_organization.update with before and after.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalOrganizationUpdate'
+      responses:
+        "200":
+          description: The organization after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/departments:
+    get:
+      tags: [Administration]
+      operationId: listLocalDirectoryDepartments
+      summary: Every directory department, active or not, by name (ORG-5). Platform administrators and auditors. Sent with Cache-Control no-store. truncated is true when there are more rows than the list returns (5000).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The departments.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectoryListing'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+    post:
+      tags: [Administration]
+      operationId: createLocalDirectoryDepartment
+      summary: Add an active department of an active organization (ADR-0021, local mode). The organization must exist and be active (422 otherwise). Refused with 409 unless the directory source is local. Platform administrators only. Requires a reason. Audited as directory_department.create.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalDepartmentCreate'
+      responses:
+        "201":
+          description: The department created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/departments/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Administration]
+      operationId: updateLocalDirectoryDepartment
+      summary: Change a department (ADR-0021, local mode). Moving it to another organization moves its users with it, in the same change. A department with active users is not deactivated (409). An active department needs an active organization (422). Refused with 409 unless the directory source is local. Last write wins. Platform administrators only. Requires a reason. Audited as directory_department.update with before and after.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalDepartmentUpdate'
+      responses:
+        "200":
+          description: The department after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/users:
+    get:
+      tags: [Administration]
+      operationId: listLocalDirectoryUsers
+      summary: Every directory user, active or not, by username (ORG-5). Platform administrators and auditors. Sent with Cache-Control no-store. Unlike the search, this does not filter by name and answers no more than 5000 rows (truncated is true beyond that).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The users.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectoryListing'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+    post:
+      tags: [Administration]
+      operationId: createLocalDirectoryUser
+      summary: Add an active directory user (ADR-0021, local mode). The username matches the pattern in the request schema and is never reused. No row, active or not, may hold it (409). The organization is taken from the department, which must be active (422). The user needs a Keycloak account with the same username to sign in (identity linking, ADR-0009). Refused with 409 unless the directory source is local. Platform administrators only. Requires a reason. Audited as directory_user.create.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalUserCreate'
+      responses:
+        "201":
+          description: The user created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Administration]
+      operationId: updateLocalDirectoryUser
+      summary: Change a directory user (ADR-0021, local mode). The username is fixed after creation. The organization follows the department. A department change, or an activation, needs an active department (422). Reactivating a user is refused (409) when another row holds the username. Deactivate with active false; nothing is deleted. Refused with 409 unless the directory source is local. Last write wins. Platform administrators only. Requires a reason. Audited as directory_user.update with before and after.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalUserUpdate'
+      responses:
+        "200":
+          description: The user after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
   /v1/admin/organizations/{org_id}/owner:
     parameters:
       - name: org_id
@@ -3488,6 +3764,114 @@ components:
           description: Write-only. Omitted keeps the stored password. Required in ldap mode when none is stored.
         reason:
           type: string
+    DirectoryListing:
+      type: object
+      required: [items, truncated]
+      properties:
+        items:
+          type: array
+          items: {}
+          description: Organization, Department or User objects, active or not.
+        truncated:
+          type: boolean
+          description: True when the list holds more rows than it returns.
+    LocalOrganizationCreate:
+      type: object
+      required: [name, reason]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        reason:
+          type: string
+          minLength: 1
+    LocalOrganizationUpdate:
+      type: object
+      required: [name, active, reason]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        active:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+    LocalDepartmentCreate:
+      type: object
+      required: [organization_id, name, reason]
+      additionalProperties: false
+      properties:
+        organization_id:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        reason:
+          type: string
+          minLength: 1
+    LocalDepartmentUpdate:
+      type: object
+      required: [organization_id, name, active, reason]
+      additionalProperties: false
+      properties:
+        organization_id:
+          type: string
+          description: Moving the department moves its users to this organization.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        active:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+    LocalUserCreate:
+      type: object
+      required: [username, display_name, department_id, relationship, reason]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          pattern: '^[a-z0-9._-]{1,64}$'
+          description: Fixed after creation. Never reused for another entry.
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        department_id:
+          type: string
+        relationship:
+          type: string
+          enum: [INTERNAL, EXTERNAL, RESEARCHER]
+        reason:
+          type: string
+          minLength: 1
+    LocalUserUpdate:
+      type: object
+      required: [display_name, department_id, relationship, active, reason]
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        department_id:
+          type: string
+        relationship:
+          type: string
+          enum: [INTERNAL, EXTERNAL, RESEARCHER]
+        active:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
     DirectorySyncRun:
       type: object
       required: [id, started_at, status, added, updated, deactivated]

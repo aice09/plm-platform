@@ -44,6 +44,7 @@ type Handlers struct {
 	Ops             *opsapp.Service
 	DirectorySync   *oapp.SyncService
 	DirectorySource *oapp.SourceService
+	DirectoryLocal  *oapp.LocalService
 	Directory       organization.Directory
 	Chain           ChainVerifier
 	Integration     map[string]HealthCheck
@@ -113,6 +114,15 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("PUT /v1/admin/directory/source", a(h.setDirectorySource))
 	mux.HandleFunc("POST /v1/admin/directory/sync", a(h.requestDirectorySync))
 	mux.HandleFunc("GET /v1/admin/directory/sync-runs", a(h.directorySyncRuns))
+	mux.HandleFunc("GET /v1/admin/directory/organizations", a(h.localOrganizations))
+	mux.HandleFunc("POST /v1/admin/directory/organizations", a(h.createLocalOrganization))
+	mux.HandleFunc("PUT /v1/admin/directory/organizations/{id}", a(h.updateLocalOrganization))
+	mux.HandleFunc("GET /v1/admin/directory/departments", a(h.localDepartments))
+	mux.HandleFunc("POST /v1/admin/directory/departments", a(h.createLocalDepartment))
+	mux.HandleFunc("PUT /v1/admin/directory/departments/{id}", a(h.updateLocalDepartment))
+	mux.HandleFunc("GET /v1/admin/directory/users", a(h.localUsers))
+	mux.HandleFunc("POST /v1/admin/directory/users", a(h.createLocalUser))
+	mux.HandleFunc("PUT /v1/admin/directory/users/{id}", a(h.updateLocalUser))
 	mux.HandleFunc("GET /v1/integrations/health", a(h.integrationHealth))
 }
 

@@ -62,6 +62,8 @@ type App struct {
 	DirectorySyncStore *orgpg.SyncStore
 	// DirectorySource administers the stored directory source (ADR-0021): the API, and the start-up check.
 	DirectorySource *oapp.SourceService
+	// DirectoryLocal administers the directory tables in local mode (ORG-5, ADR-0021).
+	DirectoryLocal *oapp.LocalService
 	// storedSource picks the worker's source per run; ConnectSecrets gives it the key.
 	storedSource *oapp.StoredSource
 	Ops          *opsapp.Service
@@ -89,14 +91,17 @@ func Directory(cfg config.Config) (organization.Directory, error) {
 // through the cutover gate (the tables once a sync has succeeded), and the sync reads source directly.
 func Wire(db *database.DB, source organization.Directory, clock kernel.Clock, codePrefix string) *App {
 	tables := &orgpg.Directory{DB: db}
-	dir := &oapp.Cutover{Source: source, Tables: tables, Succeeded: tables.HasSucceeded, Clock: clock, Recheck: 30 * time.Second}
 	syncStore := &orgpg.SyncStore{DB: db}
 	// Until ConnectSecrets, no key is configured: a stored LDAP source then cannot be opened, and its run fails.
 	disabled, _ := secrets.NewKeyring("", "")
 	sourceStore := &orgpg.Source{DB: db}
 	stored := &oapp.StoredSource{Store: sourceStore, Env: source, Secrets: disabled, NewLDAP: newLDAPSource}
+	// A local source is PLM-managed: the tables answer as soon as the gate rechecks (ORG-5).
+	dir := &oapp.Cutover{Source: source, Tables: tables, Succeeded: tables.HasSucceeded, Local: stored.LocalMode,
+		Clock: clock, Recheck: 30 * time.Second}
 	dirSync := &oapp.SyncService{Store: syncStore, Source: source, Sources: stored, Clock: clock}
 	dirSource := &oapp.SourceService{UoW: db, Store: sourceStore, Sealer: disabled, Audit: db, Clock: clock}
+	dirLocal := &oapp.LocalService{UoW: db, Store: &orgpg.Local{DB: db}, Sources: sourceStore, Audit: db, Clock: clock}
 	memRepo := &mpg.Repository{DB: db}
 	catalog := &mpg.Catalog{DB: db, TTL: 30 * time.Second}
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}
@@ -124,7 +129,7 @@ func Wire(db *database.DB, source organization.Directory, clock kernel.Clock, co
 	ops := &opsapp.Service{Store: &opspg.Store{DB: db}, Clock: clock}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
 		RMS: rms, Sharing: sharing, Owners: owners, DirectorySync: dirSync, DirectorySyncStore: syncStore,
-		DirectorySource: dirSource, storedSource: stored, Ops: ops,
+		DirectorySource: dirSource, DirectoryLocal: dirLocal, storedSource: stored, Ops: ops,
 		Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
 
@@ -267,7 +272,8 @@ func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now
 func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator, limit *transport.RateLimiter, cursors *transport.CursorCodec) http.Handler {
 	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Finance: a.Finance, Governance: a.Governance,
 		RMS: a.RMS, Owners: a.Owners, Ops: a.Ops, DirectorySync: a.DirectorySync, DirectorySource: a.DirectorySource,
-		Directory: a.Directory, Chain: a.DB,
+		DirectoryLocal: a.DirectoryLocal,
+		Directory:      a.Directory, Chain: a.DB,
 		Cursors: cursors, Log: log, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
 			// The source itself, not the cutover gate: after cutover the gate reads the tables, which answer when the

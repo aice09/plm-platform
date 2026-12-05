@@ -11,16 +11,20 @@ import (
 )
 
 // Cutover is the read path of the directory (ADR-0021). It answers from Source until the first sync has
-// succeeded, then from Tables, and never goes back. Succeeded is asked at most once per Recheck while it is
-// false. Every caller keeps the organization.Directory port, so none changes.
+// succeeded, then from Tables, and never goes back. A local (PLM-managed) source answers from Tables at once:
+// Local is asked at the same recheck as Succeeded, and it may change back when the source switches to ldap
+// (the tables then keep answering until the next sync succeeds). Succeeded is asked at most once per Recheck
+// while it is false. Every caller keeps the organization.Directory port, so none changes.
 type Cutover struct {
 	Source    organization.Directory
 	Tables    organization.Directory
 	Succeeded func(ctx context.Context) (bool, error)
+	Local     func(ctx context.Context) (bool, error)
 	Clock     kernel.Clock
 	Recheck   time.Duration
 
 	on    atomic.Bool
+	local atomic.Bool
 	mu    sync.Mutex
 	asked time.Time
 }
@@ -44,6 +48,12 @@ func (c *Cutover) reader(ctx context.Context) organization.Directory {
 			c.on.Store(true)
 			return c.Tables
 		}
+		if local, err := c.Local(ctx); err == nil {
+			c.local.Store(local)
+		}
+	}
+	if c.local.Load() {
+		return c.Tables
 	}
 	return c.Source
 }
