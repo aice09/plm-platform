@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
 	gdomain "github.com/aice09/plm-platform/services/api/internal/governance/domain"
@@ -107,7 +108,7 @@ func (s *Service) requestLineage(ctx context.Context, sub identity.Subject, ref 
 			}
 			others = append(others, p)
 		}
-		if err := s.checkLineage(ctx, kind, anchor, others); err != nil {
+		if err := s.checkLineage(ctx, kind, anchor, others, kernel.ID{}); err != nil {
 			return err
 		}
 		// The payload is rebuilt from the validated ids only: nothing else from the request is stored.
@@ -148,7 +149,7 @@ func checkParties(kind gdomain.Kind, anchor kernel.ID, ids []kernel.ID) error {
 //     ACTIVE, ON_HOLD or SUSPENDED, the states the lifecycle allows to mark as split or merged;
 //   - each child of a split or spin-off must be a new project (DRAFT, no lineage yet) created by normal initiation;
 //   - a merge must not make a project its own ancestor: a predecessor cannot descend from the survivor (cycle).
-func (s *Service) checkLineage(ctx context.Context, kind gdomain.Kind, anchor *domain.Project, others []*domain.Project) error {
+func (s *Service) checkLineage(ctx context.Context, kind gdomain.Kind, anchor *domain.Project, others []*domain.Project, exclude kernel.ID) error {
 	if err := requireLive(anchor); err != nil {
 		return err
 	}
@@ -180,6 +181,26 @@ func (s *Service) checkLineage(ctx context.Context, kind gdomain.Kind, anchor *d
 		}
 		if len(up)+len(down) > 0 {
 			return kernel.Errf(kernel.CodeConflict, "child %s already has lineage; only a new project can be a child", p.State().Code)
+		}
+	}
+	// A split or merge ends its source or predecessors, so their closure facts must not block it: external grants
+	// not ended, open or allocated resources, and other pending approvals (the CLS-1 checklist facts; LIN-3). A
+	// spin-off leaves its parent live and is not checked. exclude is the approval being decided, if any.
+	ending := others
+	switch kind {
+	case gdomain.KindSplit:
+		ending = []*domain.Project{anchor}
+	case gdomain.KindSpinOff:
+		ending = nil
+	}
+	for _, p := range ending {
+		_, blocking, err := s.evaluateClosure(ctx, p, exclude)
+		if err != nil {
+			return err
+		}
+		if len(blocking) > 0 {
+			return kernel.Errf(kernel.CodeConflict, "project %s has blocking closure facts (%s); a split or merge cannot end it while they stand",
+				p.State().Code, strings.Join(blocking, ", "))
 		}
 	}
 	return nil
@@ -242,7 +263,7 @@ func (s *Service) executeLineage(ctx context.Context, a *gdomain.Approval, m ker
 	for _, id := range ids {
 		others = append(others, byID[id])
 	}
-	if err := s.checkLineage(ctx, a.Kind, anchor, others); err != nil {
+	if err := s.checkLineage(ctx, a.Kind, anchor, others, a.ID); err != nil {
 		return err
 	}
 	if m.Reason == "" {

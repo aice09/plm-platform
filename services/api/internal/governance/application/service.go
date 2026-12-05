@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
 	"github.com/aice09/plm-platform/services/api/internal/governance/domain"
@@ -27,6 +28,8 @@ type Repository interface {
 	PendingInvolving(ctx context.Context, ids []kernel.ID) (*domain.Approval, error)
 	// PendingLineageOn reports an open lineage approval that involves the project, if any.
 	PendingLineageOn(ctx context.Context, id kernel.ID) (*domain.Approval, error)
+	// LockProjects takes transaction-scoped locks on the projects, in the order given. Call it in a unit of work.
+	LockProjects(ctx context.Context, ids []kernel.ID) error
 }
 
 type ListFilter struct {
@@ -95,6 +98,29 @@ func (s *Service) StepsOf(ctx context.Context, kind domain.Kind) ([]domain.Step,
 // The approval takes the policy steps current at this moment and keeps them.
 // At most one pending approval per project and kind, except parallel kinds.
 func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kind, payload map[string]any, m kernel.Meta) (*domain.Approval, error) {
+	var out *domain.Approval
+	err := s.UoW.Do(ctx, func(ctx context.Context) error {
+		// Changes that share a project are checked and inserted one at a time: the locks are taken before the
+		// pending checks, in ID order, so two overlapping requests cannot both see the project free (LIN-9).
+		ids := append(domain.InvolvedProjectIDs(payload), projectID)
+		if err := s.Repo.LockProjects(ctx, sortedIDs(ids)); err != nil {
+			return err
+		}
+		a, err := s.open(ctx, projectID, kind, payload, m)
+		out = a
+		return err
+	})
+	return out, err
+}
+
+// sortedIDs returns ids in ascending order without duplicates: the one order in which projects are locked.
+func sortedIDs(ids []kernel.ID) []kernel.ID {
+	out := slices.Clone(ids)
+	slices.SortFunc(out, func(x, y kernel.ID) int { return strings.Compare(x.String(), y.String()) })
+	return slices.Compact(out)
+}
+
+func (s *Service) open(ctx context.Context, projectID kernel.ID, kind domain.Kind, payload map[string]any, m kernel.Meta) (*domain.Approval, error) {
 	// Requests that are independent per person or department may run in parallel (see migration 0003).
 	parallel := kind == domain.KindExternalAccess || kind == domain.KindCrossOrgParticipation
 	if existing, err := s.Repo.PendingFor(ctx, projectID, kind); err != nil {
@@ -109,13 +135,14 @@ func (s *Service) Open(ctx context.Context, projectID kernel.ID, kind domain.Kin
 		if other, err := s.Repo.PendingInvolving(ctx, ids); err != nil {
 			return nil, err
 		} else if other != nil {
-			return nil, kernel.Errf(kernel.CodeConflict, "a pending approval (%s, %s) involves one of these projects", other.Kind, other.ID)
+			// generic refusal: no approval, kind or project id, since the requester may not see them
+			return nil, kernel.Errf(kernel.CodeConflict, "another pending approval involves one of these projects; decide or cancel it first")
 		}
 	}
 	if other, err := s.Repo.PendingLineageOn(ctx, projectID); err != nil {
 		return nil, err
 	} else if other != nil {
-		return nil, kernel.Errf(kernel.CodeConflict, "a lineage change (%s) involving this project is pending", other.ID)
+		return nil, kernel.Errf(kernel.CodeConflict, "a lineage change involving this project is pending; decide or cancel it first")
 	}
 	if kind == domain.KindCrossOrgParticipation {
 		dup, err := s.pendingForDepartment(ctx, projectID, kind, payload["department_id"])
@@ -181,22 +208,27 @@ func (s *Service) Decide(ctx context.Context, sub identity.Subject, id kernel.ID
 		if err != nil {
 			return err
 		}
-		p, err := s.Projects.State(ctx, a.ProjectID)
-		if err != nil {
+		// The involved projects are locked, and read, in ID order, the same order Open uses (LIN-9).
+		involved := sortedIDs(append(domain.InvolvedProjectIDs(a.Payload), a.ProjectID))
+		if err := s.Repo.LockProjects(ctx, involved); err != nil {
 			return err
 		}
-		// Checked at every step: RequiredRole is the role of the current step. A lineage change involves
-		// more projects, and the initiator of each of them is a party to it.
-		excluded := []kernel.ExternalRef{a.RequestedBy, p.Origin.InitiatorID, subjectOf(a)}
-		for _, id := range domain.InvolvedProjectIDs(a.Payload) {
-			if id == a.ProjectID {
-				continue
-			}
-			other, err := s.Projects.State(ctx, id)
+		states := map[kernel.ID]pdomain.State{}
+		for _, pid := range involved {
+			st, err := s.Projects.State(ctx, pid)
 			if err != nil {
 				return err
 			}
-			excluded = append(excluded, other.Origin.InitiatorID)
+			states[pid] = st
+		}
+		p := states[a.ProjectID]
+		// Checked at every step: RequiredRole is the role of the current step. A lineage change involves
+		// more projects, and the initiator of each of them is a party to it.
+		excluded := []kernel.ExternalRef{a.RequestedBy, p.Origin.InitiatorID, subjectOf(a)}
+		for _, pid := range domain.InvolvedProjectIDs(a.Payload) {
+			if pid != a.ProjectID {
+				excluded = append(excluded, states[pid].Origin.InitiatorID)
+			}
 		}
 		if err := authz.CanDecideApproval(sub, a.RequiredRole, excluded...); err != nil {
 			return err
@@ -285,10 +317,27 @@ func (s *Service) canSee(ctx context.Context, sub identity.Subject, a *domain.Ap
 	if authz.PlatformView(sub, a.RequiredRole) {
 		return true, nil
 	}
-	if ok, seen := cache[a.ProjectID]; seen {
+	// A lineage change names other projects in its payload. A reader of the anchor alone must not see them, so the
+	// subject must read every involved project (LIN-6, SEC-30).
+	ids := []kernel.ID{a.ProjectID}
+	if domain.IsLineage(a.Kind) {
+		ids = append(ids, domain.InvolvedProjectIDs(a.Payload)...)
+	}
+	for _, id := range ids {
+		ok, err := s.readable(ctx, sub, id, cache)
+		if err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// readable reports whether sub may read project id, memoised in cache for one request.
+func (s *Service) readable(ctx context.Context, sub identity.Subject, id kernel.ID, cache map[kernel.ID]bool) (bool, error) {
+	if ok, seen := cache[id]; seen {
 		return ok, nil
 	}
-	p, err := s.Projects.State(ctx, a.ProjectID)
+	p, err := s.Projects.State(ctx, id)
 	if err != nil {
 		return false, err
 	}
@@ -296,8 +345,8 @@ func (s *Service) canSee(ctx context.Context, sub identity.Subject, a *domain.Ap
 	if err != nil {
 		return false, err
 	}
-	cache[a.ProjectID] = perms[authz.ProjectRead]
-	return cache[a.ProjectID], nil
+	cache[id] = perms[authz.ProjectRead]
+	return cache[id], nil
 }
 
 // Get returns an approval the caller may see (see canSee). Otherwise it is not found.

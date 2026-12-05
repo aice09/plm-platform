@@ -530,15 +530,22 @@ lineage workflow (`docs/product/lifecycle.md`).
   `MERGED_INTO`, `SPUN_OFF_FROM`), an ancestor (source, predecessor or parent) and a descendant (child or survivor).
   Every involved project journals `lineage_recorded` with the links that touch it.
 - The request validates the rules and writes nothing except the approval. The approval execution checks the rules
-  again, in the decision's transaction. The row locks on the involved projects are taken earlier, when `Decide`
-  reads them (anchor first, then payload order). No lock ordering beyond that is enforced (LIN-9).
+  again, in the decision's transaction.
+- Concurrency (LIN-9). `governance.Open` and `Decide` take a transaction-scoped advisory lock per involved project
+  (anchor and payload ids), in sorted id order, before any pending check or project read. Two overlapping changes that
+  share a project therefore serialize: one opens, the other is refused with `409`. Removing either lock is caught by a
+  test that holds the lock in another transaction and checks that the request or decision waits. The sorted order
+  itself is not tested: reversing it survives the suite, because no test provokes a deadlock (a known gap).
 - Rules: each source, survivor and predecessor is ACTIVE, ON_HOLD or SUSPENDED. Each child is a new DRAFT project with
   no lineage. A merge may not make a project its own ancestor. A change involves at most 20 projects. The requester needs
   `governance.request` and read access on every involved project. The decider needs the step's role, must not be the
   requester, and must not be the initiator of any involved project (SoD). No involved project may have another pending
   approval, and no lineage change may start while another one involves the same project.
-- The closure checklist does not run for these changes. Members, budgets, resources and grants are not moved. Each is
-  an owner question (BACKLOG LIN-2 to LIN-5).
+- Closure facts (LIN-3). A split or merge refuses to end a project (the split source, the merge predecessors) while it
+  has blocking closure facts: external grants not ended, open or allocated RMS resources, or other pending approvals
+  (not counting this one). The refusal is `409`, the request is refused, and the approval stays `PENDING` if the check
+  fails at execution. A spin-off leaves its parent live and is not refused for these facts. The full closure checklist
+  (spec 13.1) is still an owner question. Members, budgets, resources and grants are not moved (LIN-2 to LIN-5).
 - `GET /v1/projects/{ref}/lineage?depth=` walks ancestors and descendants breadth-first, with a default depth of 3 and a
   maximum of 10. Each direction has its own visited set. Projects the caller cannot read are left out with their links.
 
@@ -548,11 +555,12 @@ separate lineage bounded context with its own executor: deferred. The change is 
 executor routing by prefix already reaches the project service; revisit when lineage grows. Links as columns on the
 project row: rejected. A merge has many predecessors, and the links must be append-only.
 
-**Consequences.** Until the owner answers LIN-2 to LIN-5, a split source with active external grants or open resource
-requests becomes read-only with those still attached. Approval payloads name the other involved projects by id, so a
-reader of the anchor project can see those ids, though not their codes (LIN-6). Row locks are not ordered beyond the
-anchor-first reads in `Decide`, and no concurrency test covers them (LIN-9). The children of a split are not activated
-by the split: each goes through its own approval.
+**Consequences.** Until the owner answers LIN-2 to LIN-5, a spin-off parent with active external grants or open resource
+requests stays live with those still attached. A split or merge is refused while its ending projects carry blocking
+closure facts (LIN-3). Lineage approvals are visible only to a reader of every involved project, and the refusal for
+another change on an involved project names neither the approval nor a hidden project id (LIN-6, closed). The advisory
+locks are taken per project, in id order; the locks are tested, and the id order is not (LIN-9). The children of a split are not activated by the split: each goes
+through its own approval.
 
 **Behaviour change outside lineage.** While a lineage change involving a project is pending, `governance.Open` refuses
 every other approval kind on that project with `409` (for example `membership.external_access`,
