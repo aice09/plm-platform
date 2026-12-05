@@ -54,7 +54,8 @@ Each component has its own policy. With the default values:
 |---|---|---|
 | API | web pods and extra peers from `networkPolicy.ingress.api` on 8080; monitoring namespace on 9090 | DNS; PostgreSQL, Keycloak, Talaan, RMS and OTLP destinations once their `to` peers are set |
 | Worker | monitoring namespace on 9090 | DNS; PostgreSQL, Talaan, RMS, OTLP and webhook destinations once their `to` peers are set |
-| Web | extra peers from `networkPolicy.ingress.web` on 3000; with `web.lan.enabled`, `web.lan.allowFrom` (any source if empty) on 8443 | DNS; Keycloak; the API on 8080 |
+| Web | extra peers from `networkPolicy.ingress.web` on 3000; with `web.lan.enabled`, `web.lan.allowFrom` on 8443 (required: the render fails when it is empty) | DNS; Keycloak; the API on 8080 |
+| Migration Job (`<fullname>-migrate`, a Helm and Argo CD hook) | none | DNS and PostgreSQL only (`networkPolicy.egress.postgres`), SEC-16 |
 
 An egress destination with an empty `to` list renders no rule, so the default blocks it. The defaults in `values.yaml` leave every external destination empty. Set them in the environment values file, and check the rendered policies. The chart's comments note that probe traffic is handled differently by each CNI; verify the probes after the policies are applied.
 

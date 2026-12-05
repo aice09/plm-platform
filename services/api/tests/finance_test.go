@@ -170,7 +170,7 @@ func TestBudgetFailedExecutionStaysPending(t *testing.T) {
 		map[string]any{"decision": "approve", "reason": "ok"}), 200)
 
 	rev := e.must(e.do(e.token("carol", nil), "POST", requests, budgetBody(2000, 1, "grow")), 202)
-	e.must(e.do(approver(), "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
+	e.must(e.write(approver(), "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
 	beforeV, beforeE, beforeO := financeCounts(t, e, id)
 	if code := errCode(e.do(approver(), "POST", "/v1/approvals/"+rev.body["id"].(string)+"/decision",
 		map[string]any{"decision": "approve", "reason": "ok"})); code != "governance_frozen" {
@@ -292,7 +292,7 @@ func TestCostAllocationRules(t *testing.T) {
 	e.must(e.do(e.token("dave", nil), "GET", allocations, nil), 404)
 
 	// frozen projects refuse new requests
-	e.must(e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
+	e.must(e.write(e.token("approver", []string{"plm-approver"}), "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
 	e.must(e.do(carol, "POST", requests, body(line("CC-1", "dept-a1", 10000))), 423)
 	// reads still work while frozen
 	e.must(e.do(carol, "GET", allocations, nil), 200)

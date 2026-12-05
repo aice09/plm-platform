@@ -45,6 +45,7 @@ const (
 	CodeApprovalRequired     Code = "approval_required"
 	CodeGovernanceFrozen     Code = "governance_frozen"
 	CodeDependency           Code = "dependency_unavailable"
+	CodeRateLimited          Code = "rate_limited"
 )
 
 // Error is a domain or application error carrying a stable code.

@@ -3,6 +3,8 @@
 PLM_HTTP_ADDR: {{ printf ":%d" (int .Values.api.port) | quote }}
 PLM_ADMIN_ADDR: {{ printf ":%d" (int .Values.api.adminPort) | quote }}
 PLM_LOG_LEVEL: {{ .Values.app.logLevel | quote }}
+PLM_RATE_LIMIT_PER_SECOND: {{ .Values.api.rateLimit.perSecond | toString | quote }}
+PLM_RATE_LIMIT_BURST: {{ .Values.api.rateLimit.burst | toString | quote }}
 PLM_PROJECT_CODE_PREFIX: {{ .Values.app.projectCodePrefix | quote }}
 PLM_OIDC_ISSUER: {{ .Values.oidc.issuer | quote }}
 PLM_OIDC_AUDIENCE: {{ .Values.oidc.audience | quote }}

@@ -153,7 +153,7 @@ func (s *Service) noOverlap(ctx context.Context, projectID kernel.ID, dept kerne
 
 // Leave ends the participation of a department now. Ownership, members and
 // resources are left alone; the history stays queryable.
-func (s *Service) Leave(ctx context.Context, sub identity.Subject, projectID kernel.ID, dept kernel.ExternalRef, reason string) (*domain.Participation, error) {
+func (s *Service) Leave(ctx context.Context, sub identity.Subject, projectID kernel.ID, dept kernel.ExternalRef, version int64, reason string) (*domain.Participation, error) {
 	var out *domain.Participation
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
 		st, err := s.project(ctx, sub, projectID, authz.DepartmentsManage)
@@ -170,6 +170,9 @@ func (s *Service) Leave(ctx context.Context, sub identity.Subject, projectID ker
 		}
 		if p == nil {
 			return kernel.Errf(kernel.CodeNotFound, "department %s does not participate in this project", dept)
+		}
+		if p.Version != version {
+			return kernel.Errf(kernel.CodeVersionMismatch, "participation changed (version %d, you sent %d); reload and retry", p.Version, version)
 		}
 		before := p.Version
 		if err := p.Leave(m); err != nil {

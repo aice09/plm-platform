@@ -3,7 +3,18 @@
 import { removeMemberAction } from "@/app/(app)/actions";
 import { ActionDialog } from "@/components/action-dialog";
 
-export function MemberRemoveButton({ projectRef, membershipId, personRef }: { projectRef: string; membershipId: string; personRef: string }) {
+export function MemberRemoveButton({
+  projectRef,
+  membershipId,
+  version,
+  personRef,
+}: {
+  projectRef: string;
+  membershipId: string;
+  /** The membership's version (sent as If-Match). */
+  version: number;
+  personRef: string;
+}) {
   return (
     <ActionDialog
       triggerLabel="Remove"
@@ -13,7 +24,7 @@ export function MemberRemoveButton({ projectRef, membershipId, personRef }: { pr
       successMessage="Member removed."
       reasonRequired
       variant="destructive"
-      onConfirm={(reason) => removeMemberAction(projectRef, membershipId, reason ?? "")}
+      onConfirm={(reason) => removeMemberAction(projectRef, membershipId, version, reason ?? "")}
     />
   );
 }

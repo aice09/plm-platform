@@ -4,6 +4,10 @@ Only rendered with web.lan.enabled. Nothing here is public: no Emissary Host or 
 */ -}}
 {{- if and .Values.web.enabled .Values.web.lan.enabled }}
 {{- $lan := .Values.web.lan }}
+{{- /* SEC-16: without a peer list the web NetworkPolicy allows any source on the TLS port. */}}
+{{- if not $lan.allowFrom }}
+{{- fail "web.lan.allowFrom must list at least one NetworkPolicy peer when web.lan.enabled is true (for example [{ipBlock: {cidr: 10.20.20.0/24}}])" }}
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:

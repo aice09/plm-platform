@@ -121,7 +121,7 @@ func TestGrantCeilingHoldsWhenTheApprovalExecutes(t *testing.T) {
 	aLost := requestExternal(e, dave, lost, "ext")
 	aKept := requestExternal(e, dave, kept, "ext")
 
-	e.must(e.do(carol, "DELETE", membersPath(lost)+"/"+membership[lost]+"?reason=rotated", nil), 200)
+	e.must(e.do(carol, "DELETE", membersPath(lost)+"/"+membership[lost]+"?reason=rotated", nil, "If-Match", e.membershipETag(membership[lost])), 200)
 	wantForbidden(t, e.do(approver, "POST", "/v1/approvals/"+aLost+"/decision", approveBody), "members.manage")
 	if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aLost, nil), 200).body["status"]; st != "PENDING" {
 		t.Fatalf("a refused execution must leave the approval pending, got %v", st)

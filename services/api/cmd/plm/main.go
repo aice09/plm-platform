@@ -21,6 +21,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/platform/config"
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
 	"github.com/aice09/plm-platform/services/api/internal/platform/observability"
+	transport "github.com/aice09/plm-platform/services/api/internal/transport/http"
 	"github.com/aice09/plm-platform/services/api/migrations"
 )
 
@@ -114,7 +115,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("oidc discovery: %w", err)
 	}
-	api := &http.Server{Addr: cfg.HTTPAddr, Handler: otelhttp.NewHandler(app.HTTPHandler(log, auth), "plm-api"),
+	api := &http.Server{Addr: cfg.HTTPAddr, Handler: otelhttp.NewHandler(app.HTTPHandler(log, auth, transport.NewRateLimiter(cfg.RateLimitPerSecond, cfg.RateLimitBurst)), "plm-api"),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second}
 	admin := observability.AdminServer(cfg.AdminAddr, func(ctx context.Context) error { return app.DB.Pool.Ping(ctx) })
 	return run(ctx, log, api, admin)

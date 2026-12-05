@@ -80,6 +80,7 @@ export default async function GovernancePage({ params }: { params: Promise<{ ref
           {perms.has("governance.request") || perms.has("project.lifecycle") ? (
             <GovernancePanel
               projectRef={ref}
+              version={p.version}
               classification={p.classification}
               primaryDepartmentId={p.primary_department_id}
               departments={depts?.ok ? depts.data : []}

@@ -72,7 +72,7 @@ describe("LifecycleActions", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(message);
     expect(alert).toHaveTextContent("corr-9");
-    expect(mocked.proposal).toHaveBeenCalledWith("p1", "approve", undefined);
+    expect(mocked.proposal).toHaveBeenCalledWith("p1", 3, "approve", undefined);
   });
 
   it("routes governed actions through a change request instead of the lifecycle endpoint", async () => {

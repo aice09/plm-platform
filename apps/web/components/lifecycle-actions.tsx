@@ -54,7 +54,7 @@ export function LifecycleActions({ projectRef, version, allowedActions, unavaila
                   successMessage={`Proposal ${decision === "approve" ? "approved" : "rejected"}.`}
                   reasonRequired={meta.requiresReason}
                   variant={DESTRUCTIVE.includes(action) ? "destructive" : "default"}
-                  onConfirm={(reason) => decideProposalAction(projectRef, decision, reason)}
+                  onConfirm={(reason) => decideProposalAction(projectRef, version, decision, reason)}
                 />
               );
             }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,11 @@ type Config struct {
 	AllowMocks bool
 
 	WorkerInterval time.Duration
+
+	// RateLimitPerSecond and RateLimitBurst bound each subject's requests (and each client address's
+	// unauthenticated ones). A per-second rate of 0 disables the limit.
+	RateLimitPerSecond float64
+	RateLimitBurst     int
 }
 
 func env(k, def string) string {
@@ -59,6 +65,15 @@ func Load() (Config, error) {
 		RMSMode:         env("PLM_RMS_MODE", "disabled"),
 		DataSharingMode: env("PLM_DATA_SHARING_MODE", "disabled"),
 	}
+	perSecond, err := strconv.ParseFloat(env("PLM_RATE_LIMIT_PER_SECOND", "10"), 64)
+	if err != nil || perSecond < 0 {
+		return Config{}, errors.New("PLM_RATE_LIMIT_PER_SECOND must be a number of requests per second, 0 or more")
+	}
+	burst, err := strconv.Atoi(env("PLM_RATE_LIMIT_BURST", "60"))
+	if err != nil || burst < 1 {
+		return Config{}, errors.New("PLM_RATE_LIMIT_BURST must be a whole number, 1 or more")
+	}
+	c.RateLimitPerSecond, c.RateLimitBurst = perSecond, burst
 	for _, u := range strings.Split(os.Getenv("PLM_OUTBOX_WEBHOOK_URLS"), ",") {
 		if u = strings.TrimSpace(u); u != "" {
 			c.OutboxURLs = append(c.OutboxURLs, u)

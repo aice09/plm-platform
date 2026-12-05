@@ -525,7 +525,7 @@ func (s *Service) ChangeResponsibility(ctx context.Context, sub identity.Subject
 }
 
 // Freeze places a governance freeze; only platform approvers/admins may.
-func (s *Service) Freeze(ctx context.Context, sub identity.Subject, ref string, reason string) (View, error) {
+func (s *Service) Freeze(ctx context.Context, sub identity.Subject, ref string, version int64, reason string) (View, error) {
 	if !sub.HasRole(identity.RoleApprover) && !sub.HasRole(identity.RolePlatformAdmin) {
 		return View{}, kernel.Errf(kernel.CodeForbidden, "governance freezes are placed by approvers")
 	}
@@ -534,6 +534,9 @@ func (s *Service) Freeze(ctx context.Context, sub identity.Subject, ref string, 
 		p, err := s.load(ctx, ref)
 		if err != nil {
 			return err
+		}
+		if version != p.Version() {
+			return kernel.Errf(kernel.CodeVersionMismatch, "project changed (version %d, you sent %d); reload and retry", p.Version(), version)
 		}
 		before := p.Version()
 		if err := p.Freeze(s.meta(ctx, sub, reason)); err != nil {

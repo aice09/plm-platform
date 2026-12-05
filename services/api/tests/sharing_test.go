@@ -184,7 +184,7 @@ func TestRevalidationEndsGrantWhenRequesterLostRights(t *testing.T) {
 		WHERE project_id=$1 AND user_id='u-dave' AND role_key='owner'`, id).Scan(&daveMembership); err != nil {
 		t.Fatal(err)
 	}
-	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+daveMembership+"?reason=left+the+project", nil), 200)
+	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+daveMembership+"?reason=left+the+project", nil, "If-Match", e.membershipETag(daveMembership)), 200)
 	if n := revalidate(t, e, id); n != 1 {
 		t.Fatalf("a grant whose requester lost members.manage must end, got %d", n)
 	}
@@ -238,7 +238,7 @@ func TestNoticeIsSentOnceAndCleared(t *testing.T) {
 	e := setup(t)
 	id := newProject(e, e.token("alice", nil))
 	ms := grantExternal(t, e, id, "ext", "external_collaborator", "carol", untilIn(e, 48*time.Hour))
-	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+ms+"?reason=study+over", nil), 200)
+	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+ms+"?reason=study+over", nil, "If-Match", e.membershipETag(ms)), 200)
 	if g := grantState(t, e, ms); g.status != "REMOVED" || !g.pending {
 		t.Fatalf("a removed external grant must owe a notice: %+v", g)
 	}
@@ -267,7 +267,7 @@ func TestNoticesWaitWhileDataSharingIsDisabled(t *testing.T) {
 	e := setup(t)
 	id := newProject(e, e.token("alice", nil))
 	ms := grantExternal(t, e, id, "ext", "external_collaborator", "carol", untilIn(e, 48*time.Hour))
-	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+ms+"?reason=done", nil), 200)
+	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+ms+"?reason=done", nil, "If-Match", e.membershipETag(ms)), 200)
 	if n, err := e.app.Sharing.Dispatch(context.Background(), 10); err != nil || n != 0 {
 		t.Fatalf("disabled adapter must send nothing: %d %v", n, err)
 	}
@@ -352,7 +352,7 @@ func TestRefusedNoticeStaysOwed(t *testing.T) {
 	e := setup(t)
 	id := newProject(e, e.token("alice", nil))
 	ms := grantExternal(t, e, id, "ext", "external_collaborator", "carol", untilIn(e, 48*time.Hour))
-	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+ms+"?reason=done", nil), 200)
+	e.must(e.do(e.token("carol", nil), "DELETE", membersPath(id)+"/"+ms+"?reason=done", nil, "If-Match", e.membershipETag(ms)), 200)
 	port := sharingmock.New()
 	port.SetFail(errors.New("data sharing unavailable"))
 	e.app.ConnectDataSharing(port)

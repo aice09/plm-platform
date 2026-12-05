@@ -5,6 +5,22 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Changed
+
+- API: `If-Match` is required (428 missing, 412 stale) on freeze, approve and reject (project version),
+  `DELETE` member (membership version) and department leave (participation version). Creates take no version
+  (SEC-36).
+- Helm: `web.lan.allowFrom` is required when `web.lan.enabled`; the chart refuses to render otherwise. The
+  migration hooks carry explicit Argo CD sync waves (SEC-16).
+
+### Security
+
+- API: per-subject rate limit (per client address when unauthenticated), 429 `rate_limited` with
+  `Retry-After`; `PLM_RATE_LIMIT_PER_SECOND` (default 10) and `PLM_RATE_LIMIT_BURST` (default 60), from
+  `api.rateLimit`. The nginx LAN sidecar limits sign-in pages and every POST (`web.lan.rateLimit`) (SEC-15).
+- Helm: a hook NetworkPolicy lets the migration Job reach DNS and Postgres only (SEC-16).
+- Web: every governed action sends `If-Match`; a test fails if one drops it (SEC-39).
+
 ## [0.6.0] - 2026-12-05
 
 ### Added
