@@ -63,6 +63,12 @@ type Executor interface {
 	RejectApproval(ctx context.Context, a *domain.Approval, m kernel.Meta) error
 }
 
+// OwnerDirectory gives governance the active owner of an organization (ADR-0020). It returns the owner's user ID;
+// ok is false when the organization has no owner that still counts. Read without a lock.
+type OwnerDirectory interface {
+	ActiveOwnerID(ctx context.Context, orgID kernel.ExternalRef) (owner kernel.ExternalRef, ok bool, err error)
+}
+
 // DefaultSteps is the policy of a kind without a stored policy: one decision by a plm-approver.
 // It is the behaviour before the approval matrix existed.
 func DefaultSteps() []domain.Step { return []domain.Step{{Role: identity.RoleApprover, Quorum: 1}} }
@@ -76,6 +82,7 @@ type Service struct {
 	Audit     kernel.Auditor
 	Clock     kernel.Clock
 	Authz     *authz.Authorizer
+	Owners    OwnerDirectory // decides cross-organization joins (SEC-9); nil only in tests of other kinds
 }
 
 func (s *Service) meta(ctx context.Context, sub identity.Subject, reason string) kernel.Meta {
@@ -310,6 +317,11 @@ func (s *Service) decide(ctx context.Context, sub identity.Subject, a *domain.Ap
 	if err := authz.CanDecideApproval(sub, a.RequiredRole, excluded...); err != nil {
 		return nil, err
 	}
+	if a.Kind == domain.KindCrossOrgParticipation {
+		if err := s.checkReceivingOwner(ctx, sub, a, p.Origin.InitiatorID); err != nil {
+			return nil, err
+		}
+	}
 	if projectVersion != 0 && p.Version != projectVersion {
 		return nil, versionMismatch("project", p.Version, projectVersion)
 	}
@@ -340,6 +352,38 @@ func (s *Service) decide(ctx context.Context, sub identity.Subject, a *domain.Ap
 		}
 	}
 	return a, s.Repo.Save(ctx, a, before)
+}
+
+// checkReceivingOwner (SEC-9, ADR-0020) lets only the active owner of the joining department's organization decide a
+// participation.cross_org approval, checked at every decision so pending requests are covered. The owner may not be
+// the requester or the initiator (409, the approval could never be decided). The read takes no lock; a is locked.
+func (s *Service) checkReceivingOwner(ctx context.Context, sub identity.Subject, a *domain.Approval, initiator kernel.ExternalRef) error {
+	org := refOf(a.Payload["organization_id"])
+	owner, ok, err := s.Owners.ActiveOwnerID(ctx, org)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return kernel.Errf(kernel.CodeForbidden, "organization %s has no owner, so this join cannot be decided", org)
+	}
+	if owner == a.RequestedBy || owner == initiator {
+		return kernel.Errf(kernel.CodeConflict, "the owner of organization %s requested or initiated this join and cannot decide it", org)
+	}
+	if owner != sub.UserID {
+		return kernel.Errf(kernel.CodeForbidden, "only the owner of organization %s may decide this join", org)
+	}
+	return nil
+}
+
+// refOf reads an ID from a payload value: typed in memory, a plain string once stored.
+func refOf(v any) kernel.ExternalRef {
+	switch x := v.(type) {
+	case kernel.ExternalRef:
+		return x
+	case string:
+		return kernel.ExternalRef(x)
+	}
+	return ""
 }
 
 // Cancel withdraws a pending approval; only its requester may. version is the approval version the caller based

@@ -136,7 +136,7 @@ Residual is the risk with today's controls.
 
 | ID | Threat | Existing control | Residual | Recommended control |
 |---|---|---|---|---|
-| T-30 | Another organization's department joins with no say from that organization | Approval required (ADR-0012); decider not organization-scoped [V] | Medium | Receiving organization's owner decides (SEC-9). |
+| T-30 | Another organization's department joins with no say from that organization | Approval required (ADR-0012); decider not organization-scoped [V] | Medium | Receiving organization's owner decides: implemented, SEC-9 (ADR-0020). |
 | T-31 | Enumeration of people and email with a 2-character directory query | `q` ≥ 2 [V `handlers.go`]; all matches fetched before the limit [V `talaan.go`] | Medium | Minimum 3 characters, size limit, drop `mail`, rate limit, audit (SEC-18). Done: 3 characters, 20 results, no `mail` fetched or matched, searches logged by actor and length. Residual: the Talaan search has no size parameter, so all matches are fetched before the cap. |
 | T-32 | External subjects list all organizations and departments | No subject filter [V `handlers.go`] | Low | Restrict (SEC-18). Done: non-internal callers see their own organization and its departments only. |
 | T-33 | Talaan Basic-auth password over plaintext if the URL is `http://` | Presence check only [V `config/config.go`] | Medium if http is used [A] | Require `https://` (SEC-17). |

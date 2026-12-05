@@ -80,7 +80,9 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 	az := &authz.Authorizer{Members: memRepo, Catalog: catalog, Clock: clock}
 	projRepo := &ppg.Repository{DB: db, Clock: clock}
 	govRepo := &gpg.Repository{DB: db}
-	gov := &gapp.Service{UoW: db, Repo: govRepo, Policies: govRepo, Audit: db, Clock: clock, Authz: az}
+	owners := &oapp.Service{UoW: db, Store: &orgpg.Owners{DB: db}, Directory: dir, Audit: db, Clock: clock}
+	ownerIDs := ownerUserID{owners: owners}
+	gov := &gapp.Service{UoW: db, Repo: govRepo, Policies: govRepo, Audit: db, Clock: clock, Authz: az, Owners: ownerIDs}
 	partRepo := &ptpg.Repository{DB: db}
 	rms := &rmsapp.Service{UoW: db, Repo: &rmspg.Repository{DB: db}, Projects: projRepo, Authz: az, Clock: clock}
 	projects := &papp.Service{UoW: db, Repo: projRepo, Events: db, Codes: &ppg.Codes{DB: db}, Directory: dir,
@@ -93,12 +95,11 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 		Approvals: govRepo, Authz: az, Clock: clock, Alarm: sharingalarm.Logger{Log: slog.Default()}}
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, RoleWrites: catalog, Audit: db,
 		Directory: dir, Authz: az, Approvals: gov, Clock: clock, Revalidator: sharing}
-	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
+	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Owners: ownerIDs, Clock: clock}
 	// The RMS port stays nil (requests answer 503) until ConnectRMS is called.
 	gov.Projects = projectFacts{repo: projRepo}
 	fin := &fapp.Service{UoW: db, Repo: &fpg.Repository{DB: db}, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
 	gov.Executors = map[string]gapp.Executor{"project": projects, "membership": members, "participation": depts, "finance": fin}
-	owners := &oapp.Service{UoW: db, Store: &orgpg.Owners{DB: db}, Directory: dir, Audit: db, Clock: clock}
 	return &App{DB: db, Directory: dir, Projects: projects, Members: members, Department: depts, Finance: fin, Governance: gov,
 		RMS: rms, Sharing: sharing, Owners: owners, Catalog: catalog, GovRepo: govRepo, ProjRepo: projRepo, Clock: clock}
 }
@@ -134,6 +135,16 @@ func RMSPort(cfg config.Config) (rmsapp.Port, error) {
 func (a *App) ConnectRMS(p rmsapp.Port) { a.RMS.Port = p }
 
 // projectFacts adapts the project repository to governance's port.
+// ownerUserID adapts the organization owners to the owner ports of governance and participation (SEC-9).
+type ownerUserID struct {
+	owners *oapp.Service
+}
+
+func (o ownerUserID) ActiveOwnerID(ctx context.Context, orgID kernel.ExternalRef) (kernel.ExternalRef, bool, error) {
+	owner, ok, err := o.owners.ActiveOwner(ctx, orgID)
+	return owner.UserID, ok, err
+}
+
 type projectFacts struct {
 	repo *ppg.Repository
 }

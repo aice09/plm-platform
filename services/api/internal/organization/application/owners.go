@@ -1,5 +1,5 @@
-// Package application holds the organization owner use cases (ADR-0020, step 1). Owners are recorded
-// and audited here; nothing enforces them yet.
+// Package application holds the organization owner use cases (ADR-0020). Owners are recorded and audited
+// here; the participation and governance services read the active owner to enforce SEC-9.
 package application
 
 import (
@@ -100,7 +100,7 @@ func (s *Service) Clear(ctx context.Context, sub identity.Subject, orgID kernel.
 
 // ActiveOwner returns the owner of an organization when that owner still counts: the organization
 // exists and is active, and the owner's account is active and belongs to it. Otherwise ok is false
-// (no owner). Nothing calls this yet except tests; SEC-9 will. It takes no row lock.
+// (no owner). Used by the SEC-9 checks; it takes no row lock.
 func (s *Service) ActiveOwner(ctx context.Context, orgID kernel.ExternalRef) (o Owner, ok bool, err error) {
 	o, err = s.Store.Get(ctx, orgID)
 	if kernel.CodeOf(err) == kernel.CodeNotFound {

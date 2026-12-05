@@ -9,7 +9,7 @@ import (
 )
 
 // ADR-0020 step 1: administrators record an owner per organization. Every change is audited with its
-// before and after state. Nothing enforces an owner yet, so no other endpoint changes.
+// before and after state. The owner decides cross-organization joins (SEC-9, sec9_owner_decides_test.go).
 
 func TestOrgOwnerAdministration(t *testing.T) {
 	e := setup(t)
