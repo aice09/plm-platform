@@ -45,8 +45,7 @@ type Config struct {
 	RateLimitBurst     int
 
 	// SharingMissingThreshold is the share of directory reads that may come back missing in one revalidation run
-	// before the SHR-9 breaker stops revocations (PLM_SHARING_MISSING_THRESHOLD, default 0.2). Parsed here; the
-	// composition root does not pass it on yet, so the service uses its default.
+	// before the SHR-9 breaker stops revocations (PLM_SHARING_MISSING_THRESHOLD, default 0.2).
 	SharingMissingThreshold float64
 }
 
