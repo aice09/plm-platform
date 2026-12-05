@@ -191,12 +191,12 @@ func (s *Service) checkPresence(ctx context.Context, projectID kernel.ID, ids []
 		if err != nil {
 			return err
 		}
+		if !isExternal(ms, grantee, found) {
+			continue // only external grants can be revoked, so internal reads would only dilute the ratio
+		}
 		total++
 		if !found {
 			missing++
-		}
-		if !isExternal(ms, grantee, found) {
-			continue
 		}
 		_, sponsorFound, err := s.sponsorUser(ctx, ms)
 		if err != nil {

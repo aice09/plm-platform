@@ -40,6 +40,7 @@ func TestBreakerThresholdBoundaries(t *testing.T) {
 	cases := []struct {
 		name        string
 		externals   int
+		internals   int      // internal members of the project; they can't be revoked, so they must not dilute the share
 		remove      []string // directory entries removed before the run (grantees are "ext1".., sponsor is "bob")
 		threshold   float64  // 0 leaves the service on its default
 		wantHalted  bool
@@ -53,11 +54,18 @@ func TestBreakerThresholdBoundaries(t *testing.T) {
 		{name: "missing sponsors count toward the share", externals: 2, remove: []string{"bob"},
 			threshold: 0.5, wantHalted: true},
 		{name: "the default threshold is 0.2", externals: 2, remove: []string{"ext1", "ext2"}, wantHalted: true},
+		{name: "internal members do not dilute the share", externals: 2, internals: 8, remove: []string{"ext1", "ext2"},
+			wantHalted: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := setup(t)
 			id := newProject(e, e.token("alice", nil))
+			for i := 1; i <= tc.internals; i++ {
+				name := fmt.Sprintf("int%d", i)
+				addDirectoryUser(e, name, "INTERNAL")
+				seedOwner(e, id, name)
+			}
 			var grants []string
 			for i := 1; i <= tc.externals; i++ {
 				name := fmt.Sprintf("ext%d", i)

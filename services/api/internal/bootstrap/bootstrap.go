@@ -86,7 +86,7 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 		Clock: clock, CodePrefix: codePrefix, Journal: db, LineageRepo: &ppg.Lineage{DB: db},
 		Closure: closureFacts{members: memRepo, rms: rms, rmsRepo: rms.Repo, gov: govRepo}}
 	// Data Sharing revalidates external grants; the port stays nil (no notices are sent) until ConnectDataSharing.
-	// The SHR-9 breaker uses the default threshold here; the configured value is not passed in yet (see config).
+	// main.go sets the SHR-9 breaker threshold from PLM_SHARING_MISSING_THRESHOLD.
 	sharing := &sharingapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, Directory: dir,
 		Approvals: govRepo, Authz: az, Clock: clock, Alarm: sharingalarm.Logger{Log: slog.Default()}}
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, RoleWrites: catalog, Audit: db,
