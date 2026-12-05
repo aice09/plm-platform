@@ -562,8 +562,8 @@ func (h *Handlers) historyAt(w http.ResponseWriter, r *http.Request, sub identit
 }
 
 func (h *Handlers) integrity(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
-	if !sub.HasRole(identity.RoleAuditor) && !sub.HasRole(identity.RolePlatformAdmin) {
-		return kernel.Errf(kernel.CodeForbidden, "integrity checks are for auditors")
+	if !sub.Active || (!sub.HasRole(identity.RoleAuditor) && !sub.HasRole(identity.RolePlatformAdmin)) {
+		return kernel.Errf(kernel.CodeForbidden, "integrity checks are for active auditors and administrators")
 	}
 	id, err := h.projectID(r, sub)
 	if err != nil {
