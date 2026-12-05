@@ -164,7 +164,11 @@ export type ApprovalKind =
   | "project.unfreeze"
   | "membership.external_access"
   | "finance.budget_change"
-  | "finance.cost_allocation";
+  | "finance.cost_allocation"
+  | "participation.cross_org"
+  | "project.split"
+  | "project.merge"
+  | "project.spin_off";
 
 export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXECUTED";
 
@@ -302,6 +306,78 @@ export interface CostAllocation {
   approval_ref: ID;
   set_by: ExternalRef;
   reason: string;
+}
+
+/** GET /v1/projects/{ref}/closure-checklist. Evaluated on read; nothing is stored. */
+export type ChecklistStatus = "pass" | "fail" | "not_checked" | "manual";
+
+export type ChecklistKey =
+  | "deliverables"
+  | "commitments"
+  | "resources"
+  | "access_and_grants"
+  | "pending_approvals"
+  | "retention_legal_hold"
+  | "backup_snapshot"
+  | "contractual_obligations";
+
+export interface ChecklistItem {
+  key: ChecklistKey;
+  source: string;
+  blocking: boolean;
+  status: ChecklistStatus;
+  reason: string;
+}
+
+export interface ClosureChecklist {
+  project_id: ID;
+  code: string;
+  status: ProjectStatus;
+  closable: boolean;
+  blocking: string[] | null;
+  items: ChecklistItem[] | null;
+}
+
+export type LineageRelation = "SPLIT_FROM" | "MERGED_INTO" | "SPUN_OFF_FROM";
+
+export interface LineageNode {
+  id: ID;
+  code: string;
+  name: string;
+  /** Project status as a string; not guaranteed to be a known ProjectStatus. */
+  status: string;
+  direction: "root" | "ancestor" | "descendant";
+  depth: number;
+}
+
+/** ancestor_id is the source, predecessor or parent; descendant_id is the child or survivor. */
+export interface LineageLink {
+  relation: LineageRelation;
+  ancestor_id: ID;
+  descendant_id: ID;
+  approval_id: ID;
+  recorded_at: string;
+}
+
+/** GET /v1/projects/{ref}/lineage. */
+export interface LineageGraph {
+  project_id: ID;
+  depth: number;
+  nodes: LineageNode[] | null;
+  links: LineageLink[] | null;
+}
+
+export interface ApprovalStep {
+  role: string;
+  quorum: number;
+}
+
+/** GET /v1/admin/approval-policies (one per approval kind). */
+export interface PolicyView {
+  kind: ApprovalKind;
+  steps: ApprovalStep[] | null;
+  /** True when no policy is stored and the single-step default applies. */
+  default: boolean;
 }
 
 export interface ApiErrorBody {

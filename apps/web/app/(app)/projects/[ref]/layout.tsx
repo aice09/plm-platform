@@ -33,6 +33,7 @@ export default async function ProjectLayout({
   const tabs: TabItem[] = [{ href: `/projects/${ref}`, label: "Overview" }];
   if (perms.has("members.read")) tabs.push({ href: `/projects/${ref}/members`, label: "Members" });
   if (perms.has("history.read")) tabs.push({ href: `/projects/${ref}/history`, label: "History" });
+  tabs.push({ href: `/projects/${ref}/lineage`, label: "Lineage" });
   if (perms.has("governance.request") || perms.has("project.lifecycle")) {
     tabs.push({ href: `/projects/${ref}/governance`, label: "Governance" });
   }

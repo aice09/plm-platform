@@ -4,13 +4,16 @@ import { plm } from "@/lib/api/server";
 import type {
   Approval,
   BudgetView,
+  ClosureChecklist,
   CostAllocation,
   Department,
   DirectoryUser,
+  LineageGraph,
   Me,
   Membership,
   Organization,
   Page,
+  PolicyView,
   ProjectState,
   ProjectView,
   Role,
@@ -54,6 +57,15 @@ export const listCostAllocations = async (ref: string, at?: string): Promise<Cos
       query: { at },
     })).items,
   );
+
+export const getClosureChecklist = (ref: string) =>
+  plm<ClosureChecklist>(`/v1/projects/${encodeURIComponent(ref)}/closure-checklist`);
+
+export const getProjectLineage = (ref: string, depth: number) =>
+  plm<LineageGraph>(`/v1/projects/${encodeURIComponent(ref)}/lineage`, { query: { depth } });
+
+export const listApprovalPolicies = async (): Promise<PolicyView[]> =>
+  orEmpty((await plm<{ items: PolicyView[] | null }>("/v1/admin/approval-policies")).items);
 
 export const getRoles = async (): Promise<Role[]> => {
   // The API returns a map keyed by role key.

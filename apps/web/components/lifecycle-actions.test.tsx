@@ -88,4 +88,45 @@ describe("LifecycleActions", () => {
     expect(mocked.change).toHaveBeenCalledWith("p1", "project.close", {}, "Delivered");
     expect(mocked.lifecycle).not.toHaveBeenCalled();
   });
+
+  it("explains which blocking items refuse a close request, in the card and the close dialog", async () => {
+    const user = userEvent.setup();
+    const failing = [
+      { key: "resources" as const, source: "rms", blocking: true, status: "fail" as const, reason: "2 allocated resources" },
+    ];
+    render(
+      <LifecycleActions
+        projectRef="p1"
+        version={3}
+        allowedActions={["close"]}
+        unavailable={[]}
+        closure={{ closable: false, failing }}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Why a close request is refused" })).toBeInTheDocument();
+    expect(screen.getByText("2 allocated resources")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Request: Close" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Refused for now: Resources.");
+  });
+
+  it("shows no refusal section when the checklist passes or close is not allowed", () => {
+    const { unmount } = render(
+      <LifecycleActions projectRef="p1" version={3} allowedActions={["close"]} unavailable={[]} closure={{ closable: true, failing: [] }} />,
+    );
+    expect(screen.queryByRole("heading", { name: "Why a close request is refused" })).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <LifecycleActions
+        projectRef="p1"
+        version={3}
+        allowedActions={["hold"]}
+        unavailable={[]}
+        closure={{ closable: false, failing: [{ key: "resources", source: "rms", blocking: true, status: "fail", reason: "x" }] }}
+      />,
+    );
+    expect(screen.queryByRole("heading", { name: "Why a close request is refused" })).not.toBeInTheDocument();
+  });
 });

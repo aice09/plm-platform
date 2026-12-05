@@ -3,9 +3,12 @@ import { LifecycleActions } from "@/components/lifecycle-actions";
 import { ErrorState } from "@/components/error-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BudgetSection } from "@/components/budget-section";
+import { ClosureChecklistView } from "@/components/closure-checklist";
 import { CostAllocationSection } from "@/components/cost-allocation-section";
 import { explainUnavailable } from "@/lib/domain/availability";
+import { blockingFailures } from "@/lib/domain/closure";
 import {
+  getClosureChecklist,
   getProject,
   getProjectBudget,
   listCostAllocations,
@@ -48,7 +51,9 @@ export default async function ProjectOverviewPage({
   const p: ProjectView = view.data;
   const perms = new Set(orEmpty(p.permissions));
 
-  const [orgs, depts, finance] = await Promise.all([
+  // The checklist needs governance.request (who can ask for a close); others get 403, so they are not asked.
+  const canRequestClose = perms.has("governance.request");
+  const [orgs, depts, finance, closure] = await Promise.all([
     load(listOrganizations),
     load(() => listDepartments(p.owner_organization_id)),
     perms.has("finance.read")
@@ -58,6 +63,7 @@ export default async function ProjectOverviewPage({
           load(() => listPendingFinanceApprovals(ref)),
         ])
       : Promise.resolve(null),
+    canRequestClose ? load(() => getClosureChecklist(ref)) : Promise.resolve(null),
   ]);
   const orgName = (id: string) => (orgs.ok ? orgs.data.find((o) => o.id === id)?.name : undefined) ?? id;
   const deptName = (id: string) =>
@@ -89,6 +95,25 @@ export default async function ProjectOverviewPage({
               <Field label="Closed">{formatDateTime(p.closed_at)}</Field>
               <Field label="Governance">{p.governance_frozen ? `Frozen: ${orDash(p.freeze_reason)}` : "Open"}</Field>
             </dl>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Closure checklist</CardTitle>
+            <CardDescription>
+              Evaluated now from the project&apos;s current facts; nothing is stored. A blocking item that fails refuses a
+              close request.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {closure === null ? (
+              <p className="text-sm text-muted-foreground">Your role on this project does not include close requests.</p>
+            ) : closure.ok ? (
+              <ClosureChecklistView checklist={closure.data} />
+            ) : (
+              <ErrorState error={closure.error} />
+            )}
           </CardContent>
         </Card>
 
@@ -190,6 +215,7 @@ export default async function ProjectOverviewPage({
             version={p.version}
             allowedActions={orEmpty(p.allowed_actions)}
             unavailable={unavailable}
+            closure={closure?.ok ? { closable: closure.data.closable, failing: blockingFailures(closure.data) } : undefined}
           />
         </CardContent>
       </Card>
