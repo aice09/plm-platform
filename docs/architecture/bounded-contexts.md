@@ -13,7 +13,7 @@ The specification (section 30.1) lists ten core contexts. The table shows how ea
 | Governance and approvals | `internal/governance` | Partially implemented | Approval requests and decisions, executors, separation of duties. Single decision step per kind |
 | Project finance and cost allocation | `internal/finance` | Partially implemented | Budgets with original and revised versions and governed changes; effective-dated cost allocations. Actuals, commitments and forecasts are not implemented (FIN-3). See [finance](finance.md) |
 | Project transfer | none (domain method only) | Not implemented yet | `Project.TransferOwnership` exists but nothing calls it. see BACKLOG |
-| Project lineage | none | Not implemented yet | see BACKLOG |
+| Project lineage | `internal/project` (`lineage.go`, `project_lineage`) | Partially implemented | Split, merge and spin-off through governed change requests (ADR-0019); lineage graph read. Members, budgets and resources are not moved. See [Lineage](../workflows/lineage.md) |
 | Resource request coordination | none | Not implemented yet | see BACKLOG |
 | External collaboration and sharing coordination | `internal/membership` (external collaborator memberships) | Partially implemented | Sponsor, expiry and approval are enforced. No sharing agreements or grants |
 

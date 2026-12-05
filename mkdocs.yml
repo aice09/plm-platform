@@ -53,6 +53,7 @@ nav:
       - Budget change: workflows/budget-change.md
       - External collaboration: workflows/external-collaboration.md
       - Closure and reopening: workflows/closure-and-reopening.md
+      - Lineage: workflows/lineage.md
   - API:
       - Overview: api/overview.md
       - OpenAPI contract: api/openapi.md

@@ -907,6 +907,36 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+  /v1/projects/{ref}/lineage:
+    parameters:
+      - $ref: '#/components/parameters/ProjectRef'
+    get:
+      tags: [Projects]
+      operationId: getProjectLineage
+      summary: The lineage graph (spec 12) around a project, its ancestors and descendants up to depth steps. The walk stops at a visited project, so a cycle cannot loop it. Requires that the caller can read the project; other projects the caller cannot read are left out of the graph. The lineage is append-only; it is changed only by approved split, merge and spin-off requests.
+      parameters:
+        - name: depth
+          in: query
+          required: false
+          description: Steps to walk in each direction. Default 3, at most 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The graph.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LineageGraph'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
   /v1/projects/{ref}/history:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -2127,9 +2157,12 @@ components:
             - project.primary_department
             - project.classification
             - project.unfreeze
+            - project.split
+            - project.merge
+            - project.spin_off
         payload:
           type: object
-          description: Kind-specific data, such as department_id or classification.
+          description: Kind-specific data, such as department_id or classification. A split or spin-off names its child projects in child_ids (a spin-off exactly one, a split two or more); a merge names its predecessors in predecessor_ids. The project in the path is the source (split, spin-off parent) or the survivor (merge). Every named project must be new (DRAFT, no lineage) for a child, or ACTIVE, ON_HOLD or SUSPENDED otherwise.
         reason:
           type: string
           minLength: 1
@@ -2791,6 +2824,65 @@ components:
         - participation.cross_org
         - finance.budget_change
         - finance.cost_allocation
+        - project.split
+        - project.merge
+        - project.spin_off
+    LineageLink:
+      type: object
+      required: [relation, ancestor_id, descendant_id, approval_id, recorded_at]
+      properties:
+        relation:
+          type: string
+          enum: [SPLIT_FROM, MERGED_INTO, SPUN_OFF_FROM]
+        ancestor_id:
+          type: string
+          format: uuid
+          description: The source, predecessor or parent.
+        descendant_id:
+          type: string
+          format: uuid
+          description: The child or survivor.
+        approval_id:
+          type: string
+          format: uuid
+        recorded_at:
+          type: string
+          format: date-time
+    LineageGraph:
+      type: object
+      required: [project_id, depth, nodes, links]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        depth:
+          type: integer
+          description: The steps walked in each direction (default 3, at most 10).
+        nodes:
+          type: array
+          description: The root and every project the caller may read within depth steps. Unreadable projects and their links are left out.
+          items:
+            type: object
+            required: [id, code, name, status, direction, depth]
+            properties:
+              id:
+                type: string
+                format: uuid
+              code:
+                type: string
+              name:
+                type: string
+              status:
+                type: string
+              direction:
+                type: string
+                enum: [root, ancestor, descendant]
+              depth:
+                type: integer
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineageLink'
     ApprovalStatus:
       type: string
       enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXECUTED]

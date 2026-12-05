@@ -19,7 +19,7 @@ PLM provides one trusted record for each project: its identity, provenance, curr
 | Resources | Not implemented yet | No RMS integration. see BACKLOG |
 | Governance | Partially implemented | Proposal approvals, change requests, responsibility handover, governance freeze. Transfer requests are not implemented. |
 | Audit and history | Implemented | Journal per project, event lookup, point-in-time state, integrity check. Export is not implemented. |
-| Project lineage | Not implemented yet | No relationship model or endpoints. see BACKLOG |
+| Project lineage | Partially implemented | Split, merge and spin-off as governed change requests, an append-only lineage record, and `GET /v1/projects/{ref}/lineage`. Members, budgets, resources and grants are not moved. see BACKLOG |
 | Administration | Partially implemented | Role catalog is read-only through the API. Policy administration is not implemented. |
 
 ## Functional requirements the code satisfies today
@@ -36,7 +36,7 @@ PLM provides one trusted record for each project: its identity, provenance, curr
 - Transfer of ownership through a governed, multi-step workflow with resource disposition (spec sections 11.2 to 11.7). The domain can record an ownership change, but no workflow calls it. see BACKLOG
 - Budgets, cost allocations and budget change requests (spec section 9). see BACKLOG
 - Resource requests and RMS reconciliation (spec sections 10 and 18.3). see BACKLOG
-- Split, merge and spin-off (spec section 12). see BACKLOG
+- Moving members, budgets, resources, grants and obligations in a split or merge (spec section 12 gives no rule), and whether the closure checklist applies to them. see BACKLOG LIN-2 and LIN-3
 - Correction and reversal events (spec section 14.3). The schema has a `correction_of` column, but no code writes it. see BACKLOG
 - Multi-step approval policies per change type (spec section 11.6). Each approval kind currently needs one decision by a `plm-approver`. The code comment in the approval service refers to this as GOV-2. see BACKLOG
 - A real Data Sharing adapter, and revalidation of agreements and classification. External grant revalidation and the Data Sharing port exist (SHR-1). Spec sections 4.4, 11.5 and 18.4. see BACKLOG SHR-2 and SHR-4

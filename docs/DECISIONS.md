@@ -23,6 +23,7 @@ records are never rewritten. A superseding record links back.
 | [0015](#adr-0015-approval-matrix-ordered-steps-with-quorum) | Approval matrix (ordered steps with quorum) | Accepted |
 | [0016](#adr-0016-resource-requests-through-a-port-a-dispatched-request-queue-and-a-projection) | Resource requests through a port, a dispatched request queue and a projection | Accepted |
 | [0017](#adr-0017-governance-catalogs-and-administrative-audit) | Governance catalogs and administrative audit | Proposed (GOV-4 taxonomy pending) |
+| [0019](#adr-0019-project-lineage-governed-split-merge-and-spin-off) | Project lineage: governed split, merge and spin-off | Accepted (owner questions open, BACKLOG LIN-2 to LIN-6) |
 
 ---
 
@@ -506,3 +507,68 @@ question in the backlog.
 - **A6.** Agreements and classification are not revalidated; PLM stores no agreement reference (SHR-4).
 - **A7.** The notice payload and the Data Sharing authentication are placeholders until the contract is agreed
   (SHR-2).
+
+## ADR-0019: Project lineage: governed split, merge and spin-off
+
+**Context.** Spec section 12 requires split, merge and spin-off relationships. A split creates new project records and
+marks the original `SPLIT` or another appropriate state. A merge links predecessors to a survivor. Predecessor identity
+and history are never erased. The spec does not say which members, budgets, resources or grants move, nor whether the
+closure checklist (section 13) applies. The lifecycle already has the `SPLIT` and `MERGED` states, marked only by the
+lineage workflow (`docs/product/lifecycle.md`).
+
+**Decision.**
+
+- Three approval kinds, `project.split`, `project.merge` and `project.spin_off`, use the GOV-2 policy like every other
+  kind. The change request is made on the anchor project: the source for a split or spin-off, the survivor for a merge.
+  Its payload names the other projects in `child_ids` (split, spin-off) or `predecessor_ids` (merge). The approval
+  records every involved project in `project_ids`.
+- The children of a split or spin-off must already exist as new projects (DRAFT, no lineage). Normal initiation creates
+  them, so each keeps its own provenance. The approval execution never creates projects.
+- Outcome of an approved change: a split marks the source `SPLIT`; a merge marks each predecessor `MERGED`; the survivor
+  stays live. A spin-off leaves its parent live, because the spec gives the parent no state.
+- Links are stored in `project_lineage` (append-only, migration 0010). Each link has a relation (`SPLIT_FROM`,
+  `MERGED_INTO`, `SPUN_OFF_FROM`), an ancestor (source, predecessor or parent) and a descendant (child or survivor).
+  Every involved project journals `lineage_recorded` with the links that touch it.
+- The request validates the rules and writes nothing except the approval. The approval execution checks the rules
+  again, in the decision's transaction.
+- Lock order (LIN-9). Every path locks in one global order: project rows first, in ascending id order, then advisory
+  locks, in ascending id order. A lineage request (`requestLineage`) locks the anchor and every involved row in id
+  order inside its unit of work, then `governance.Open` takes a transaction-scoped advisory lock per involved project
+  before its pending checks. A decision (`Decide`) reads, and so row-locks, the involved projects in id order and takes
+  no advisory lock: overlapping changes are still refused by `Open`'s pending checks, and a decision in flight keeps its
+  approval `PENDING` until it commits. Single-project callers of `Open` lock their own row first, as before. Two
+  overlapping changes that share a project serialize: one opens, the other is refused with `409`. Tests: overlapping
+  requests, the row/advisory inversion of review (`TestLineageRowAndAdvisoryLocksDoNotInvert`, which deadlocked before
+  the fix), and row-order tests for the request and the decision. Reverting either sort, or adding the old advisory
+  lock to `Decide`, is caught by mutation check.
+- Rules: each source, survivor and predecessor is ACTIVE, ON_HOLD or SUSPENDED. Each child is a new DRAFT project with
+  no lineage. A merge may not make a project its own ancestor. A change involves at most 20 projects. The requester needs
+  `governance.request` and read access on every involved project. The decider needs the step's role, must not be the
+  requester, and must not be the initiator of any involved project (SoD). No involved project may have another pending
+  approval, and no lineage change may start while another one involves the same project.
+- Closure facts (LIN-3). A split or merge refuses to end a project (the split source, the merge predecessors) while it
+  has blocking closure facts: external grants not ended, open or allocated RMS resources, or other pending approvals
+  (not counting this one). The refusal is `409`, the request is refused, and the approval stays `PENDING` if the check
+  fails at execution. A spin-off leaves its parent live and is not refused for these facts. The full closure checklist
+  (spec 13.1) is still an owner question. Members, budgets, resources and grants are not moved (LIN-2 to LIN-5).
+- `GET /v1/projects/{ref}/lineage?depth=` walks ancestors and descendants breadth-first, with a default depth of 3 and a
+  maximum of 10. Each direction has its own visited set. Projects the caller cannot read are left out with their links.
+
+**Alternatives.** Creating children inside the execution: rejected. The decider would be the initiator of record, or the
+requester would be recorded without creating the project, and the children would skip the normal initiation rules. A
+separate lineage bounded context with its own executor: deferred. The change is a project-aggregate concern and the
+executor routing by prefix already reaches the project service; revisit when lineage grows. Links as columns on the
+project row: rejected. A merge has many predecessors, and the links must be append-only.
+
+**Consequences.** Until the owner answers LIN-2 to LIN-5, a spin-off parent with active external grants or open resource
+requests stays live with those still attached. A split or merge is refused while its ending projects carry blocking
+closure facts (LIN-3). Lineage approvals are visible only to a reader of every involved project, and the refusal for
+another change on an involved project names neither the approval nor a hidden project id (LIN-6, closed). Locks follow the
+global order of the lock-order bullet above (rows in id order, then advisory locks in id order), and the tests cover
+it (LIN-9). The children of a split are not activated by the split: each goes through its own approval.
+
+**Behaviour change outside lineage.** While a lineage change involving a project is pending, `governance.Open` refuses
+every other approval kind on that project with `409` (for example `membership.external_access`,
+`participation.cross_org`, finance change requests, and the `project.approval` that `submit` opens). This is deliberate:
+a split or merge ends the source's life, so another change on it could not be applied after the decision. The
+membership and participation code is unchanged, but its flows see this refusal.

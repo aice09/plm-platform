@@ -121,6 +121,48 @@ func (r *Repository) PendingFor(ctx context.Context, projectID kernel.ID, kind d
 	return scan(rows)
 }
 
+// LockProjects takes a transaction-scoped advisory lock per project, in the order given. The governance service
+// passes ids sorted, and every change that involves a project takes the lock before its pending checks (LIN-9).
+func (r *Repository) LockProjects(ctx context.Context, ids []kernel.ID) error {
+	for _, id := range ids {
+		if _, err := r.DB.Q(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "project_change:"+id.String()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PendingInvolving finds an open approval whose project is one of ids, or that lists one of them as involved.
+func (r *Repository) PendingInvolving(ctx context.Context, ids []kernel.ID) (*domain.Approval, error) {
+	return r.pendingWhere(ctx, `(project_id::text = ANY($1) OR payload->'project_ids' ?| $1)`, idTexts(ids))
+}
+
+// PendingLineageOn finds an open lineage approval that lists the project as involved.
+func (r *Repository) PendingLineageOn(ctx context.Context, id kernel.ID) (*domain.Approval, error) {
+	return r.pendingWhere(ctx, `kind IN ('project.split','project.merge','project.spin_off') AND payload->'project_ids' ?| $1`,
+		idTexts([]kernel.ID{id}))
+}
+
+func idTexts(ids []kernel.ID) []string {
+	s := make([]string, 0, len(ids))
+	for _, id := range ids {
+		s = append(s, id.String())
+	}
+	return s
+}
+
+func (r *Repository) pendingWhere(ctx context.Context, cond string, arg any) (*domain.Approval, error) {
+	rows, err := r.DB.Q(ctx).Query(ctx, `SELECT `+cols+` FROM approvals WHERE status='PENDING' AND `+cond+` LIMIT 1`, arg)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return nil, rows.Err()
+	}
+	return scan(rows)
+}
+
 // List pages by requested_at, id (keyset; cursor = id of the last row). Decisions are not loaded.
 func (r *Repository) List(ctx context.Context, f application.ListFilter) (kernel.Page[domain.Approval], error) {
 	args := []any{f.Limit + 1}
