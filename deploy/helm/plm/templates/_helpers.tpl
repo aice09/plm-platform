@@ -114,7 +114,8 @@ capabilities:
 {{- end }}
 {{- end -}}
 
-{{/* CA volumes + mounts: Talaan (talaan.caConfigMap) and the OTLP collector (otel.caConfigMap), each only when set. */}}
+{{/* CA volumes + mounts: Talaan (talaan.caConfigMap), the OTLP collector (otel.caConfigMap) and the OIDC issuer
+(oidc.caConfigMap), each only when set. */}}
 {{- define "plm.caVolumeMount" -}}
 {{- if include "plm.talaanCAEnabled" . }}
 - name: talaan-ca
@@ -125,6 +126,26 @@ capabilities:
 - name: otel-ca
   mountPath: /etc/plm/otel
   readOnly: true
+{{- end }}
+{{- include "plm.oidcCAVolumeMount" . }}
+{{- end -}}
+
+{{- define "plm.oidcCAVolumeMount" -}}
+{{- if .Values.oidc.caConfigMap }}
+- name: oidc-ca
+  mountPath: /etc/plm/oidc
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{- define "plm.oidcCAVolume" -}}
+{{- with .Values.oidc.caConfigMap }}
+- name: oidc-ca
+  configMap:
+    name: {{ . | quote }}
+    items:
+      - key: ca.crt
+        path: ca.crt
 {{- end }}
 {{- end -}}
 
@@ -145,6 +166,7 @@ capabilities:
       - key: ca.crt
         path: ca.crt
 {{- end }}
+{{- include "plm.oidcCAVolume" . }}
 {{- end -}}
 
 {{/* Scheduling fields for a component. Usage: include "plm.scheduling" .Values.api */}}
