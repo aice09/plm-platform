@@ -98,6 +98,14 @@ spec:
           annotations:
             summary: PLM worker is down or not scraped
             description: Outbox delivery and reconciliation are not running.
+        - alert: PLMDirectorySyncStale
+          expr: time() - max(plm_directory_sync_last_success_timestamp_seconds{namespace="{{ $ns }}"}) > {{ mul 3 (mul 60 (trimSuffix "m" .Values.worker.directorySyncInterval | int)) }}
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: PLM directory sync is stale
+            description: The last successful directory sync is older than three sync intervals. A stale directory keeps a deactivated user's access until the next sync (T-56).
     {{- end }}
     - name: plm.outbox
       rules:

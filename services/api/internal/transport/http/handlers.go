@@ -34,19 +34,20 @@ type ChainVerifier interface {
 type HealthCheck func(ctx context.Context) error
 
 type Handlers struct {
-	Projects    *papp.Service
-	Members     *mapp.Service
-	Department  *ptapp.Service
-	Finance     *fapp.Service
-	Governance  *gapp.Service
-	RMS         *rmsapp.Service
-	Owners      *oapp.Service
-	Ops         *opsapp.Service
-	Directory   organization.Directory
-	Chain       ChainVerifier
-	Integration map[string]HealthCheck
-	Cursors     *CursorCodec
-	Log         *slog.Logger
+	Projects      *papp.Service
+	Members       *mapp.Service
+	Department    *ptapp.Service
+	Finance       *fapp.Service
+	Governance    *gapp.Service
+	RMS           *rmsapp.Service
+	Owners        *oapp.Service
+	Ops           *opsapp.Service
+	DirectorySync *oapp.SyncService
+	Directory     organization.Directory
+	Chain         ChainVerifier
+	Integration   map[string]HealthCheck
+	Cursors       *CursorCodec
+	Log           *slog.Logger
 }
 
 func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFunc) {
@@ -107,6 +108,8 @@ func (h *Handlers) routes(mux *http.ServeMux, a func(handlerFunc) http.HandlerFu
 	mux.HandleFunc("GET /v1/directory/users", a(h.users))
 	mux.HandleFunc("GET /v1/directory/users/{id}", a(h.user))
 	mux.HandleFunc("GET /v1/admin/operations", a(h.operations))
+	mux.HandleFunc("POST /v1/admin/directory/sync", a(h.requestDirectorySync))
+	mux.HandleFunc("GET /v1/admin/directory/sync-runs", a(h.directorySyncRuns))
 	mux.HandleFunc("GET /v1/integrations/health", a(h.integrationHealth))
 }
 
@@ -735,13 +738,14 @@ func (h *Handlers) users(w http.ResponseWriter, r *http.Request, sub identity.Su
 	if utf8.RuneCountInString(q) < 3 {
 		return kernel.Errf(kernel.CodeValidation, "q needs at least 3 characters")
 	}
-	u, err := h.Directory.SearchUsers(r.Context(), q, userSearchLimit)
+	orgID := kernel.ExternalRef(strings.TrimSpace(r.URL.Query().Get("organization_id")))
+	u, err := h.Directory.SearchUsers(r.Context(), q, orgID, userSearchLimit)
 	if err != nil {
 		return err
 	}
 	// The query text is not logged: it is a name fragment. Lengths and counts show how the search is used.
 	h.Log.InfoContext(r.Context(), "directory search", "actor", sub.UserID, "query_length", utf8.RuneCountInString(q),
-		"results", len(u), "correlation_id", kernel.CorrelationID(r.Context()))
+		"results", len(u), "organization_filter", orgID != "", "correlation_id", kernel.CorrelationID(r.Context()))
 	writeJSON(w, 200, map[string]any{"items": u})
 	return nil
 }
@@ -768,6 +772,27 @@ func (h *Handlers) operations(w http.ResponseWriter, r *http.Request, sub identi
 		return err
 	}
 	writeJSON(w, 200, v)
+	return nil
+}
+
+// requestDirectorySync asks the worker for a directory sync now. Administrators only; no reason is required.
+func (h *Handlers) requestDirectorySync(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	id, err := h.DirectorySync.Request(r.Context(), sub)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"id": id, "status": oapp.StatusRequested})
+	return nil
+}
+
+// directorySyncRuns returns the latest directory sync runs, codes only. Administrators and auditors.
+func (h *Handlers) directorySyncRuns(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	w.Header().Set("Cache-Control", "no-store")
+	runs, err := h.DirectorySync.Runs(r.Context(), sub)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": runs})
 	return nil
 }
 

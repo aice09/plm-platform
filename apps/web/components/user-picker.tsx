@@ -16,13 +16,15 @@ export interface UserPickerProps {
   onSelect?: (user: DirectoryUser | null) => void;
   /** Keeps only the results a caller may offer, for example the members of one organization. */
   filter?: (user: DirectoryUser) => boolean;
+  /** Sent to the API as organization_id, so the search finds members before its 20-result cap. */
+  organizationId?: string;
 }
 
 /**
  * Searches the directory and stores the selected user's ID in a hidden field. Searching
  * is an explicit action (button or Enter), so it works without extra JavaScript state.
  */
-export function UserPicker({ name, label, required, hint, onSelect, filter }: UserPickerProps) {
+export function UserPicker({ name, label, required, hint, onSelect, filter, organizationId }: UserPickerProps) {
   const inputId = useId();
   const hintId = useId();
   const resultsId = useId();
@@ -40,7 +42,7 @@ export function UserPicker({ name, label, required, hint, onSelect, filter }: Us
     }
     setError(null);
     startTransition(async () => {
-      const result = await searchDirectoryAction(q);
+      const result = await (organizationId ? searchDirectoryAction(q, organizationId) : searchDirectoryAction(q));
       if (result.ok) {
         setResults(result.data);
       } else {

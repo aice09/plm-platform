@@ -97,7 +97,8 @@ export function OrganizationOwnerDialog({ orgId, orgName, currentOwnerId }: Orga
             name="user_id"
             label="Owner"
             required
-            hint="Search by name or username (at least 3 characters). Members of this organization among the first 20 matches are listed; narrow the search to find someone."
+            hint="Search by name or username (at least 3 characters). Only members of this organization are searched."
+            organizationId={orgId}
             filter={(u) => u.organization_id === orgId}
             onSelect={setSelected}
           />

@@ -10,6 +10,7 @@ import type {
   CostAllocation,
   Department,
   DirectoryUser,
+  DirectorySyncRun,
   LineageGraph,
   Me,
   Membership,
@@ -107,8 +108,17 @@ export const getDirectoryUser = async (id: string): Promise<DirectoryUser | null
 
 export const getOperations = () => plm<OperationsSummary>("/v1/admin/operations");
 
-export const searchUsers = async (q: string): Promise<DirectoryUser[]> =>
-  orEmpty((await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", { query: { q } })).items);
+/** Searches the directory; organizationId keeps only that organization's users, before the 20-result cap. */
+export const searchUsers = async (q: string, organizationId?: string): Promise<DirectoryUser[]> =>
+  orEmpty(
+    (await plm<{ items: DirectoryUser[] | null }>("/v1/directory/users", {
+      query: { q, organization_id: organizationId },
+    })).items,
+  );
+
+/** The latest directory sync runs, newest first (administrators and auditors). */
+export const listDirectorySyncRuns = async (): Promise<DirectorySyncRun[]> =>
+  orEmpty((await plm<{ items: DirectorySyncRun[] | null }>("/v1/admin/directory/sync-runs")).items);
 
 /** Pending budget and cost allocation approvals for one project (at most one pending per kind). */
 export const listPendingFinanceApprovals = async (ref: string): Promise<Approval[]> =>

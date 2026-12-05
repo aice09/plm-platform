@@ -102,6 +102,8 @@ Direct Helm (for a non-GitOps lab only): `helm upgrade --install plm oci://ghcr.
 | `oidc.issuer`, `oidc.audience`, `oidc.talaanClaim` | `""` | JWT validation settings for the API |
 | `oidc.authorizedParties` | `""` | Client ids allowed as token `azp`; empty uses `web.keycloak.clientId`. The API refuses to start without one |
 | `outbox.webhookUrls` | `[]` | Joined with commas into `PLM_OUTBOX_WEBHOOK_URLS` |
+| `worker.directorySyncInterval` | `10m` | Directory sync interval (`PLM_DIRECTORY_SYNC_INTERVAL`), whole minutes from 1 to 15 (ADR-0021) |
+| `worker.directorySyncMaxRemovedPercent` | `50` | Most of the active users one sync run may deactivate, in percent (`PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT`); up to 5 users may always be removed |
 | `networkPolicy.egress.*.to` | `[]` | External destinations (the default blocks them) |
 | `monitoring.labels` | `release: kube-prometheus-stack` | Must match Prometheus selectors |
 | `monitoring.alerts.*` | see values | Alert thresholds |

@@ -70,9 +70,10 @@ func (d *DB) Do(ctx context.Context, fn func(ctx context.Context) error) error {
 		}
 		return err
 	})
-	// Deferred constraint triggers fire at COMMIT, which is outside the adapters' MapError calls.
+	// Deferred constraint triggers (23514) and deferred exclusion constraints (23P01) fire at COMMIT, which is
+	// outside the adapters' MapError calls.
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23514" {
+	if errors.As(err, &pg) && (pg.Code == "23514" || pg.Code == "23P01") {
 		return MapError(err, "change")
 	}
 	if err == nil && kept != nil {

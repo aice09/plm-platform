@@ -503,6 +503,7 @@
         "image",
         "replicas",
         "adminPort",
+        "directorySyncInterval",
         "terminationGracePeriodSeconds",
         "resources",
         "podDisruptionBudget"
@@ -519,6 +520,17 @@
         },
         "adminPort": {
           "$ref": "#/$defs/port"
+        },
+        "directorySyncInterval": {
+          "type": "string",
+          "pattern": "^([1-9]|1[0-5])m$",
+          "description": "Whole minutes from 1 to 15 (ADR-0021)."
+        },
+        "directorySyncMaxRemovedPercent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Most of the active users one directory sync run may deactivate, in percent."
         },
         "terminationGracePeriodSeconds": {
           "$ref": "#/$defs/terminationGrace"

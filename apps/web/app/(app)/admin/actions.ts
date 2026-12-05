@@ -82,6 +82,11 @@ export async function setOrganizationOwnerAction(
   );
 }
 
+/** POST /v1/admin/directory/sync: asks the worker to sync now. No reason is required. Answers the run id. */
+export async function requestDirectorySyncAction(): Promise<ActionResult<{ id: string; status: string }>> {
+  return runAction(() => plm<{ id: string; status: string }>("/v1/admin/directory/sync", { method: "POST" }));
+}
+
 /** DELETE /v1/admin/organizations/{org_id}/owner. The reason travels in a JSON body. */
 export async function clearOrganizationOwnerAction(orgId: string, reason: string): Promise<ActionResult<void>> {
   return runAction(() => plm<void>(`/v1/admin/organizations/${enc(orgId)}/owner`, { method: "DELETE", body: { reason } }));

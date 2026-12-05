@@ -25,6 +25,11 @@ const SECTIONS = [
     title: "Organizations and owners",
     description: "Organizations and the owner recorded for each one.",
   },
+  {
+    href: "/admin/directory",
+    title: "Directory sync",
+    description: "When the directory was last copied into PLM, the latest runs, and a sync now.",
+  },
 ];
 
 export default function AdminOverviewPage() {

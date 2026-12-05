@@ -5,6 +5,7 @@ import {
   deleteRoleAction,
   replaceApprovalPolicyAction,
   replaceRoleAction,
+  requestDirectorySyncAction,
   setOrganizationOwnerAction,
 } from "@/app/(app)/admin/actions";
 
@@ -34,6 +35,15 @@ describe("clearOrganizationOwnerAction", () => {
     await clearOrganizationOwnerAction("a/b", "r");
     expect(plm.mock.calls[0]?.[0]).toBe("/v1/admin/organizations/a%2Fb/owner");
     await expect(clearOrganizationOwnerAction("..", "r")).rejects.toThrow("invalid path segment");
+  });
+});
+
+describe("requestDirectorySyncAction", () => {
+  it("sends POST to the sync endpoint with no body and no reason", async () => {
+    plm.mockResolvedValue({ id: "run-1", status: "REQUESTED" });
+    const result = await requestDirectorySyncAction();
+    expect(plm).toHaveBeenCalledWith("/v1/admin/directory/sync", { method: "POST" });
+    expect(result).toEqual({ ok: true, data: { id: "run-1", status: "REQUESTED" } });
   });
 });
 

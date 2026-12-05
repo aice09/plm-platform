@@ -74,6 +74,18 @@ describe("OrganizationOwnerDialog candidates", () => {
     expect(await within(dialog).findByRole("button", { name: /Dana Reyes/ })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: /Dan Other/ })).not.toBeInTheDocument();
   });
+
+  it("sends the organization to the search so the API filters before its limit", async () => {
+    const user = userEvent.setup();
+    render(<OrganizationOwnerDialog orgId="org-1" orgName="Acme" currentOwnerId={null} />);
+
+    await user.click(screen.getByRole("button", { name: /Set owner/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByRole("searchbox"), "dan{enter}");
+    await within(dialog).findByRole("button", { name: /Dana Reyes/ });
+
+    expect(search).toHaveBeenCalledWith("dan", "org-1");
+  });
 });
 
 describe("ClearOwnerButton", () => {

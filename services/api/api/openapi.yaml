@@ -1403,7 +1403,7 @@ paths:
     get:
       tags: [Administration]
       operationId: getOperations
-      summary: Operations counts for the console. Counts only, never rows or identities. Auditors and platform administrators. Sent with Cache-Control no-store. Outbox pending and failed are disjoint (a failed row has a last error); pending counts undelivered rows without one, and the oldest pending age excludes failed rows (failed rows are retried). RMS counts are requests in status PENDING and FAILED. Directory drift counts unresolved findings. Sharing notices owed counts external grants whose notice is still due.
+      summary: Operations counts for the console. Counts only, never rows or identities. Auditors and platform administrators. Sent with Cache-Control no-store. Outbox pending and failed are disjoint (a failed row has a last error); pending counts undelivered rows without one, and the oldest pending age excludes failed rows (failed rows are retried). RMS counts are requests in status PENDING and FAILED. Directory drift counts unresolved findings. Directory sync reports the last successful sync, the latest finished run's status and error code (codes only), and the age of the last success. Sharing notices owed counts external grants whose notice is still due.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       responses:
@@ -1418,6 +1418,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationsSummary'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/sync:
+    post:
+      tags: [Administration]
+      operationId: requestDirectorySync
+      summary: Ask the worker to sync the directory now (ADR-0021). The request is recorded as a run in status REQUESTED. The worker claims it on its next check (within about 15 seconds), and the run's status then moves on through RUNNING to SUCCEEDED or FAILED (see the sync runs). If a request is already waiting, its id is returned. No reason is required, because triggering a sync changes no configuration. Platform administrators only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "202":
+          description: The sync run requested. The id is the run's id.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [REQUESTED]
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/sync-runs:
+    get:
+      tags: [Administration]
+      operationId: listDirectorySyncRuns
+      summary: The latest 20 directory sync runs, newest first. Codes only. An error_code is one of unreachable, timeout, tls_failed, bind_failed, mapping_failed, too_many_removals or internal, never the error text or a DN. Platform administrators and auditors. Sent with Cache-Control no-store.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The latest sync runs.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DirectorySyncRun'
         "401":
           $ref: '#/components/responses/Unauthorized'
         "403":
@@ -1724,7 +1783,7 @@ paths:
     get:
       tags: [Directory]
       operationId: searchUsers
-      summary: Search internal users by username or display name (at least three characters, surrounding spaces ignored). Internal callers only. Email addresses are neither matched nor returned (SEC-18).
+      summary: Search internal users by username or display name (at least three characters, surrounding spaces ignored). Internal callers only. Email addresses are neither matched nor returned (SEC-18). With organization_id, only that organization's users are matched, before the 20-result limit, so a member is found even when more than 20 others match.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
         - name: q
@@ -1733,6 +1792,12 @@ paths:
           schema:
             type: string
             minLength: 3
+        - name: organization_id
+          in: query
+          required: false
+          description: Keep only the users of this organization (the directory organization id). An unknown organization is not_found.
+          schema:
+            type: string
       responses:
         "200":
           description: Up to 20 matching users.
@@ -1750,6 +1815,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "403":
           $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
         "422":
           $ref: '#/components/responses/ValidationFailed'
         "503":
@@ -3245,7 +3312,7 @@ components:
           type: boolean
     OperationsSummary:
       type: object
-      required: [version, commit, outbox, rms_dispatch, directory_drift, sharing_notices_owed, generated_at]
+      required: [version, commit, outbox, rms_dispatch, directory_drift, directory_sync, sharing_notices_owed, generated_at]
       properties:
         version:
           type: string
@@ -3283,12 +3350,61 @@ components:
             open:
               type: integer
               minimum: 0
+        directory_sync:
+          type: object
+          required: [last_succeeded_at, last_status, last_error_code, age_seconds]
+          properties:
+            last_succeeded_at:
+              type: [string, "null"]
+              format: date-time
+              description: When the last successful sync finished; null when none has.
+            last_status:
+              type: string
+              enum: ["", SUCCEEDED, FAILED]
+              description: Status of the latest finished run; empty when none has finished.
+            last_error_code:
+              type: string
+              description: Code of the latest finished run's failure; empty when it succeeded or none has finished.
+            age_seconds:
+              type: [integer, "null"]
+              minimum: 0
+              description: Age of the last successful sync in seconds; null when none has succeeded.
         sharing_notices_owed:
           type: integer
           minimum: 0
         generated_at:
           type: string
           format: date-time
+    DirectorySyncRun:
+      type: object
+      required: [id, started_at, status, added, updated, deactivated]
+      properties:
+        id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [REQUESTED, RUNNING, SUCCEEDED, FAILED]
+        error_code:
+          type: string
+          enum: [unreachable, timeout, tls_failed, bind_failed, mapping_failed, too_many_removals, internal]
+          description: Present only on a FAILED run. A code, never the error text.
+        added:
+          type: integer
+          minimum: 0
+        updated:
+          type: integer
+          minimum: 0
+        deactivated:
+          type: integer
+          minimum: 0
+          description: Rows marked inactive because the source no longer returned them (never deleted).
     User:
       type: object
       required: [id, username, display_name, relationship, active]

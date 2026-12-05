@@ -9,6 +9,7 @@ const summary: OperationsSummary = {
   outbox: { pending: 7, failed: 2, oldest_pending_age_seconds: 120 },
   rms_dispatch: { pending: 3, failed: 1 },
   directory_drift: { open: 4 },
+  directory_sync: { last_succeeded_at: "2026-12-05T09:50:00Z", last_status: "FAILED", last_error_code: "timeout", age_seconds: 600 },
   sharing_notices_owed: 5,
   generated_at: "2026-12-05T10:00:00Z",
 };
@@ -33,9 +34,29 @@ describe("OperationsSummaryView", () => {
     expect(valueOf(backlog, "Open directory drift findings")).toBe("4");
     expect(valueOf(backlog, "Sharing notices owed")).toBe("5");
 
+    expect(valueOf(backlog, "Last directory sync")).toBe("2026-12-05 09:50 UTC");
+    expect(valueOf(backlog, "Last directory sync status")).toBe("FAILED");
+    expect(valueOf(backlog, "Last directory sync error code")).toBe("timeout");
+    expect(valueOf(backlog, "Directory sync age")).toBe("600 s");
+
     const build = screen.getByRole("table", { name: "Build information" });
     expect(valueOf(build, "Version")).toBe("0.11.0");
     expect(valueOf(build, "Commit")).toBe("abc1234");
+  });
+
+  it("shows a directory that has never synced as not yet synced", () => {
+    render(
+      <OperationsSummaryView
+        summary={{
+          ...summary,
+          directory_sync: { last_succeeded_at: null, last_status: "", last_error_code: "", age_seconds: null },
+        }}
+      />,
+    );
+    const backlog = screen.getByRole("table", { name: "Operations counts" });
+    expect(valueOf(backlog, "Last directory sync")).toBe("-");
+    expect(valueOf(backlog, "Directory sync age")).toBe("-");
+    expect(valueOf(backlog, "Last directory sync error code")).toBe("-");
   });
 
   it("shows zero counts as zero, not as missing", () => {

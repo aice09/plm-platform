@@ -50,6 +50,10 @@ spec:
           env:
             - name: OTEL_SERVICE_NAME
               value: plm-worker
+            - name: PLM_DIRECTORY_SYNC_INTERVAL
+              value: {{ .Values.worker.directorySyncInterval | quote }}
+            - name: PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT
+              value: {{ .Values.worker.directorySyncMaxRemovedPercent | quote }}
             {{- include "plm.secretEnv" . | nindent 12 }}
           envFrom:
             - configMapRef:
