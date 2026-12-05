@@ -38,6 +38,17 @@ PLM keeps its own copy of the directory in the tables `directory_organizations`,
 
 The base DN is configured with `PLM_TALAAN_BASE_DN`. The adapter builds `ou=people,<base>` and `ou=organizations,<base>`.
 
+### Directory source (ORG-4 step B, ADR-0021)
+
+An administrator chooses the source through `GET` and `PUT /v1/admin/directory/source`. The stored source takes precedence over the deploy-time `PLM_TALAAN_*` adapter, which is used only while no source is stored.
+
+- **`ldap` mode.** The worker builds an LDAP client for each run from the stored source, so a change takes effect at the next run without a restart. The client is `services/api/internal/organization/adapters/ldap` (go-ldap v3). It accepts `ldaps://` only and trusts the configured CA bundle alone; it never skips certificate verification. Each call dials, binds with the stored bind DN and password, reads and closes. Users are read in pages. The mapping is the one in the table above, with `entryUUID` as the ID and the same locked-account and `employeeType` rules. Failures are stored as sync codes only: `unreachable`, `timeout`, `tls_failed`, `bind_failed` or `mapping_failed`. Neither the bind DN, the password nor raw LDAP text reaches a stored code or a message. Only the worker contacts the directory; the API pod has no LDAP egress.
+- **`local` mode.** The worker starts no run and records nothing. Administrator-managed directory data (ORG-5) is not yet implemented, so `local` mode keeps the last synced rows and their IDs.
+- **Bind password.** Write-only. It is sealed with AES-256-GCM under `PLM_SECRETS_KEY` (see the configuration docs). No response, audit row or stored column holds it in clear. The audit view records `set` or `unchanged`.
+- **Start-up.** The server and the worker refuse to start when the stored source is `ldap` and its password cannot be opened with the configured keys. A missing `PLM_SECRETS_KEY` is accepted while no `ldap` source is stored.
+- **Not verified in CI.** No LDAP server runs in CI. The mapping and the error codes are unit tests. The connection to a live directory and the ID parity with the HTTP adapter are checked only on the target cluster. Until that check passes, do not store an `ldap` source there: once one is stored, runs read from LDAP, not from the HTTP adapter (ADR-0021, the removal of the HTTP adapter follows that check).
+- **Known limits.** The LDAP client reads everything through one connection per call, with no connection reuse. `POST /v1/admin/directory/sync` is accepted in `local` mode but records a request that no run serves until the mode changes. The stored bind DN, base DN and CA bundle are shown to auditors, and the bind password is shown to no one.
+
 ### Known limits
 
 - The adapter's change feed (`Changes`) exists but no caller uses it. Organizational changes are detected only by the periodic reconciliation, which compares every department reference. Deleted and moved departments are therefore found within about 15 minutes. Once the tables serve reads, reconciliation compares against the tables, so a change in the source is found up to one sync interval later. The `talaan` integration health check probes the source directly, not the tables.

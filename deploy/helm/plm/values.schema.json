@@ -395,6 +395,12 @@
                     "talaanPassword": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "secretsKey": {
+                      "type": "string"
+                    },
+                    "secretsKeyPrevious": {
+                      "type": "string"
                     }
                   }
                 }

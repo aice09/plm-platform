@@ -1483,6 +1483,67 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "503":
           $ref: '#/components/responses/Unavailable'
+  /v1/admin/directory/source:
+    get:
+      tags: [Administration]
+      operationId: getDirectorySource
+      summary: The stored directory source (ADR-0021). Never returns the bind password or its ciphertext; password_set says whether one is stored. Answers 404 when no source is stored, and the deploy-time PLM_TALAAN_* adapter is then the source. Platform administrators and auditors. Sent with Cache-Control no-store.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The stored directory source.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectorySource'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "503":
+          $ref: '#/components/responses/Unavailable'
+    put:
+      tags: [Administration]
+      operationId: setDirectorySource
+      summary: Replace the directory source (ADR-0021). In mode ldap, url (ldaps:// only), bind_dn, base_dn and ca_pem are required, and a bind password must be stored. The bind_password field is write-only; omitted keeps the stored one, and an empty value is refused. The password is sealed under PLM_SECRETS_KEY; the request answers 409 when ldap mode is asked for without that key. Switching to local keeps every stored field, and switching back runs a sync that matches by ID. Platform administrators only. Requires a reason. Audited in admin_audit as directory_source.set, with the password recorded only as "set" or "unchanged".
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectorySourceRequest'
+      responses:
+        "200":
+          description: The stored directory source, without the password.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectorySource'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+        "503":
+          $ref: '#/components/responses/Unavailable'
   /v1/admin/organizations/{org_id}/owner:
     parameters:
       - name: org_id
@@ -3375,6 +3436,56 @@ components:
         generated_at:
           type: string
           format: date-time
+    DirectorySource:
+      type: object
+      required: [mode, url, bind_dn, base_dn, ca_pem, password_set, updated_at]
+      properties:
+        mode:
+          type: string
+          enum: [ldap, local]
+        url:
+          type: string
+          description: The ldaps:// URL of the directory. Empty in local mode when none was given.
+        bind_dn:
+          type: string
+        base_dn:
+          type: string
+        ca_pem:
+          type: string
+          description: The PEM bundle that verifies the directory's certificate.
+        password_set:
+          type: boolean
+          description: Whether a bind password is stored. The password itself is never returned.
+        updated_at:
+          type: string
+          format: date-time
+    DirectorySourceRequest:
+      type: object
+      required: [mode, reason]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [ldap, local]
+        url:
+          type: string
+          description: ldaps:// only. Required in ldap mode.
+        bind_dn:
+          type: string
+          description: Required in ldap mode.
+        base_dn:
+          type: string
+          description: Required in ldap mode.
+        ca_pem:
+          type: string
+          description: At least one PEM certificate. Required in ldap mode.
+        bind_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: Write-only. Omitted keeps the stored password. Required in ldap mode when none is stored.
+        reason:
+          type: string
     DirectorySyncRun:
       type: object
       required: [id, started_at, status, added, updated, deactivated]

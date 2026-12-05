@@ -24,6 +24,8 @@ PLM reads all configuration from environment variables in `services/api/internal
 | `PLM_TALAAN_URL` | none | `http` mode (required) | Base URL of the Talaan HTTP API. Must be `https://` (the bind password travels in Basic auth). `http://` stops startup unless `PLM_ALLOW_MOCKS=true`. |
 | `PLM_TALAAN_USERNAME` | none | `http` mode (required) | Read-only service account for Talaan. |
 | `PLM_TALAAN_PASSWORD` | none | `http` mode | Password of that account, sent as the basic-auth password. Secret. Startup validation does not check that it is set. |
+| `PLM_SECRETS_KEY` | none | `serve`, `worker` | Key that seals secrets PLM stores, such as the directory bind password (ADR-0021). Format `<keyid>:<base64 of 32 bytes>`; the key ID is 1 to 64 letters, digits, dots, dashes or underscores. Secret. A malformed value stops startup. A stored `ldap` directory source stops startup when this key cannot open its password. Never log or commit the value. |
+| `PLM_SECRETS_KEY_PREVIOUS` | none | `serve`, `worker` | The key before a rotation, in the same format. It only opens values; the next source update seals with `PLM_SECRETS_KEY`. Secret. Needs `PLM_SECRETS_KEY`. |
 | `PLM_TALAAN_BASE_DN` | none | `http` mode (required) | Directory base distinguished name used in Talaan searches. |
 | `PLM_TALAAN_CA_FILE` | empty | `http` mode | PEM file with the CA certificate that signs the Talaan endpoint. |
 | `PLM_TALAAN_FIXTURES` | empty | `mock` mode | Path to a JSON fixture file. See the format below. |

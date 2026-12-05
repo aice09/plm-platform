@@ -71,6 +71,10 @@ secrets:
       databaseUrl: database-url                # PLM_DATABASE_URL (PostgreSQL connection string)
       outboxSigningSecret: outbox-signing-secret # PLM_OUTBOX_SIGNING_SECRET
       talaanPassword: talaan-password          # PLM_TALAAN_PASSWORD (only used when talaan.mode=http)
+      # Optional (ADR-0021), not wired by default. Set secretsKey before a directory source of mode ldap is stored:
+      # the api and worker refuse to start when the stored bind password cannot be opened with the key.
+      # secretsKey: secrets-key                # PLM_SECRETS_KEY ("<keyid>:<base64 32 bytes>")
+      # secretsKeyPrevious: secrets-key-prev   # PLM_SECRETS_KEY_PREVIOUS, only during a key rotation
   web:
     existingSecret: plm-web-secrets
     keys:
