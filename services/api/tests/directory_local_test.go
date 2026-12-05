@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aice09/plm-platform/services/api/internal/identity"
+	"github.com/aice09/plm-platform/services/api/internal/kernel"
 	oapp "github.com/aice09/plm-platform/services/api/internal/organization/application"
 )
 
@@ -256,5 +258,27 @@ func TestLocalDirectoryRefusesSelfDeactivation(t *testing.T) {
 	e.must(e.do(bob, "PUT", "/v1/admin/directory/users/u-alice", self), 200)
 	if n := rowCount(t, e, "SELECT count(*) FROM admin_audit WHERE action = 'directory_user.update' AND reason = 'leaving'"); n != 1 {
 		t.Fatal("the audited reason must be stored trimmed")
+	}
+}
+
+// Two administrators deactivating each other at once: the second write re-reads its actor under the source lock
+// and is refused once the first has committed, so one active administrator remains.
+func TestLocalDirectoryMutualDeactivationLeavesOneAdmin(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	switchSource(t, e, "local")
+	bob := e.token("bob", []string{"plm-admin"})
+	off := func(name string) map[string]any {
+		return map[string]any{"display_name": name, "department_id": "dept-a1", "relationship": "INTERNAL", "active": false, "reason": "r"}
+	}
+	e.must(e.do(bob, "PUT", "/v1/admin/directory/users/u-alice", off("alice")), 200)
+	// alice's request was authenticated before bob's write committed: her subject still reads active
+	stale := identity.Subject{UserID: "u-alice", Active: true, PlatformRoles: []string{identity.RolePlatformAdmin}}
+	in := oapp.UserInput{DisplayName: "bob", DepartmentID: "dept-a1", Relationship: "INTERNAL", Active: false}
+	if _, err := e.app.DirectoryLocal.UpdateUser(ctx, stale, "u-bob", in, "r"); kernel.CodeOf(err) != kernel.CodeForbidden {
+		t.Fatalf("a deactivated administrator must not deactivate another: %v", err)
+	}
+	if n := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE id = 'u-bob' AND active"); n != 1 {
+		t.Fatal("bob must stay active")
 	}
 }

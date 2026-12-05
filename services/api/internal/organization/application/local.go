@@ -313,6 +313,14 @@ func (s *LocalService) UpdateUser(ctx context.Context, sub identity.Subject, id 
 		if err := s.lockLocal(ctx); err != nil {
 			return err
 		}
+		// Re-read the actor under the lock: two administrators deactivating each other at once must not both
+		// commit and leave no active administrator.
+		if !in.Active {
+			actor, err := s.Store.User(ctx, sub.UserID)
+			if err != nil || !actor.Active {
+				return kernel.Errf(kernel.CodeForbidden, "your directory entry is no longer active")
+			}
+		}
 		prev, err := s.Store.User(ctx, id)
 		if err != nil {
 			return err
