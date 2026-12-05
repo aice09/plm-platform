@@ -239,3 +239,22 @@ func TestSyncWriteAfterSwitchToLocalIsRefused(t *testing.T) {
 		t.Fatal("a user created in local mode must stay active")
 	}
 }
+
+// An administrator cannot deactivate their own entry: in local mode nothing could reactivate it. Another
+// administrator can. The audited reason is stored trimmed.
+func TestLocalDirectoryRefusesSelfDeactivation(t *testing.T) {
+	e := setup(t)
+	switchSource(t, e, "local")
+	alice := e.token("alice", []string{"plm-admin"})
+	self := map[string]any{"display_name": "alice", "department_id": "dept-a1", "relationship": "INTERNAL", "active": false,
+		"reason": "  leaving  "}
+	e.must(e.do(alice, "PUT", "/v1/admin/directory/users/u-alice", self), 409)
+	if n := rowCount(t, e, "SELECT count(*) FROM directory_users WHERE id = 'u-alice' AND active"); n != 1 {
+		t.Fatal("a refused self-deactivation must leave the entry active")
+	}
+	bob := e.token("bob", []string{"plm-admin"})
+	e.must(e.do(bob, "PUT", "/v1/admin/directory/users/u-alice", self), 200)
+	if n := rowCount(t, e, "SELECT count(*) FROM admin_audit WHERE action = 'directory_user.update' AND reason = 'leaving'"); n != 1 {
+		t.Fatal("the audited reason must be stored trimmed")
+	}
+}

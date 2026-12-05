@@ -303,6 +303,11 @@ func (s *LocalService) UpdateUser(ctx context.Context, sub identity.Subject, id 
 	if !relationships[in.Relationship] {
 		return organization.User{}, kernel.Errf(kernel.CodeValidation, "relationship must be INTERNAL, EXTERNAL or RESEARCHER")
 	}
+	// An administrator who deactivates their own row loses administration at the next request, and in local mode
+	// no API call could undo it.
+	if id == sub.UserID && !in.Active {
+		return organization.User{}, kernel.Errf(kernel.CodeConflict, "you cannot deactivate your own directory entry")
+	}
 	var next organization.User
 	err = s.UoW.Do(ctx, func(ctx context.Context) error {
 		if err := s.lockLocal(ctx); err != nil {
@@ -423,7 +428,7 @@ func (s *LocalService) refuseIfActiveChildren(ctx context.Context, id kernel.Ext
 
 func (s *LocalService) audit(ctx context.Context, sub identity.Subject, at time.Time, action, target, reason string, before, after any) error {
 	return s.Audit.Audit(ctx, kernel.AuditEntry{OccurredAt: at, Actor: sub.Actor(), Action: action, Target: target,
-		Reason: reason, Before: before, After: after, CorrelationID: kernel.CorrelationID(ctx)})
+		Reason: strings.TrimSpace(reason), Before: before, After: after, CorrelationID: kernel.CorrelationID(ctx)})
 }
 
 // newDirectoryID is a new ID for a directory row created in PLM.

@@ -1574,7 +1574,7 @@ paths:
     post:
       tags: [Administration]
       operationId: createLocalDirectoryOrganization
-      summary: Add an active organization with a new id (ADR-0021, local mode). Refused with 409 unless the directory source is local. Platform administrators only. Requires a reason. Audited in admin_audit as directory_organization.create.
+      summary: Add an active organization with a new id (ADR-0021, local mode). Refused with 409 unless the directory source is local; a body that fails validation answers 422 first. Platform administrators only. Requires a reason. Audited in admin_audit as directory_organization.create.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:
@@ -1610,7 +1610,7 @@ paths:
     put:
       tags: [Administration]
       operationId: updateLocalDirectoryOrganization
-      summary: Change an organization's name or active flag (ADR-0021, local mode). Deactivation is the only removal; nothing is deleted. An organization with active departments or active users is not deactivated (409), so deactivate those first. Refused with 409 unless the directory source is local. Last write wins. Platform administrators only. Requires a reason. Audited as directory_organization.update with before and after.
+      summary: Change an organization's name or active flag (ADR-0021, local mode). Deactivation is the only removal; nothing is deleted. An organization with active departments or active users is not deactivated (409), so deactivate those first. Refused with 409 unless the directory source is local; a body that fails validation answers 422 first. Last write wins. Platform administrators only. Requires a reason. Audited as directory_organization.update with before and after.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:
@@ -1666,7 +1666,7 @@ paths:
     post:
       tags: [Administration]
       operationId: createLocalDirectoryDepartment
-      summary: Add an active department of an active organization (ADR-0021, local mode). The organization must exist and be active (422 otherwise). Refused with 409 unless the directory source is local. Platform administrators only. Requires a reason. Audited as directory_department.create.
+      summary: Add an active department of an active organization (ADR-0021, local mode). The organization must exist and be active (422 otherwise). Refused with 409 unless the directory source is local; a body that fails validation answers 422 first. Platform administrators only. Requires a reason. Audited as directory_department.create.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:
@@ -1702,7 +1702,7 @@ paths:
     put:
       tags: [Administration]
       operationId: updateLocalDirectoryDepartment
-      summary: Change a department (ADR-0021, local mode). Moving it to another organization moves its users with it, in the same change. A department with active users is not deactivated (409). An active department needs an active organization (422). Refused with 409 unless the directory source is local. Last write wins. Platform administrators only. Requires a reason. Audited as directory_department.update with before and after.
+      summary: Change a department (ADR-0021, local mode). Moving it to another organization moves its users with it, in the same change. A department with active users is not deactivated (409). An active department needs an active organization (422). Refused with 409 unless the directory source is local; a body that fails validation answers 422 first. Last write wins. Platform administrators only. Requires a reason. Audited as directory_department.update with before and after.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:
@@ -1758,7 +1758,7 @@ paths:
     post:
       tags: [Administration]
       operationId: createLocalDirectoryUser
-      summary: Add an active directory user (ADR-0021, local mode). The username matches the pattern in the request schema and is never reused. No row, active or not, may hold it (409). The organization is taken from the department, which must be active (422). The user needs a Keycloak account with the same username to sign in (identity linking, ADR-0009). Refused with 409 unless the directory source is local. Platform administrators only. Requires a reason. Audited as directory_user.create.
+      summary: Add an active directory user (ADR-0021, local mode). The username matches the pattern in the request schema and is never reused. No row, active or not, may hold it (409). The organization is taken from the department, which must be active (422). The user needs a Keycloak account with the same username to sign in (identity linking, ADR-0009). Refused with 409 unless the directory source is local; a body that fails validation answers 422 first. Platform administrators only. Requires a reason. Audited as directory_user.create.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:
@@ -1794,7 +1794,7 @@ paths:
     put:
       tags: [Administration]
       operationId: updateLocalDirectoryUser
-      summary: Change a directory user (ADR-0021, local mode). The username is fixed after creation. The organization follows the department. A department change, or an activation, needs an active department (422). Reactivating a user is refused (409) when another row holds the username. Deactivate with active false; nothing is deleted. Refused with 409 unless the directory source is local. Last write wins. Platform administrators only. Requires a reason. Audited as directory_user.update with before and after.
+      summary: Change a directory user (ADR-0021, local mode). The username is fixed after creation. The organization follows the department. A department change, or an activation, needs an active department (422). Reactivating a user is refused (409) when another row holds the username. Deactivate with active false; nothing is deleted. An administrator cannot deactivate their own entry (409). Refused with 409 unless the directory source is local; a body that fails validation answers 422 first. Last write wins. Platform administrators only. Requires a reason. Audited as directory_user.update with before and after.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       requestBody:
