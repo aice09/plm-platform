@@ -146,7 +146,7 @@ func (s *Service) Create(ctx context.Context, sub identity.Subject, in CreateInp
 		if err := s.Repo.Create(ctx, p); err != nil {
 			return err
 		}
-		out = View{State: p.State(), AllowedActions: actions(sub, p.Status(), true)}
+		out = View{State: p.State(), AllowedActions: actions(sub, p.Status(), p.State().GovernanceFrozen, true)}
 		return nil
 	})
 	return out, err
@@ -166,18 +166,19 @@ func (s *Service) view(ctx context.Context, sub identity.Subject, p domain.State
 		v.Permissions = append(v.Permissions, perm)
 	}
 	slices.Sort(v.Permissions) // stable order for clients and ETags
-	v.AllowedActions = actions(sub, p.Status, perms[authz.ProjectLifecycle])
+	v.AllowedActions = actions(sub, p.Status, p.GovernanceFrozen, perms[authz.ProjectLifecycle])
 	return v, nil
 }
 
 // actions lists what the caller may do next: the lifecycle actions valid from st when lifecycle is granted, and
-// freeze whenever the caller may freeze and st allows it (a freeze is not a lifecycle transition).
-func actions(sub identity.Subject, st domain.Status, lifecycle bool) []domain.Action {
+// freeze whenever the caller may freeze, st allows it and the project is not frozen already (a freeze is not a
+// lifecycle transition; a second freeze would be a no-op).
+func actions(sub identity.Subject, st domain.Status, frozen, lifecycle bool) []domain.Action {
 	out := []domain.Action{}
 	if lifecycle {
 		out = domain.AllowedActions(st)
 	}
-	if authz.CanFreeze(sub) == nil && st.CanFreeze() {
+	if !frozen && authz.CanFreeze(sub) == nil && st.CanFreeze() {
 		out = append(out, domain.ActFreeze)
 	}
 	return out

@@ -65,3 +65,14 @@ func TestFreezeNotOfferedOnTerminalProject(t *testing.T) {
 	}
 	e.must(e.write(approver, "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "dispute"}), 409)
 }
+
+func TestFreezeNotOfferedOnFrozenProject(t *testing.T) {
+	e := setup(t)
+	id := newProject(e, e.token("carol", nil))
+	approver := e.token("carol", []string{"plm-approver"})
+	e.must(e.write(approver, "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "dispute"}), 200)
+	r := e.must(e.do(approver, "GET", "/v1/projects/"+id, nil), 200)
+	if slices.Contains(projectActions(r), "freeze") {
+		t.Fatalf("a frozen project offers freeze again: %v", projectActions(r))
+	}
+}
