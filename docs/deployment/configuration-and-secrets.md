@@ -24,7 +24,7 @@ The API and worker share the ConfigMap `<fullname>-api`, rendered from `values.y
 
 The web ConfigMap sets `PLM_API_URL`, `AUTH_URL` (when `web.publicUrl` is set), `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID`.
 
-Sign-out ends the Keycloak session too. It redirects to the issuer's discovered `end_session_endpoint` with `post_logout_redirect_uri` set to the origin of `AUTH_URL` (with a trailing `/`). The `plm-web` client in Keycloak must list that URI under "Valid post logout redirect URIs". Without `web.publicUrl`, sign-out is local only.
+Sign-out ends the Keycloak session too. It redirects to the issuer's discovered `end_session_endpoint` with `post_logout_redirect_uri` set to the origin of `AUTH_URL` (with a trailing `/`). The `plm-web` client in Keycloak must list that URI under "Valid post logout redirect URIs". Without `web.publicUrl`, sign-out is local only. The web refreshes tokens per request without serializing concurrent refreshes, so keep Keycloak's "Revoke Refresh Token" off for the realm (the default); with it on, two concurrent refreshes can force a new sign-in.
 
 ## Secret items
 

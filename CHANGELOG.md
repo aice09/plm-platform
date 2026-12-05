@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-05
+
 ### Changed
 
 - API: a database deadlock or serialization failure answers `503 retry_later` with `Retry-After: 1` instead of
