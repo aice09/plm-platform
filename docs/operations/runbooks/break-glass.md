@@ -2,7 +2,7 @@
 
 **Purpose:** the procedure for an emergency use of platform administration. The specification (section 20, item 16) requires break-glass access to be time-bound, justified and audited.
 
-**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The owner accepted the defaults marked **Default (2026-12-05)**. They are procedural: the platform does not enforce them. Items still marked **Owner decision** are open. Backlog: SEC-24. Threat: T-43 in the [Threat model](../../architecture/threat-model.md).
+**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The values marked **Default (2026-12-05)** were adopted under the owner's delegated authority, and the owner may change any of them. They are procedural: the platform does not enforce them. Items still marked **Owner decision** are open. Backlog: SEC-24. Threat: T-43 in the [Threat model](../../architecture/threat-model.md).
 
 **Audience:** the owner (decides), holders of the `plm-admin` realm role (use), the on-call operator (records and verifies), and the reviewer of the after-review.
 
