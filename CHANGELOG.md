@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** a cross-organization department join needs the active owner of the joining department's organization (SEC-9, ADR-0020). A join is refused with `403` when that organization has no owner, and with `409` when the owner is the requester or the project's initiator. Only the owner, who also needs the policy step's role (`plm-approver` by default), decides `participation.cross_org`, and approvals already pending are checked the same way. Record owners before upgrading.
+
 ### Documentation
 
 - Approvals: `POST /v1/projects/{ref}/approve` and `/reject` need read access to the project; approvers who are not members decide through `POST /v1/approvals/{id}/decision` (GOV-7).

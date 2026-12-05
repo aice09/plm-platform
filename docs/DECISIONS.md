@@ -591,7 +591,7 @@ membership and participation code is unchanged, but its flows see this refusal.
 
 ## ADR-0020: Organization owners
 
-**Status.** Proposed, 2026-12-05. Adopted under the owner's delegated authority; the owner may change it.
+**Status.** Accepted, 2026-12-05, under the owner's delegation. Step 1 shipped in 0.10.0; SEC-9 for participation follows. The receiving organization of a join is the organization of the department that joins. The owner decides only with the policy step's role, so the owner also holds `plm-approver` under the default policy.
 
 **Context.** SEC-9 needs the receiving organization's owner to decide cross-organization participation and transfer
 (threat T-30). SEC-5 needs the current and the receiving owners to decide a transfer. The approval matrix (spec 11.6) lists
