@@ -47,7 +47,7 @@ sequenceDiagram
     API-->>Req: 201 approval
     Apr->>API: GET /v1/approvals?status=PENDING
     API-->>Apr: queue
-    Apr->>API: POST /v1/approvals/{id}/decision {decision: approve, reason}
+    Apr->>API: POST /v1/approvals/{id}/decision (If-Match: version) {decision: approve, reason}
     API->>DB: decide, apply change, mark EXECUTED (one transaction)
     API-->>Apr: 200 approval (EXECUTED)
 ```
@@ -60,8 +60,8 @@ For a rejection the decision is recorded and the executor's reject step runs. On
 |---|---|
 | `GET /v1/approvals` | Queue. Filters: `status`, `project` (project ID or code), `cursor`, `limit` (default 50, maximum 200). |
 | `GET /v1/approvals/{id}` | One approval |
-| `POST /v1/approvals/{id}/decision` | Body `{"decision": "approve" or "reject", "reason": "..."}`. A rejection needs a reason. |
-| `POST /v1/approvals/{id}/cancel` | Requester cancels a pending approval. Optional reason. |
+| `POST /v1/approvals/{id}/decision` | Body `{"decision": "approve" or "reject", "reason": "..."}`. A rejection needs a reason. Requires `If-Match` with the approval's `version`: `428` when missing, `412` when stale. |
+| `POST /v1/approvals/{id}/cancel` | Requester cancels a pending approval. Optional reason. Requires `If-Match` with the approval's `version`, as for a decision. |
 | `POST /v1/projects/{ref}/change-requests` | Opens a governed change. Body `{"kind", "payload", "reason"}`. Returns `201`. |
 | `POST /v1/projects/{ref}/approve` and `/reject` | Decide the pending `project.approval` of a project |
 

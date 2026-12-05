@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addMemberAction,
+  decideApprovalAction,
   decideProposalAction,
   freezeAction,
   lifecycleAction,
@@ -25,6 +26,8 @@ describe("governed calls send If-Match", () => {
     { name: "decideProposalAction approve", call: () => decideProposalAction("p1", 11, "approve", "ok"), version: 11, path: "/v1/projects/p1/approve" },
     { name: "decideProposalAction reject", call: () => decideProposalAction("p1", 12, "reject", "no"), version: 12, path: "/v1/projects/p1/reject" },
     { name: "freezeAction", call: () => freezeAction("p1", 13, "audit"), version: 13, path: "/v1/projects/p1/freeze" },
+    { name: "decideApprovalAction approve", call: () => decideApprovalAction("a1", 21, "approve", "ok"), version: 21, path: "/v1/approvals/a1/decision" },
+    { name: "decideApprovalAction reject", call: () => decideApprovalAction("a1", 22, "reject", "no"), version: 22, path: "/v1/approvals/a1/decision" },
     {
       name: "removeMemberAction",
       call: () => removeMemberAction("p1", "m1", 4, "left the project"),

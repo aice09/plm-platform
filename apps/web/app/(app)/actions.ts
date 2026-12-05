@@ -119,14 +119,17 @@ export async function removeMemberAction(
   );
 }
 
+/** If-Match is the approval's own version (its `version` field), not the project's. */
 export async function decideApprovalAction(
   id: string,
+  version: number,
   decision: "approve" | "reject",
   reason?: string,
 ): Promise<ActionResult<Approval>> {
   return runAction(() =>
     plm<Approval>(`/v1/approvals/${enc(id)}/decision`, {
       method: "POST",
+      ifMatch: version,
       body: { decision, reason: reason ?? "" },
     }),
   );
