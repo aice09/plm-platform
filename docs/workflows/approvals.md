@@ -64,7 +64,7 @@ For a rejection the decision is recorded and the executor's reject step runs. On
 | `POST /v1/approvals/{id}/decision` | Body `{"decision": "approve" or "reject", "reason": "..."}`. A rejection needs a reason. Requires `If-Match` with the approval's `version`: `428` when missing, `412` when stale. |
 | `POST /v1/approvals/{id}/cancel` | Requester cancels a pending approval. Optional reason. Requires `If-Match` with the approval's `version`, as for a decision. |
 | `POST /v1/projects/{ref}/change-requests` | Opens a governed change. Body `{"kind", "payload", "reason"}`. Returns `201`. |
-| `POST /v1/projects/{ref}/approve` and `/reject` | Decide the pending `project.approval` of a project |
+| `POST /v1/projects/{ref}/approve` and `/reject` | Decide the pending `project.approval` of a project. Needs read access to the project; an approver who is not a member gets `404` and decides through `POST /v1/approvals/{id}/decision` instead (GOV-7) |
 
 ## Policy
 

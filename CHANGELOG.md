@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Documentation
+
+- Approvals: `POST /v1/projects/{ref}/approve` and `/reject` need read access to the project; approvers who are not members decide through `POST /v1/approvals/{id}/decision` (GOV-7).
+
 ## [0.10.0] - 2026-12-05
 
 ### Added

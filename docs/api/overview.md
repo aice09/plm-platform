@@ -88,7 +88,7 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller |
 | `PATCH /v1/projects/{ref}` | Update `name`, `description`, `objective` or `type`. Requires `If-Match`. |
 | `POST /v1/projects/{ref}/{action}` | Lifecycle action (see the list below). Optional body `{"reason": "..."}`. Requires `If-Match`. |
-| `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Optional `reason`. |
+| `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Optional `reason`. Needs read access to the project; other approvers use `POST /v1/approvals/{id}/decision` (GOV-7). |
 | `POST /v1/projects/{ref}/reject` | Reject the pending proposal. Requires `reason`. |
 | `POST /v1/projects/{ref}/responsibilities` | Hand over `sponsor`, `manager` or `technical_lead`: body `{"responsibility", "user_id", "reason"}` |
 | `POST /v1/projects/{ref}/freeze` | Place a governance freeze. Body `{"reason"}`. Approvers and admins only. |
@@ -118,7 +118,7 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `POST /v1/admin/roles`, `PUT`/`DELETE /v1/admin/roles/{key}` | Configurable project roles. System roles cannot be changed or deleted. Administrators only. |
 | `GET`/`POST /v1/admin/classifications`, `PUT /v1/admin/classifications/{key}` | Classification catalog. System values cannot be deactivated. Administrators only. |
 | `GET`/`POST /v1/admin/project-types`, `PUT /v1/admin/project-types/{key}` | Project type catalog, checked on project create and details update. Administrators only. |
-| `GET`/`PUT`/`DELETE /v1/admin/organizations/{org_id}/owner` | Recorded owner of an organization (ADR-0020, step 1). PUT takes `{"user_id","reason"}` and needs an active member of the organization; DELETE takes an optional `reason`, which is required. Every change is audited. Administrators only. Nothing enforces the owner yet. PUT takes no `If-Match`: it replaces the whole record, the last write wins, and `admin_audit` keeps the before and after state of each change. |
+| `GET`/`PUT`/`DELETE /v1/admin/organizations/{org_id}/owner` | Recorded owner of an organization (ADR-0020, step 1). PUT takes `{"user_id","reason"}` and needs an active member of the organization; DELETE needs a JSON body `{"reason"}`. Every change is audited. Administrators only. Nothing enforces the owner yet. PUT takes no `If-Match`: it replaces the whole record, the last write wins, and `admin_audit` keeps the before and after state of each change. |
 | `GET /v1/directory/organizations` | Organizations from the directory. Internal callers see all; others see only their own organization (SEC-18) |
 | `GET /v1/directory/organizations/{id}/departments` | Departments of one organization. Another organization than the caller's is `404` for non-internal callers (SEC-18) |
 | `GET /v1/directory/users?q=...` | User search for internal users by username or display name. `q` needs at least 3 characters (surrounding spaces ignored). Returns up to 20 results, without e-mail addresses (SEC-18) |
