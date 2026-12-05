@@ -21,8 +21,9 @@ func (e *CommitErr) Unwrap() error { return e.Err }
 
 type outsideKey struct{}
 
-// OutsideUnitOfWork returns ctx for reads that must run before a request's writes: adapters read through the
-// pool, so they take no row locks even inside a keyed request's transaction (SEC-38 lock order).
+// OutsideUnitOfWork returns ctx for reads that must run before a request's writes: adapters keep using the
+// request's transaction but take no row locks, so a keyed request locks in the same order as one without a key
+// (SEC-38). Use it only for reads.
 func OutsideUnitOfWork(ctx context.Context) context.Context {
 	return context.WithValue(ctx, outsideKey{}, true)
 }

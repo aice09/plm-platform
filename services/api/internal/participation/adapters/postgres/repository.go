@@ -63,7 +63,7 @@ func (r *Repository) Save(ctx context.Context, p *domain.Participation, expected
 // The exclusion constraint allows one current row plus later, non-overlapping ones.
 func (r *Repository) Open(ctx context.Context, projectID kernel.ID, dept kernel.ExternalRef, at time.Time) (*domain.Participation, error) {
 	lock := ""
-	if r.DB.Q(ctx) != database.Querier(r.DB.Pool) {
+	if r.DB.Locking(ctx) {
 		lock = " FOR UPDATE"
 	}
 	p, err := scan(r.DB.Q(ctx).QueryRow(ctx, `SELECT `+cols+` FROM project_department_participation

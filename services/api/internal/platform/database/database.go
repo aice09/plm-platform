@@ -45,11 +45,9 @@ func Open(ctx context.Context, url string, maxConns int32) (*DB, error) {
 
 type txKey struct{}
 
-// Q returns the transaction bound to ctx, or the pool. A ctx from kernel.OutsideUnitOfWork always gets the pool.
+// Q returns the transaction bound to ctx, or the pool. A ctx from kernel.OutsideUnitOfWork still gets its
+// transaction (one connection per request); repositories then skip FOR UPDATE (see Locking).
 func (d *DB) Q(ctx context.Context) Querier {
-	if kernel.Outside(ctx) {
-		return d.Pool
-	}
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx
 	}
@@ -151,4 +149,11 @@ func Migrate(ctx context.Context, d *DB, files fs.FS, log *slog.Logger) (applied
 		applied++
 	}
 	return applied, nil
+}
+
+// Locking reports whether a read on ctx should lock its rows: inside a transaction, unless the ctx comes from
+// kernel.OutsideUnitOfWork (a request's pre-read, which must not change the lock order, SEC-38).
+func (d *DB) Locking(ctx context.Context) bool {
+	_, ok := ctx.Value(txKey{}).(pgx.Tx)
+	return ok && !kernel.Outside(ctx)
 }

@@ -23,7 +23,7 @@ const versionCols = `budget_id, version_no, kind, amount_minor, currency, effect
 
 func (r *Repository) Budget(ctx context.Context, projectID kernel.ID) (*fdomain.Budget, error) {
 	lock := ""
-	if r.DB.Q(ctx) != database.Querier(r.DB.Pool) {
+	if r.DB.Locking(ctx) {
 		lock = " FOR UPDATE"
 	}
 	b := &fdomain.Budget{}
