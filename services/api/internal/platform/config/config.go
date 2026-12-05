@@ -41,6 +41,11 @@ type Config struct {
 	// unauthenticated ones). A per-second rate of 0 disables the limit.
 	RateLimitPerSecond float64
 	RateLimitBurst     int
+
+	// SharingMissingThreshold is the share of directory reads that may come back missing in one revalidation run
+	// before the SHR-9 breaker stops revocations (PLM_SHARING_MISSING_THRESHOLD, default 0.2). Parsed here; the
+	// composition root does not pass it on yet, so the service uses its default.
+	SharingMissingThreshold float64
 }
 
 func env(k, def string) string {
@@ -74,6 +79,11 @@ func Load() (Config, error) {
 		return Config{}, errors.New("PLM_RATE_LIMIT_BURST must be a whole number, 1 or more")
 	}
 	c.RateLimitPerSecond, c.RateLimitBurst = perSecond, burst
+	missing, err := strconv.ParseFloat(env("PLM_SHARING_MISSING_THRESHOLD", "0.2"), 64)
+	if err != nil || missing <= 0 || missing > 1 {
+		return Config{}, errors.New("PLM_SHARING_MISSING_THRESHOLD must be a share above 0 and at most 1")
+	}
+	c.SharingMissingThreshold = missing
 	for _, u := range strings.Split(os.Getenv("PLM_OUTBOX_WEBHOOK_URLS"), ",") {
 		if u = strings.TrimSpace(u); u != "" {
 			c.OutboxURLs = append(c.OutboxURLs, u)

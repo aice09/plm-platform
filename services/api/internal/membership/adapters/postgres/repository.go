@@ -142,10 +142,10 @@ func (r *Repository) ProjectsOf(ctx context.Context, user kernel.ExternalRef, at
 	return out, rows.Err()
 }
 
-// ActiveExternal lists the ACTIVE external grants of a project, the set revalidation checks (SHR-1).
-func (r *Repository) ActiveExternal(ctx context.Context, projectID kernel.ID) ([]kernel.ID, error) {
-	return r.ids(ctx, `SELECT id FROM project_members WHERE project_id=$1 AND status='ACTIVE'
-		AND relationship<>'INTERNAL' ORDER BY id`, projectID)
+// ActiveMemberships lists every ACTIVE membership of a project. Revalidation reads each one's relationship from
+// the directory, not from the stored column, so a grant that became external there is still checked (SHR-11).
+func (r *Repository) ActiveMemberships(ctx context.Context, projectID kernel.ID) ([]kernel.ID, error) {
+	return r.ids(ctx, `SELECT id FROM project_members WHERE project_id=$1 AND status='ACTIVE' ORDER BY id`, projectID)
 }
 
 // NoticeDue lists up to limit memberships whose Data Sharing notice is owed. It takes no lock.

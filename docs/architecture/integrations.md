@@ -160,6 +160,8 @@ Data Sharing owns sharing agreements and the grant lifecycle, and enforces expir
 |---|---|---|---|
 | `Revoke(revocation)` | Tell Data Sharing that an external grant ended: membership id, project id, user id, role, status (`REMOVED` or `EXPIRED`), reason, end time | Accepted | Any error: the notice stays owed and the worker sends it again. The membership id is the idempotency key. |
 
+**Idempotency (SHR-10).** `Revoke` must treat a repeated call with the same `membership_id` as the same notice: it answers accepted and keeps one record for that membership. PLM relies on this. The notice is sent and then cleared in one transaction, so if the commit fails after Data Sharing accepted the call, the row stays owed and the next dispatch sends the same membership id again. The in-memory fake (`adapters/mock`) keeps one notice per membership id and is tested for this (`TestRevokeIsIdempotentPerMembership`). The real contract is still SHR-2.
+
 ### External grant revalidation
 
 `sharing.Service.RevalidateProject(ctx, projectID, reason)` checks every ACTIVE external grant of a project whose validity has not ended. It is the entry point for two triggers:
@@ -177,7 +179,15 @@ The rules run in this order. The first one that fails ends the grant: status `RE
 | Sponsor | Specification 4.4 and 11.5 | the sponsor is missing, inactive, or not an active INTERNAL user |
 | Grant ceiling | SEC-2; `authz.CanGrant` | the requester of the grant's approval no longer may grant the role on the project |
 
-A failed dependency (directory or database) is returned as an error and ends nothing, so a directory outage does not revoke access by mistake. Each grant is checked in its own transaction, so one failure does not stop the others. A grant whose validity has already ended is left to the expiry job. Internal memberships are never revalidated.
+A failed dependency (directory or database) is returned as an error and ends nothing, so a directory outage does not revoke access by mistake. Each grant is checked in its own transaction, so one failure does not stop the others. A grant whose validity has already ended is left to the expiry job.
+
+**Relationship comes from the directory (SHR-11).** Whether a grant is external is decided by the grantee's relationship in the directory at the time of the run, not by the relationship stored on the membership. So a person who became EXTERNAL in the directory is revalidated even if the row was stored as INTERNAL, and a person the directory now reports as INTERNAL is not treated as external. A grant that ends this way is recorded as `REMOVED` and owes a notice; the stored relationship column is not changed. A sponsor is read only when the grant has one, so an INTERNAL-origin row with no sponsor fails the sponsor rule without a lookup.
+
+**Manager removed (SHR-11).** A person who loses `members.manage` ends the external grants they requested: the grant ceiling rule (SEC-2) fails for them at the next run.
+
+**Circuit breaker (SHR-9).** Before any revocation, a run reads the directory for the grantee of every ACTIVE membership of the project and for the sponsor of every external one. If at least 2 of those reads are missing and their share reaches `PLM_SHARING_MISSING_THRESHOLD` (default `0.2`, a value above 0 and at most 1), the run revokes nothing, returns `ErrRevocationsHalted`, logs at error level and increments `plm_sharing_revocations_halted_total`. A directory ACL or base-DN change looks like this. The fixed floor of 2 lets a single departure in a small project be revoked normally. A directory outage during the read stops the run with the error, as for any other dependency failure.
+
+Internal memberships are revalidated only in the sense above: an internal membership is ended only when the directory now reports its grantee as EXTERNAL.
 
 ### Notices
 

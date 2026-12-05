@@ -179,14 +179,13 @@ func (ms *Membership) Expire(m kernel.Meta) error {
 	return nil
 }
 
-// Revoke ends an external grant that no longer satisfies the authorization rules (SHR-1, spec 7.3 and 18.4).
+// Revoke ends a grant that no longer satisfies the authorization rules (SHR-1, spec 7.3 and 18.4).
 // rule names the failed check and is kept as the removal reason, so the journal shows why access ended.
+// The caller has already established from the directory's current relationship that the grant is external
+// (SHR-11), so the stored relationship is not checked here; the notice is always owed.
 func (ms *Membership) Revoke(m kernel.Meta, rule string) error {
 	if ms.Status != StatusActive {
 		return kernel.Errf(kernel.CodeInvalidTransition, "membership is already %s", ms.Status)
-	}
-	if !ms.IsExternal() {
-		return kernel.Errf(kernel.CodeInvalidTransition, "only external grants are revalidated")
 	}
 	if strings.TrimSpace(rule) == "" {
 		return kernel.Errf(kernel.CodeValidation, "a revocation needs the rule that failed")
@@ -194,7 +193,7 @@ func (ms *Membership) Revoke(m kernel.Meta, rule string) error {
 	at := m.Now
 	ms.Status, ms.RemovedAt, ms.RemovedBy, ms.RemovalReason = StatusRemoved, &at, m.Actor.UserID, rule
 	ms.Version++
-	ms.noticeIfExternal()
+	ms.SharingNoticePending = true
 	ms.record(m, EvMemberRevoked, map[string]any{"before": "ACTIVE", "after": ms.snapshot(), "rule": rule})
 	return nil
 }

@@ -34,6 +34,7 @@ import (
 	rmsmock "github.com/aice09/plm-platform/services/api/internal/rms/adapters/mock"
 	rmspg "github.com/aice09/plm-platform/services/api/internal/rms/adapters/postgres"
 	rmsapp "github.com/aice09/plm-platform/services/api/internal/rms/application"
+	sharingalarm "github.com/aice09/plm-platform/services/api/internal/sharing/adapters/alarm"
 	sharingmock "github.com/aice09/plm-platform/services/api/internal/sharing/adapters/mock"
 	sharingapp "github.com/aice09/plm-platform/services/api/internal/sharing/application"
 	transport "github.com/aice09/plm-platform/services/api/internal/transport/http"
@@ -85,8 +86,9 @@ func Wire(db *database.DB, dir organization.Directory, clock kernel.Clock, codeP
 		Clock: clock, CodePrefix: codePrefix, Journal: db, LineageRepo: &ppg.Lineage{DB: db},
 		Closure: closureFacts{members: memRepo, rms: rms, rmsRepo: rms.Repo, gov: govRepo}}
 	// Data Sharing revalidates external grants; the port stays nil (no notices are sent) until ConnectDataSharing.
+	// The SHR-9 breaker uses the default threshold here; the configured value is not passed in yet (see config).
 	sharing := &sharingapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, Directory: dir,
-		Approvals: govRepo, Authz: az, Clock: clock}
+		Approvals: govRepo, Authz: az, Clock: clock, Alarm: sharingalarm.Logger{Log: slog.Default()}}
 	members := &mapp.Service{UoW: db, Repo: memRepo, Projects: projRepo, Catalog: catalog, RoleWrites: catalog, Audit: db,
 		Directory: dir, Authz: az, Approvals: gov, Clock: clock, Revalidator: sharing}
 	depts := &ptapp.Service{UoW: db, Repo: partRepo, Projects: projRepo, Directory: dir, Authz: az, Approvals: gov, Clock: clock}
