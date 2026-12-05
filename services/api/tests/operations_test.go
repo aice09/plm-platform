@@ -103,3 +103,25 @@ func TestOperationsCountsFollowTheDatabase(t *testing.T) {
 		t.Fatalf("oldest pending age is negative: %v", age)
 	}
 }
+
+// When every undelivered outbox row has failed, nothing is pending: the oldest pending age is 0, not the age of
+// a failed row (failed rows are counted under failed).
+func TestOperationsOldestPendingAgeIgnoresFailedRows(t *testing.T) {
+	e := setup(t)
+	auditor := e.token("auditor", []string{"plm-auditor"})
+	newProject(e, e.token("carol", nil))
+	if _, err := e.db.Pool.Exec(context.Background(), `UPDATE outbox SET last_error = 'test failure', attempts = 1,
+		created_at = now() - interval '1 hour' WHERE delivered_at IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+	body := e.must(e.do(auditor, "GET", "/v1/admin/operations", nil), 200).body
+	if n := opsNum(t, body, "outbox", "pending"); n != 0 {
+		t.Fatalf("outbox.pending = %v, want 0", n)
+	}
+	if age := opsNum(t, body, "outbox", "oldest_pending_age_seconds"); age != 0 {
+		t.Fatalf("oldest pending age with only failed rows = %v, want 0", age)
+	}
+	if n := opsNum(t, body, "outbox", "failed"); n < 1 {
+		t.Fatalf("outbox.failed = %v, want at least 1", n)
+	}
+}
