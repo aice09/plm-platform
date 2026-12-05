@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- API: Data Sharing revalidation stops and alerts instead of revoking when a large share of grantee or sponsor
+  directory reads come back missing in one run (`PLM_SHARING_MISSING_THRESHOLD`, default `0.2`; metric
+  `plm_sharing_revocations_halted_total`) (SHR-9).
+
 ### Changed
 
 - **Breaking:** API: `POST /v1/approvals/{id}/decision` and `POST /v1/approvals/{id}/cancel` require `If-Match` with
@@ -19,6 +25,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
   refused request still gets `409` (CLS-6).
 - API: an idempotent POST commits its writes and its idempotency record together. A panic or `5xx` leaves no writes
   and frees the key; a `4xx` rolls back its writes and stores the answer (SEC-38).
+- API: Data Sharing revalidation reads each grantee's relationship from the directory, so a person who became
+  `EXTERNAL` is revalidated (SHR-11). `Revoke` idempotency per membership is documented and tested (SHR-10).
 - API: placing a governance freeze and reading a project's integrity check require an active directory account,
   like the other role-gated actions.
 
