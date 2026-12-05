@@ -101,6 +101,7 @@ func setup(ctx context.Context, cfg config.Config) (*bootstrap.App, func(context
 		return nil, nil, err
 	}
 	app.ConnectDataSharing(sharingPort)
+	app.Sharing.MissingThreshold = cfg.SharingMissingThreshold
 	return app, func(ctx context.Context) error { db.Pool.Close(); return shutdown(ctx) }, nil
 }
 
