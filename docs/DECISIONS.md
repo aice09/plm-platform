@@ -592,7 +592,7 @@ membership and participation code is unchanged, but its flows see this refusal.
 **Status.** Proposed, 2026-12-05. Adopted under the owner's delegated authority; the owner may change it.
 
 **Context.** SEC-9 needs the receiving organization's owner to decide cross-organization participation and transfer
-(threat T-30). SEC-5 needs the current and the receiving owners to decide a transfer. Spec section 7 lists
+(threat T-30). SEC-5 needs the current and the receiving owners to decide a transfer. The approval matrix (spec 11.6) lists
 "Organization ownership transfer: current owner and receiving owner". Talaan (the directory) has no owner attribute for
 an organization, and PLM stores none today. A `participation.cross_org` approval is decided by any holder of the policy
 step's role, whatever their organization.
