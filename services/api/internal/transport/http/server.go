@@ -102,7 +102,6 @@ type Server struct {
 type statusWriter struct {
 	http.ResponseWriter
 	status int
-	buf    *bytes.Buffer // captured body for idempotent replay
 }
 
 func (w *statusWriter) WriteHeader(c int) { w.status = c; w.ResponseWriter.WriteHeader(c) }
@@ -110,10 +109,47 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	if w.status == 0 {
 		w.status = 200
 	}
-	if w.buf != nil {
-		w.buf.Write(b)
-	}
 	return w.ResponseWriter.Write(b)
+}
+
+// recorder holds a handler's response until its unit of work has committed (SEC-38), so the client
+// never sees a success that rolled back.
+type recorder struct {
+	header http.Header
+	status int
+	buf    bytes.Buffer
+}
+
+func newRecorder() *recorder { return &recorder{header: http.Header{}} }
+
+func (rc *recorder) Header() http.Header { return rc.header }
+func (rc *recorder) WriteHeader(c int) {
+	if rc.status == 0 {
+		rc.status = c
+	}
+}
+func (rc *recorder) Write(b []byte) (int, error) {
+	rc.WriteHeader(http.StatusOK)
+	return rc.buf.Write(b)
+}
+
+// code is the status the handler answered with; a handler that wrote nothing answered 200.
+func (rc *recorder) code() int {
+	if rc.status == 0 {
+		return http.StatusOK
+	}
+	return rc.status
+}
+
+func (rc *recorder) reset() { *rc = recorder{header: http.Header{}} }
+
+// flush sends the recorded response to the client.
+func (rc *recorder) flush(w http.ResponseWriter) {
+	for k, v := range rc.header {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(rc.code())
+	_, _ = w.Write(rc.buf.Bytes())
 }
 
 // Handler builds the routed, instrumented handler.
@@ -261,22 +297,59 @@ func (s *Server) idempotent(w http.ResponseWriter, r *http.Request, sub identity
 		}
 		return
 	}
-	sw := &statusWriter{ResponseWriter: w, buf: &bytes.Buffer{}}
+	// The handler runs in one unit of work with the completion record (SEC-38): a panic or a 5xx rolls back its
+	// writes and the record, so a retry runs it again; anything else commits both, and the response goes out after.
+	rec := newRecorder()
+	var refused error // a refusal the unit of work committed (kernel.CommitErr): its response is replayed
+	done := false
 	finished := false
+	bg := context.WithoutCancel(ctx)
 	defer func() {
 		if !finished { // the handler panicked: free the key so a retry is not stuck in progress
-			_, _ = s.DB.Pool.Exec(context.WithoutCancel(ctx), `DELETE FROM idempotency_keys WHERE subject=$1 AND key=$2`, sub.UserID, key)
+			_, _ = s.DB.Pool.Exec(bg, `DELETE FROM idempotency_keys WHERE subject=$1 AND key=$2`, sub.UserID, key)
 		}
 	}()
-	if err := h(sw, r, sub); err != nil {
-		s.fail(sw, r, err)
-	}
+	err = s.DB.Do(ctx, func(ctx context.Context) error {
+		done = false
+		herr := h(rec, r.WithContext(ctx), sub)
+		if herr != nil {
+			rec.reset()
+			s.fail(rec, r, herr)
+		}
+		inner, committed := kernel.Committed(herr)
+		if (herr != nil && !committed) || rec.code() >= 500 {
+			return errRollBack
+		}
+		if _, err := s.DB.Q(ctx).Exec(ctx, `UPDATE idempotency_keys SET status_code=$3, response=$4 WHERE subject=$1 AND key=$2`,
+			sub.UserID, key, rec.code(), rec.buf.Bytes()); err != nil {
+			return err
+		}
+		done = true
+		if committed {
+			refused = inner
+			return herr
+		}
+		return nil
+	})
 	finished = true
-	bg := context.WithoutCancel(ctx)
-	if sw.status >= 500 { // let the client retry a server failure with the same key
+	switch {
+	case done && (err == nil || err == refused):
+		rec.flush(w)
+	case done: // the commit failed: nothing was written, so the key is freed for the retry
 		_, _ = s.DB.Pool.Exec(bg, `DELETE FROM idempotency_keys WHERE subject=$1 AND key=$2`, sub.UserID, key)
-		return
+		s.fail(w, r, err)
+	case errors.Is(err, errRollBack) && rec.code() < 500: // a client error: its writes rolled back, its answer is kept
+		_, _ = s.DB.Pool.Exec(bg, `UPDATE idempotency_keys SET status_code=$3, response=$4 WHERE subject=$1 AND key=$2`,
+			sub.UserID, key, rec.code(), rec.buf.Bytes())
+		rec.flush(w)
+	case errors.Is(err, errRollBack): // let the client retry a server failure with the same key
+		_, _ = s.DB.Pool.Exec(bg, `DELETE FROM idempotency_keys WHERE subject=$1 AND key=$2`, sub.UserID, key)
+		rec.flush(w)
+	default:
+		_, _ = s.DB.Pool.Exec(bg, `DELETE FROM idempotency_keys WHERE subject=$1 AND key=$2`, sub.UserID, key)
+		s.fail(w, r, err)
 	}
-	_, _ = s.DB.Pool.Exec(bg, `UPDATE idempotency_keys SET status_code=$3, response=$4 WHERE subject=$1 AND key=$2`,
-		sub.UserID, key, sw.status, sw.buf.Bytes())
 }
+
+// errRollBack ends the unit of work of a request whose writes must not persist; its response is still recorded.
+var errRollBack = errors.New("the request failed; its writes are rolled back")

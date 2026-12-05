@@ -415,14 +415,18 @@ func (s *Service) ExecuteApproval(ctx context.Context, a *gdomain.Approval, m ke
 		m.Reason = a.Reason
 	}
 	if a.Kind == gdomain.KindClose {
-		// Checked again at execution: the state may have changed since the request. A refusal here
-		// rolls back the decision with the error, so it is not journaled (see refuseClosure).
+		// Checked again at execution: the state may have changed since the request. Decide has not saved
+		// the approval yet, so the only write in this unit of work is the refusal: committed through
+		// CommitErr, the approval stays pending.
 		items, blocking, err := s.evaluateClosure(ctx, p, a.ID)
 		if err != nil {
 			return err
 		}
 		if len(blocking) > 0 {
-			return kernel.Errf(kernel.CodeConflict, "closure checklist blocks the close: %s", strings.Join(blocking, ", "))
+			if err := s.journalRefusal(ctx, m, p.ID(), items, blocking); err != nil {
+				return err
+			}
+			return &kernel.CommitErr{Err: kernel.Errf(kernel.CodeConflict, "closure checklist blocks the close: %s", strings.Join(blocking, ", "))}
 		}
 		p.NoteEvent(domain.EvClosureChecklist, map[string]any{"items": items}, m)
 	}

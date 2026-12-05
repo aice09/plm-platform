@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/aice09/plm-platform/services/api/internal/authz"
@@ -21,6 +20,8 @@ type ClosureSources interface {
 // Journal appends events and their outbox rows in the caller's unit of work.
 type Journal interface {
 	Append(ctx context.Context, events []kernel.Event, snapshot any) error
+	// EventRecordedSince reports a journaled event of typ with the same blocking items since the given time.
+	EventRecordedSince(ctx context.Context, projectID kernel.ID, typ string, blocking []string, since time.Time) (bool, error)
 }
 
 // ClosureChecklist is the read model of GET /v1/projects/{ref}/closure-checklist.
@@ -59,34 +60,6 @@ func (s *Service) evaluateClosure(ctx context.Context, p *domain.Project, exclud
 	}
 	items := domain.EvaluateClosure(f)
 	return items, domain.BlockingKeys(items), nil
-}
-
-// refuseClosure runs before a close request is opened. A refusal is journaled in its own
-// transaction, so it survives the error that the caller receives. The request is not in a
-// unit of work here, so the project row is not locked by this read.
-func (s *Service) refuseClosure(ctx context.Context, sub identity.Subject, ref, reason string) error {
-	p, err := s.readableProject(ctx, sub, ref)
-	if err != nil {
-		return err
-	}
-	if err := s.Authz.Require(ctx, sub, authz.GovernanceRequest, p.State()); err != nil {
-		return err
-	}
-	// Only a CLOSING, unfrozen project reaches the checklist; other states keep their own errors
-	// (invalid_transition, governance_frozen) from the precheck, and those are not refusals.
-	if st := p.State(); st.Status != domain.Closing || st.GovernanceFrozen {
-		return nil
-	}
-	items, blocking, err := s.evaluateClosure(ctx, p, kernel.ID{})
-	if err != nil || len(blocking) == 0 {
-		return err
-	}
-	ev := s.meta(ctx, sub, reason).NewEvent(domain.AggregateType, p.ID(), p.ID(), domain.EvClosureRefused,
-		map[string]any{"blocking": blocking, "items": items})
-	if err := s.UoW.Do(ctx, func(ctx context.Context) error { return s.Journal.Append(ctx, []kernel.Event{ev}, nil) }); err != nil {
-		return err
-	}
-	return kernel.Errf(kernel.CodeConflict, "closure checklist blocks the close: %s", strings.Join(blocking, ", "))
 }
 
 // readableProject loads the project and checks the caller may read it (not found otherwise).

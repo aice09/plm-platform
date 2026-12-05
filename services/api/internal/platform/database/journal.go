@@ -72,6 +72,19 @@ func (d *DB) Append(ctx context.Context, events []kernel.Event, snapshot any) er
 	return nil
 }
 
+// EventRecordedSince reports whether the project's journal holds an event of typ, occurred after since,
+// whose payload names the same blocking items (CLS-6: refusals are coalesced per reason within a window).
+func (d *DB) EventRecordedSince(ctx context.Context, projectID kernel.ID, typ string, blocking []string, since time.Time) (bool, error) {
+	b, err := json.Marshal(blocking)
+	if err != nil {
+		return false, err
+	}
+	var found bool
+	err = d.Q(ctx).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM project_events WHERE project_id=$1 AND type=$2
+		AND occurred_at > $3 AND payload->'blocking' = $4::jsonb)`, projectID, typ, since, b).Scan(&found)
+	return found, err
+}
+
 func nullJSON(b []byte) any {
 	if b == nil {
 		return nil

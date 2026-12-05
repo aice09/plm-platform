@@ -58,13 +58,22 @@ func (d *DB) Do(ctx context.Context, fn func(ctx context.Context) error) error {
 	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return fn(ctx)
 	}
+	var kept error // a CommitErr: committed, then returned to the caller
 	err := pgx.BeginTxFunc(ctx, d.Pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, txKey{}, tx))
+		err := fn(context.WithValue(ctx, txKey{}, tx))
+		if inner, ok := kernel.Committed(err); ok {
+			kept = inner
+			return nil
+		}
+		return err
 	})
 	// Deferred constraint triggers fire at COMMIT, which is outside the adapters' MapError calls.
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23514" {
 		return MapError(err, "change")
+	}
+	if err == nil && kept != nil {
+		return kept
 	}
 	return err
 }
