@@ -5,9 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
 ### Added
 
 - Organization owners (ADR-0020, step 1): migration 0011, and `GET`, `PUT` and `DELETE /v1/admin/organizations/{org_id}/owner` for `plm-admin`, with a required reason and an `admin_audit` row. Nothing enforces owners yet; SEC-9 will, in a later release.
+
+### Upgrade
+
+- Migration 0011 adds the table `organization_owners` and seeds nothing. Take a database dump before upgrading, as for every migration. Record owners before the release that enforces SEC-9: without an owner, cross-organization joins will be refused.
 
 ## [0.9.1] - 2026-12-05
 

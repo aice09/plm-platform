@@ -1,6 +1,6 @@
 # Helm chart
 
-The chart is in `deploy/helm/plm`. It is named `plm`, version `0.9.1`, with application version `0.9.1`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
+The chart is in `deploy/helm/plm`. It is named `plm`, version `0.10.0`, with application version `0.10.0`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
 
 ## Files
 
