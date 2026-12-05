@@ -24,6 +24,8 @@ The API and worker share the ConfigMap `<fullname>-api`, rendered from `values.y
 
 The web ConfigMap sets `PLM_API_URL`, `AUTH_URL` (when `web.publicUrl` is set), `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID`.
 
+Sign-out ends the Keycloak session too. It redirects to the issuer's discovered `end_session_endpoint` with `post_logout_redirect_uri` set to the origin of `AUTH_URL` (with a trailing `/`). The `plm-web` client in Keycloak must list that URI under "Valid post logout redirect URIs". Without `web.publicUrl`, sign-out is local only.
+
 ## Secret items
 
 | Variable | Secret (default name) | Key (default) | Used by |

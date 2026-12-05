@@ -118,7 +118,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-16 | `web.lan.allowFrom` required when LAN is enabled; NetworkPolicy for the migration Job | — | tested (`deploy/helm/plm/tests/rules.sh`); n1 values action in SEC-43 |
 | SEC-17 | Require `https://` for Talaan | — | tested (`TestTalaanURLMustBeHTTPS`, `internal/platform/config/config_test.go`) |
 | SEC-18 | Directory hardening: minimum query length, size limit, no `mail` unless needed, audit; scope org and department lists | — | todo |
-| SEC-19 | Session: refresh-token rotation, cookie prefix and SameSite check, Keycloak `end_session` on sign-out | — | todo |
+| SEC-19 | Session: refresh-token rotation, cookie prefix and SameSite check, Keycloak `end_session` on sign-out | — | done (`__Host-` cookie, SameSite=Lax; refresh keeps the rotated refresh and id tokens; sign-out via the discovered `end_session_endpoint`; tests in `apps/web/auth.test.ts`, `lib/auth/*.test.ts`). Open: refresh-token reuse detection is a Keycloak setting, not verified |
 | SEC-20 | Digest-only deploys, admission signature check, base images pinned by digest | — | todo |
 | SEC-21 | Webhook key id and dual-key rotation window | — | todo |
 | SEC-22 | Secret rotation: External Secrets, restart on checksum, runbooks | — | todo |
