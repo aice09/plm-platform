@@ -134,7 +134,11 @@ func TestDirectorySourceEndpointsAndSecrecy(t *testing.T) {
 	}
 
 	// An omitted password keeps the stored one: the audit says "unchanged", and the stored value is still there.
-	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", ldapBody(t, closedLDAPURL(t), "")), 200)
+	// The PUT carries an Idempotency-Key: only POST replays are stored, so no request body reaches that table.
+	e.must(e.do(admin, "PUT", "/v1/admin/directory/source", ldapBody(t, closedLDAPURL(t), ""), "Idempotency-Key", "org4b-put-1"), 200)
+	if n := rowCount(t, e, "SELECT count(*) FROM idempotency_keys"); n != 0 {
+		t.Fatalf("a PUT was stored in idempotency_keys (%d rows)", n)
+	}
 	if n := rowCount(t, e, "SELECT count(*) FROM directory_source WHERE password_ciphertext IS NOT NULL"); n != 1 {
 		t.Fatal("a PUT without bind_password dropped the stored password")
 	}

@@ -74,7 +74,8 @@ export function DirectorySourceCard({ source }: { source: DirectorySource | null
           saved here.
         </p>
       )}
-      <DirectorySourceDialog source={source} />
+      {/* Keyed by the stored version, so a saved change re-initialises the form from the new source. */}
+      <DirectorySourceDialog key={source?.updated_at ?? "none"} source={source} />
     </div>
   );
 }
@@ -129,8 +130,8 @@ export function DirectorySourceDialog({ source }: { source: DirectorySource | nu
       setBindPassword("");
       if (result.ok) {
         notifySuccess("Directory source saved. The next sync uses it.");
+        // The form is re-initialised from the saved source when the refreshed page re-keys this dialog.
         setOpen(false);
-        reset();
         router.refresh();
       } else {
         const suffix = result.error.correlationId ? ` (correlation ID ${result.error.correlationId})` : "";

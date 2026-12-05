@@ -186,6 +186,10 @@ func (s *SourceService) Set(ctx context.Context, sub identity.Subject, in Source
 
 // compose builds the row to store: the input, with the password sealed, kept, or re-sealed under the current key.
 func (s *SourceService) compose(in SourceInput, before *SourceRecord, now time.Time, actor kernel.Actor) (SourceRecord, error) {
+	// ldap needs a key before anything else: without one it cannot run, whatever the password says (409).
+	if in.Mode == ModeLDAP && !s.Sealer.Enabled() {
+		return SourceRecord{}, kernel.Errf(kernel.CodeConflict, "PLM_SECRETS_KEY is not configured: ldap mode cannot run")
+	}
 	next := SourceRecord{Mode: in.Mode, URL: in.URL, BindDN: in.BindDN, BaseDN: in.BaseDN, CAPEM: in.CAPEM,
 		UpdatedAt: now, UpdatedBy: actor}
 	switch {
@@ -214,9 +218,6 @@ func (s *SourceService) compose(in SourceInput, before *SourceRecord, now time.T
 	}
 	if in.Mode == ModeLDAP && len(next.PasswordCiphertext) == 0 {
 		return SourceRecord{}, kernel.Errf(kernel.CodeValidation, "bind_password is required: no password is stored")
-	}
-	if in.Mode == ModeLDAP && !s.Sealer.Enabled() {
-		return SourceRecord{}, kernel.Errf(kernel.CodeConflict, "PLM_SECRETS_KEY is not configured: ldap mode cannot run")
 	}
 	return next, nil
 }

@@ -61,6 +61,14 @@ describe("DirectorySourceCard", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("re-initialises the form from the saved source, so a later edit does not revert it", async () => {
+    const { rerender } = render(<DirectorySourceCard source={stored} />);
+    rerender(<DirectorySourceCard source={{ ...stored, mode: "local", updated_at: "2026-12-06T11:00:00Z" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit source" }));
+    const mode = within(screen.getByRole("dialog")).getByLabelText("Mode") as HTMLSelectElement;
+    expect(mode.value).toBe("local");
+  });
+
   it("requires a reason before saving", async () => {
     render(<DirectorySourceCard source={null} />);
     await userEvent.click(screen.getByRole("button", { name: "Set up source" }));
