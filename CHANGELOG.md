@@ -5,9 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Changed
 
-- API: `If-Match` is required (428 missing, 412 stale) on freeze, approve and reject (project version),
+- **Breaking:** API: `If-Match` is required (428 missing, 412 stale) on freeze, approve and reject (project version),
   `DELETE` member (membership version) and department leave (participation version). Creates take no version
   (SEC-36).
 - Helm: `web.lan.allowFrom` is required when `web.lan.enabled`; the chart refuses to render otherwise. The
