@@ -671,6 +671,24 @@ from Talaan's HTTP search API (ADR-0005). Organization owners (ADR-0020), identi
   LDAP client is proven against Talaan's LDAPS; then it is removed.
 - **Sign-in stays in Keycloak.** In `local` mode each directory user still needs a Keycloak user with the same username;
   identity linking (ADR-0009) is unchanged. Managing Keycloak users from PLM is out of scope.
+- **Cutover gate.** Until the first sync succeeds, the server keeps reading through the configured HTTP Talaan adapter;
+  the tables serve reads only once a successful run is recorded. An empty table never answers `404` for a known user.
+  Rollback: redeploy the previous release; the new tables are additive and unused by it.
+- **Where sync runs.** Only the worker talks to LDAP. `POST /v1/admin/directory/sync` enqueues a run; the API pod gets
+  no LDAP egress. On n1 the worker uses the in-cluster Talaan service on port 636, not the load-balancer address; the
+  Talaan ingress NetworkPolicy must admit the PLM worker (Talaan team).
+- **Freshness.** The sync interval is at most 15 minutes. The worker exports the time of the last successful run, and an
+  alert fires when it is older than three intervals. Threat model: a stale directory keeps a deactivated user's access
+  for up to that window (T-56).
+- **Secret key.** `PLM_SECRETS_KEY` carries a key ID; ciphertext stores the ID, and a second (previous) key may be
+  configured for rotation, with re-encryption on the next source update. Database dumps hold only ciphertext, so
+  disaster recovery needs the key from its own Secret backup. In `ldap` mode the server and worker refuse to start when
+  the key is missing or invalid.
+- **Errors.** Sync failures are stored and shown as codes (`bind_failed`, `tls_failed`, `unreachable`, `timeout`,
+  `mapping_failed`), never as the bind DN or the raw LDAP error, including on the operations page for auditors.
+- **Usernames in `local` mode** are never reused for a different ID, even after deactivation (unique constraint).
+- **HTTP adapter removal** only after an ID-parity check on n1: every organization, department and user from the LDAP
+  sync has the same ID as through the HTTP adapter (release/infra).
 
 **Alternatives.** Swapping read-through adapters at runtime: rejected, IDs and caches would diverge. Keeping LDAP
 settings only in Helm values: rejected, the owner asked for in-app control. Deriving the secret key from the database
