@@ -687,8 +687,8 @@ from Talaan's HTTP search API (ADR-0005). Organization owners (ADR-0020), identi
 - **Errors.** Sync failures are stored and shown as codes (`bind_failed`, `tls_failed`, `unreachable`, `timeout`,
   `mapping_failed`, `too_many_removals`), never as the bind DN or the raw LDAP error, including on the operations
   page for auditors.
-- **Bulk-removal guard** (added in the step A review): a run that would deactivate more than
-  `PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT` of the active users (default 50; up to 5 are always allowed) fails with
+- **Bulk-removal guard** (added in the step A review): a run that would deactivate, or strip of their
+  organization, more than `PLM_DIRECTORY_SYNC_MAX_REMOVED_PERCENT` of the active users (default 50; up to 5 are always allowed) fails with
   `too_many_removals` and changes nothing, so a partial read of the source cannot remove access in bulk. A source
   answer with no departments is refused like one with no organizations or users.
 - **Usernames.** The table keeps active usernames unique, checked at commit, so in `ldap` mode the source can give a

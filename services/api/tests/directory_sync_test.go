@@ -263,8 +263,14 @@ func TestDissolvedDepartmentDriftsAfterCutover(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.dir.DissolveDepartment("dept-a1")
-	if _, err := e.app.DirectorySync.Run(ctx); err != nil {
-		t.Fatal(err)
+	// dept-a1 holds 7 of the 8 users, so the bulk-removal guard stops the run until the limit is raised
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.ErrorCode != organization.SyncTooManyRemovals {
+		t.Fatalf("dissolving most users' department must trip the guard: %+v %v", r, err)
+	}
+	e.app.DirectorySync.MaxRemovedPercent = 100
+	defer func() { e.app.DirectorySync.MaxRemovedPercent = 0 }()
+	if r, err := e.app.DirectorySync.Run(ctx); err != nil || r.Status != oapp.StatusSucceeded {
+		t.Fatalf("sync with a raised limit: %+v %v", r, err)
 	}
 	e.clock.Advance(31 * time.Second)
 	res, err := e.app.Reconcile(ctx)
@@ -469,5 +475,20 @@ func TestDirectorySyncRefusesNoDepartments(t *testing.T) {
 	r, err := e.app.DirectorySync.Run(ctx)
 	if err != nil || r.Status != oapp.StatusFailed || r.ErrorCode != organization.SyncMappingFailed {
 		t.Fatalf("no departments must fail the run: %+v %v", r, err)
+	}
+}
+
+// A partial read of the departments strips users of their organization without deactivating them: the guard
+// counts those users too.
+func TestDirectorySyncGuardCountsUsersLosingTheirOrganization(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if _, err := e.app.DirectorySync.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	delete(e.dir.Depts, "dept-a1")
+	r, err := e.app.DirectorySync.Run(ctx)
+	if err != nil || r.Status != oapp.StatusFailed || r.ErrorCode != organization.SyncTooManyRemovals {
+		t.Fatalf("losing most users' organization must be refused: %+v %v", r, err)
 	}
 }

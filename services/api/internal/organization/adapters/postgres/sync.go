@@ -163,22 +163,28 @@ func (s *SyncStore) Apply(ctx context.Context, id kernel.ID, started, finished t
 }
 
 // checkRemovals is the bulk-removal guard. Before any write, it counts the active users the snapshot would take
-// away (missing from it, or present but locked) and refuses the run when they exceed the floor and the percentage.
+// away (missing from it, or present but locked) or strip of their organization (their department is missing, as in
+// a partial read of the departments), and refuses the run when they exceed the floor and the percentage.
 func checkRemovals(ctx context.Context, q database.Querier, users []organization.User, maxPercent int) error {
 	kept := make([]string, 0, len(users))
+	var orgless []string
 	for _, u := range users {
 		if u.Active {
 			kept = append(kept, string(u.ID))
+			if u.OrgID == "" {
+				orgless = append(orgless, string(u.ID))
+			}
 		}
 	}
 	var active, removed int
-	if err := q.QueryRow(ctx, `SELECT count(*) FILTER (WHERE active), count(*) FILTER (WHERE active AND NOT (id = ANY($1)))
-		FROM directory_users`, kept).Scan(&active, &removed); err != nil {
+	if err := q.QueryRow(ctx, `SELECT count(*) FILTER (WHERE active), count(*) FILTER (WHERE active AND
+			(NOT (id = ANY($1)) OR (organization_id <> '' AND id = ANY($2))))
+		FROM directory_users`, kept, orgless).Scan(&active, &removed); err != nil {
 		return err
 	}
 	if removed > application.RemovalFloor && removed*100 > maxPercent*active {
 		return &organization.SourceError{Code: organization.SyncTooManyRemovals,
-			Err: kernel.Errf(kernel.CodeValidation, "the sync would deactivate %d of %d active users", removed, active)}
+			Err: kernel.Errf(kernel.CodeValidation, "the sync would deactivate or strip the organization of %d of %d active users", removed, active)}
 	}
 	return nil
 }
