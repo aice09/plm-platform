@@ -77,16 +77,16 @@ func TestDepartmentParticipation(t *testing.T) {
 
 	// leaving: a reason is required, it is dated, and the history stays
 	leavePath := joinPath + "/dept-a2/leave"
-	e.must(e.do(carol, "POST", leavePath, map[string]any{}), 422)
-	e.must(e.do(carol, "POST", joinPath+"/dept-zz/leave", map[string]any{"reason": "x"}), 404)
+	e.must(e.do(carol, "POST", leavePath, map[string]any{}, "If-Match", e.participationETag(id, "dept-a2")), 422)
+	e.must(e.do(carol, "POST", joinPath+"/dept-zz/leave", map[string]any{"reason": "x"}, "If-Match", `"1"`), 404)
 	beforeLeave := e.clock.Now()
 	e.clock.Advance(time.Hour)
 	carol = e.token("carol", nil)
-	left := e.must(e.do(carol, "POST", leavePath, map[string]any{"reason": "phase finished"}), 200)
+	left := e.must(e.do(carol, "POST", leavePath, map[string]any{"reason": "phase finished"}, "If-Match", e.participationETag(id, "dept-a2")), 200)
 	if left.body["valid_until"] == nil || left.body["end_reason"] != "phase finished" || left.body["ended_by"] != "u-carol" {
 		t.Fatalf("leave not recorded: %v", left.body)
 	}
-	e.must(e.do(carol, "POST", leavePath, map[string]any{"reason": "again"}), 404)
+	e.must(e.do(carol, "POST", leavePath, map[string]any{"reason": "again"}, "If-Match", `"1"`), 404)
 
 	current := e.must(e.do(carol, "GET", joinPath, nil), 200).body["items"].([]any)
 	if len(current) != 2 {
@@ -130,7 +130,7 @@ func TestDepartmentParticipationAccessAndFreeze(t *testing.T) {
 	e.must(e.do(erin, "POST", joinPath, map[string]any{"department_id": "dept-a2", "purpose": "x"}), 403)
 
 	// freeze: sensitive changes are blocked with 423, reads still work
-	e.must(e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/projects/"+id+"/freeze",
+	e.must(e.write(e.token("approver", []string{"plm-approver"}), "POST", "/v1/projects/"+id+"/freeze",
 		map[string]any{"reason": "dispute"}), 200)
 	if code := errCode(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-a4", "purpose": "legal"})); code != "governance_frozen" {
 		t.Fatalf("want governance_frozen, got %q", code)
@@ -178,7 +178,7 @@ func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
 
 	e.clock.Advance(time.Hour)
 	carol = e.token("carol", nil)
-	left := e.must(e.do(carol, "POST", joinPath+"/dept-a5/leave", map[string]any{"reason": "phase 1 done early"}), 200)
+	left := e.must(e.do(carol, "POST", joinPath+"/dept-a5/leave", map[string]any{"reason": "phase 1 done early"}, "If-Match", e.participationETag(id, "dept-a5")), 200)
 	if left.body["id"] != cur.body["participation"].(map[string]any)["id"] || left.body["end_reason"] != "phase 1 done early" {
 		t.Fatalf("leave must end the current, bounded period: %v", left.body)
 	}
@@ -187,7 +187,7 @@ func TestDepartmentParticipationBoundedAndFrozenApproval(t *testing.T) {
 	req := e.must(e.do(carol, "POST", joinPath, map[string]any{"department_id": "dept-b1", "purpose": "lab"}), 202)
 	aid := req.body["approval"].(map[string]any)["id"].(string)
 	approver := e.token("approver", []string{"plm-approver"})
-	e.must(e.do(approver, "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
+	e.must(e.write(approver, "POST", "/v1/projects/"+id+"/freeze", map[string]any{"reason": "audit"}), 200)
 	if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"})); code != "governance_frozen" {
 		t.Fatalf("approving into a frozen project: want governance_frozen, got %q", code)
 	}

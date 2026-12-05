@@ -102,16 +102,17 @@ func (h *Handlers) me(w http.ResponseWriter, _ *http.Request, sub identity.Subje
 	return nil
 }
 
-// ifMatch returns the project version a governed write was based on. It is required:
-// version 0 would skip the service's version check, so it is refused like any malformed value.
-func ifMatch(r *http.Request) (int64, error) {
+// ifMatch returns the version a governed write was based on; what names the record ("project",
+// "membership", "participation"). It is required: version 0 would skip the service's version
+// check, so it is refused like any malformed value.
+func ifMatch(r *http.Request, what string) (int64, error) {
 	v := r.Header.Get("If-Match")
 	if v == "" {
-		return 0, kernel.Errf(kernel.CodePreconditionRequired, "If-Match with the project version is required")
+		return 0, kernel.Errf(kernel.CodePreconditionRequired, "If-Match with the %s version is required", what)
 	}
 	n, err := strconv.ParseInt(trimQuotes(v), 10, 64)
 	if err != nil || n < 1 {
-		return 0, kernel.Errf(kernel.CodeValidation, "If-Match must be the project version")
+		return 0, kernel.Errf(kernel.CodeValidation, "If-Match must be the %s version", what)
 	}
 	return n, nil
 }
@@ -189,7 +190,7 @@ func (h *Handlers) getProject(w http.ResponseWriter, r *http.Request, sub identi
 }
 
 func (h *Handlers) updateProject(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
-	ver, err := ifMatch(r)
+	ver, err := ifMatch(r, "project")
 	if err != nil {
 		return err
 	}
@@ -225,7 +226,7 @@ func (h *Handlers) lifecycle(w http.ResponseWriter, r *http.Request, sub identit
 	if !ok {
 		return kernel.Errf(kernel.CodeNotFound, "unknown action %q", r.PathValue("action"))
 	}
-	ver, err := ifMatch(r)
+	ver, err := ifMatch(r, "project")
 	if err != nil {
 		return err
 	}
@@ -244,6 +245,10 @@ func (h *Handlers) lifecycle(w http.ResponseWriter, r *http.Request, sub identit
 // decideProposal decides the pending project.approval of a submitted proposal.
 func (h *Handlers) decideProposal(approve bool) handlerFunc {
 	return func(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+		ver, err := ifMatch(r, "project")
+		if err != nil {
+			return err
+		}
 		reason, err := optionalReason(r)
 		if err != nil {
 			return err
@@ -252,6 +257,10 @@ func (h *Handlers) decideProposal(approve bool) handlerFunc {
 		p, err := h.Projects.Get(ctx, sub, r.PathValue("ref"))
 		if err != nil {
 			return err
+		}
+		// Pre-check: the decision runs in its own transaction, so a change between here and the decision is not caught.
+		if p.Version != ver {
+			return kernel.Errf(kernel.CodeVersionMismatch, "project changed (version %d, you sent %d); reload and retry", p.Version, ver)
 		}
 		a, err := h.GovRepo.PendingFor(ctx, p.ID, gdomain.KindProjectApproval)
 		if err != nil {
@@ -273,7 +282,7 @@ func (h *Handlers) decideProposal(approve bool) handlerFunc {
 }
 
 func (h *Handlers) changeResponsibility(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
-	ver, err := ifMatch(r)
+	ver, err := ifMatch(r, "project")
 	if err != nil {
 		return err
 	}
@@ -295,11 +304,15 @@ func (h *Handlers) changeResponsibility(w http.ResponseWriter, r *http.Request, 
 }
 
 func (h *Handlers) freeze(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	ver, err := ifMatch(r, "project")
+	if err != nil {
+		return err
+	}
 	var b reasonReq
 	if err := decode(r, &b); err != nil {
 		return err
 	}
-	v, err := h.Projects.Freeze(r.Context(), sub, r.PathValue("ref"), b.Reason)
+	v, err := h.Projects.Freeze(r.Context(), sub, r.PathValue("ref"), ver, b.Reason)
 	if err != nil {
 		return err
 	}
@@ -406,7 +419,11 @@ func (h *Handlers) removeMember(w http.ResponseWriter, r *http.Request, sub iden
 	if err != nil {
 		return err
 	}
-	ms, err := h.Members.Remove(r.Context(), sub, pid, mid, r.URL.Query().Get("reason"))
+	ver, err := ifMatch(r, "membership")
+	if err != nil {
+		return err
+	}
+	ms, err := h.Members.Remove(r.Context(), sub, pid, mid, ver, r.URL.Query().Get("reason"))
 	if err != nil {
 		return err
 	}
@@ -467,6 +484,10 @@ func (h *Handlers) joinDepartment(w http.ResponseWriter, r *http.Request, sub id
 }
 
 func (h *Handlers) leaveDepartment(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	ver, err := ifMatch(r, "participation")
+	if err != nil {
+		return err
+	}
 	var b reasonReq
 	if err := decode(r, &b); err != nil {
 		return err
@@ -475,7 +496,7 @@ func (h *Handlers) leaveDepartment(w http.ResponseWriter, r *http.Request, sub i
 	if err != nil {
 		return err
 	}
-	p, err := h.Department.Leave(r.Context(), sub, id, kernel.ExternalRef(r.PathValue("department_id")), b.Reason)
+	p, err := h.Department.Leave(r.Context(), sub, id, kernel.ExternalRef(r.PathValue("department_id")), ver, b.Reason)
 	if err != nil {
 		return err
 	}

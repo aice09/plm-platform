@@ -207,6 +207,7 @@ paths:
       operationId: approveProposal
       summary: Approve the pending proposal of a submitted project (approver role; not the initiator or requester).
       parameters:
+        - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -229,6 +230,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         "409":
           $ref: '#/components/responses/Conflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/projects/{ref}/reject:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -237,6 +242,7 @@ paths:
       operationId: rejectProposal
       summary: Reject the pending proposal of a submitted project (approver role; a reason is required).
       parameters:
+        - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -259,6 +265,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         "409":
           $ref: '#/components/responses/Conflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/projects/{ref}/responsibilities:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -310,6 +320,7 @@ paths:
       operationId: freezeProject
       summary: Place a governance freeze (dispute). Blocks sensitive changes; reads stay available.
       parameters:
+        - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -338,6 +349,10 @@ paths:
           $ref: '#/components/responses/Conflict'
         "422":
           $ref: '#/components/responses/ValidationFailed'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/projects/{ref}/change-requests:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -457,6 +472,7 @@ paths:
       operationId: removeMember
       summary: End a membership. The row is kept; the reason is required.
       parameters:
+        - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CorrelationID'
         - name: reason
           in: query
@@ -481,6 +497,10 @@ paths:
           $ref: '#/components/responses/Conflict'
         "422":
           $ref: '#/components/responses/ValidationFailed'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/projects/{ref}/departments:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -566,6 +586,7 @@ paths:
       operationId: leaveDepartment
       summary: End a department's participation now. Dated and reasoned; ownership, members and resources are not changed.
       parameters:
+        - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CorrelationID'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -593,6 +614,10 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         "423":
           $ref: '#/components/responses/Locked'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/projects/{ref}/budgets:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -1648,7 +1673,7 @@ components:
       name: If-Match
       in: header
       required: true
-      description: The project version from the last ETag, quoted (for example `"3"`). Required on governed project writes (PATCH, lifecycle actions, responsibility changes); a missing header is 428. `"0"` is not a version and is refused with 422.
+      description: The version of the record the write is based on, quoted (for example `"3"`). For project writes (PATCH, lifecycle actions, responsibility changes, freeze, approve, reject) it is the project version from the last ETag. For `DELETE /members/{id}` it is that membership's `version`; for leaving a department it is the participation's `version`. A missing header is 428 `precondition_required`; a stale value is 412 `version_mismatch`. `"0"` is not a version and is refused with 422.
       schema:
         type: string
     ProjectRef:
@@ -1850,6 +1875,7 @@ components:
         - invalid_transition: 409
         - approval_required: 409
         - governance_frozen: 423
+        - rate_limited: 429
         - dependency_unavailable: 503
         - internal: 500
       type: string

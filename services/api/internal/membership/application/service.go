@@ -230,7 +230,7 @@ func (s *Service) ExecuteApproval(ctx context.Context, a *gdomain.Approval, m ke
 func (s *Service) RejectApproval(context.Context, *gdomain.Approval, kernel.Meta) error { return nil }
 
 // Remove ends a membership.
-func (s *Service) Remove(ctx context.Context, sub identity.Subject, projectID, membershipID kernel.ID, reason string) (*domain.Membership, error) {
+func (s *Service) Remove(ctx context.Context, sub identity.Subject, projectID, membershipID kernel.ID, version int64, reason string) (*domain.Membership, error) {
 	var out *domain.Membership
 	err := s.UoW.Do(ctx, func(ctx context.Context) error {
 		if _, err := s.project(ctx, sub, projectID, authz.MembersManage); err != nil {
@@ -239,6 +239,9 @@ func (s *Service) Remove(ctx context.Context, sub identity.Subject, projectID, m
 		ms, err := s.Repo.Get(ctx, membershipID)
 		if err != nil || ms.ProjectID != projectID {
 			return kernel.Errf(kernel.CodeNotFound, "membership not found")
+		}
+		if ms.Version != version {
+			return kernel.Errf(kernel.CodeVersionMismatch, "membership changed (version %d, you sent %d); reload and retry", ms.Version, version)
 		}
 		before := ms.Version
 		if err := ms.Remove(kernel.Meta{Actor: sub.Actor(), Now: s.Clock.Now(), Reason: reason, CorrelationID: kernel.CorrelationID(ctx)}); err != nil {

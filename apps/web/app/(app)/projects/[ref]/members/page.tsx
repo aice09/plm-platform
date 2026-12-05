@@ -110,7 +110,7 @@ export default async function MembersPage({
                       </td>
                       <td className="px-3 py-2 text-right">
                         {canEdit && m.status === "ACTIVE" && !at ? (
-                          <MemberRemoveButton projectRef={ref} membershipId={m.id} personRef={m.user_id} />
+                          <MemberRemoveButton projectRef={ref} membershipId={m.id} version={m.version} personRef={m.user_id} />
                         ) : null}
                       </td>
                     </tr>

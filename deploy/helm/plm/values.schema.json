@@ -441,7 +441,8 @@
         "adminPort",
         "terminationGracePeriodSeconds",
         "resources",
-        "podDisruptionBudget"
+        "podDisruptionBudget",
+        "rateLimit"
       ],
       "properties": {
         "enabled": {
@@ -461,6 +462,15 @@
         },
         "terminationGracePeriodSeconds": {
           "$ref": "#/$defs/terminationGrace"
+        },
+        "rateLimit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["perSecond", "burst"],
+          "properties": {
+            "perSecond": {"type": "number", "minimum": 0},
+            "burst": {"type": "integer", "minimum": 1}
+          }
         },
         "resources": {
           "$ref": "#/$defs/resources"
@@ -615,9 +625,21 @@
             "annotations",
             "allowFrom",
             "tls",
-            "proxy"
+            "proxy",
+            "rateLimit"
           ],
           "properties": {
+            "rateLimit": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["signinRate", "signinBurst", "writeRate", "writeBurst"],
+              "properties": {
+                "signinRate": {"type": "string", "pattern": "^[1-9][0-9]*r/[sm]$"},
+                "signinBurst": {"type": "integer", "minimum": 0},
+                "writeRate": {"type": "string", "pattern": "^[1-9][0-9]*r/[sm]$"},
+                "writeBurst": {"type": "integer", "minimum": 0}
+              }
+            },
             "enabled": {
               "type": "boolean"
             },

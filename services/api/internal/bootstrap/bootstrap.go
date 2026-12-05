@@ -198,7 +198,7 @@ func (c closureFacts) ClosureFacts(ctx context.Context, projectID kernel.ID, now
 }
 
 // HTTPHandler builds the API handler.
-func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator) http.Handler {
+func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator, limit *transport.RateLimiter) http.Handler {
 	h := &transport.Handlers{Projects: a.Projects, Members: a.Members, Department: a.Department, Finance: a.Finance, Governance: a.Governance, GovRepo: a.GovRepo,
 		RMS: a.RMS, Directory: a.Directory, Chain: a.DB, Integration: map[string]transport.HealthCheck{
 			"postgres": func(ctx context.Context) error { return a.DB.Pool.Ping(ctx) },
@@ -207,7 +207,7 @@ func (a *App) HTTPHandler(log *slog.Logger, auth transport.Authenticator) http.H
 				return err
 			},
 		}}
-	return (&transport.Server{Log: log, Auth: auth, DB: a.DB, API: h}).Handler()
+	return (&transport.Server{Log: log, Auth: auth, DB: a.DB, API: h, Limit: limit}).Handler()
 }
 
 // Publisher builds the outbox publisher.

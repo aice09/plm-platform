@@ -41,12 +41,14 @@ export async function lifecycleAction(
 /** approve / reject of the pending proposal approval (the project-level decision). */
 export async function decideProposalAction(
   ref: string,
+  version: number,
   decision: "approve" | "reject",
   reason?: string,
 ): Promise<ActionResult<ProjectView>> {
   return runAction(() =>
     plm<ProjectView>(`/v1/projects/${enc(ref)}/${enc(decision)}`, {
       method: "POST",
+      ifMatch: version,
       body: reason ? { reason } : undefined,
     }),
   );
@@ -66,8 +68,10 @@ export async function requestChangeAction(
   );
 }
 
-export async function freezeAction(ref: string, reason: string): Promise<ActionResult<ProjectView>> {
-  return runAction(() => plm<ProjectView>(`/v1/projects/${enc(ref)}/freeze`, { method: "POST", body: { reason } }));
+export async function freezeAction(ref: string, version: number, reason: string): Promise<ActionResult<ProjectView>> {
+  return runAction(() =>
+    plm<ProjectView>(`/v1/projects/${enc(ref)}/freeze`, { method: "POST", ifMatch: version, body: { reason } }),
+  );
 }
 
 export interface AddMemberInput {
@@ -98,15 +102,18 @@ export async function addMemberAction(input: AddMemberInput): Promise<ActionResu
   );
 }
 
+/** If-Match is the membership's own version (its `version` field), not the project's. */
 export async function removeMemberAction(
   projectRef: string,
   membershipId: string,
+  version: number,
   reason: string,
 ): Promise<ActionResult<Membership[]>> {
   // The API reads the removal reason from the query string on DELETE.
   return runAction(() =>
     plm<Membership[]>(`/v1/projects/${enc(projectRef)}/members/${enc(membershipId)}`, {
       method: "DELETE",
+      ifMatch: version,
       query: { reason },
     }),
   );

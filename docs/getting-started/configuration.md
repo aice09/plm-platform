@@ -10,6 +10,8 @@ PLM reads all configuration from environment variables in `services/api/internal
 | `PLM_HTTP_ADDR` | `:8080` | `serve` | Public API listen address. |
 | `PLM_ADMIN_ADDR` | `:9090` | `serve`, `worker` | Admin listen address: `/livez`, `/readyz`, `/metrics`. |
 | `PLM_LOG_LEVEL` | `info` | all | Log level for the JSON logger. Standard `slog` level names are accepted. |
+| `PLM_RATE_LIMIT_PER_SECOND` | `10` | `serve` | Token refill rate per subject (SEC-15). A request over the limit gets `429 rate_limited` with `Retry-After`. Unauthenticated requests are limited per client address with the same settings. `0` turns the limit off; a negative or non-numeric value stops startup. |
+| `PLM_RATE_LIMIT_BURST` | `60` | `serve` | Bucket size: how many requests a subject can make at once before the refill rate applies. Must be a whole number, 1 or more. |
 | `PLM_OIDC_ISSUER` | none | `serve` (required) | OIDC issuer URL. Discovery runs at startup. Authentication cannot be disabled. |
 | `PLM_OIDC_AUDIENCE` | `plm-api` | `serve` | Audience that access tokens must contain. |
 | `PLM_OIDC_AUTHORIZED_PARTIES` | none | `serve` (required) | Comma-separated client ids allowed as a token's `azp`: the web client (`plm-web` in the chart). A token with an `azp` outside this list is refused with `401`. Tokens without `azp` are accepted. |

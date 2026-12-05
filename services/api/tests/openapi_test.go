@@ -300,7 +300,7 @@ func TestOpenAPIErrorStatusesMatchServer(t *testing.T) {
 		"CodePreconditionRequired": kernel.CodePreconditionRequired, "CodeForbidden": kernel.CodeForbidden,
 		"CodeUnauthenticated": kernel.CodeUnauthenticated, "CodeInvalidTransition": kernel.CodeInvalidTransition,
 		"CodeApprovalRequired": kernel.CodeApprovalRequired, "CodeGovernanceFrozen": kernel.CodeGovernanceFrozen,
-		"CodeDependency": kernel.CodeDependency}
+		"CodeDependency": kernel.CodeDependency, "CodeRateLimited": kernel.CodeRateLimited}
 	server := map[string]string{}
 	for _, m := range statusRE.FindAllStringSubmatch(string(src), -1) {
 		server[string(constValue[m[1]])] = m[2]

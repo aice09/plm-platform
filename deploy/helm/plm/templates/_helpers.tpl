@@ -169,6 +169,7 @@ topologySpreadConstraints:
 
 {{/* nginx config for the web LAN TLS sidecar. Usage: include "plm.webLanNginx" $ */}}
 {{- define "plm.webLanNginx" -}}
+{{- $rl := .Values.web.lan.rateLimit }}
 worker_processes 1;
 pid /tmp/nginx.pid;
 error_log /dev/stderr warn;
@@ -184,22 +185,42 @@ http {
   client_max_body_size 10m;
   # Auth.js session cookies are chunked and large.
   large_client_header_buffers 8 32k;
+  # SEC-15: over the limit answers 429 (not the default 503).
+  limit_req_status 429;
+  limit_req_zone $binary_remote_addr zone=plm_signin:10m rate={{ $rl.signinRate }};
+  # Only POST is counted: the key is empty for other methods, and nginx does not limit empty keys.
+  map $request_method $plm_write_key {
+    POST $binary_remote_addr;
+    default "";
+  }
+  limit_req_zone $plm_write_key zone=plm_write:10m rate={{ $rl.writeRate }};
   server {
     listen 8443 ssl;
     ssl_certificate /etc/plm/tls/tls.crt;
     ssl_certificate_key /etc/plm/tls/tls.key;
     ssl_protocols TLSv1.2 TLSv1.3;
     add_header Strict-Transport-Security "max-age=31536000" always;
+    # Sign-in pages (page and Auth.js routes; /api/auth/session is polled and is not limited).
+    location ~ ^/(signin|api/auth/signin|api/auth/callback)(/|$) {
+      limit_req zone=plm_signin burst={{ $rl.signinBurst }} nodelay;
+      limit_req zone=plm_write burst={{ $rl.writeBurst }} nodelay;
+      {{- include "plm.webLanProxy" . | nindent 6 }}
+    }
     location / {
-      proxy_pass http://127.0.0.1:{{ .Values.web.port }};
-      proxy_http_version 1.1;
-      proxy_set_header Host $host;
-      proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-Forwarded-Host $host;
-      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-      proxy_buffer_size 32k;
-      proxy_buffers 8 32k;
+      limit_req zone=plm_write burst={{ $rl.writeBurst }} nodelay;
+      {{- include "plm.webLanProxy" . | nindent 6 }}
     }
   }
 }
+{{- end -}}
+
+{{- define "plm.webLanProxy" -}}
+proxy_pass http://127.0.0.1:{{ .Values.web.port }};
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-Proto https;
+proxy_set_header X-Forwarded-Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_buffer_size 32k;
+proxy_buffers 8 32k;
 {{- end -}}

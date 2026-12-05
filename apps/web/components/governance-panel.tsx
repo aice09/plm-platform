@@ -12,6 +12,8 @@ const selectClass =
 
 export interface GovernancePanelProps {
   projectRef: string;
+  /** The project version the panel was rendered from (sent as If-Match on freeze). */
+  version: number;
   classification: Classification;
   primaryDepartmentId: string;
   departments: Department[];
@@ -24,7 +26,7 @@ export interface GovernancePanelProps {
  * decides, so the UI only collects the payload and the reason.
  */
 export function GovernancePanel(props: GovernancePanelProps) {
-  const { projectRef, departments } = props;
+  const { projectRef, version, departments } = props;
   const id = useId();
   const [classification, setClassification] = useState<Classification>(props.classification);
   const [departmentId, setDepartmentId] = useState(props.primaryDepartmentId);
@@ -109,7 +111,7 @@ export function GovernancePanel(props: GovernancePanelProps) {
               successMessage="Governance frozen."
               reasonRequired
               variant="destructive"
-              onConfirm={(reason) => freezeAction(projectRef, reason ?? "")}
+              onConfirm={(reason) => freezeAction(projectRef, version, reason ?? "")}
             />
           )}
         </section>

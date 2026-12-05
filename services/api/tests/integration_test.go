@@ -33,6 +33,7 @@ import (
 	"github.com/aice09/plm-platform/services/api/internal/organization"
 	"github.com/aice09/plm-platform/services/api/internal/organization/adapters/mock"
 	"github.com/aice09/plm-platform/services/api/internal/platform/database"
+	transport "github.com/aice09/plm-platform/services/api/internal/transport/http"
 	"github.com/aice09/plm-platform/services/api/migrations"
 )
 
@@ -54,6 +55,7 @@ type env struct {
 	db    *database.DB
 	app   *bootstrap.App
 	clock *clock
+	auth  transport.Authenticator
 }
 
 // freshDB creates a throwaway database for one test and migrates it twice
@@ -119,9 +121,9 @@ func setupOn(t *testing.T, db *database.DB) *env {
 		&gooidc.Config{ClientID: "plm-api", Now: c.Now})
 	auth := oidc.NewWithVerifier(oidc.Config{Issuer: issuer, Audience: "plm-api", Authorized: []string{"plm-web"},
 		TalaanClaim: "talaan_user"}, verifier, db, dir)
-	srv := httptest.NewServer(app.HTTPHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), auth))
+	srv := httptest.NewServer(app.HTTPHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), auth, nil))
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, key: key, dir: dir, db: db, app: app, clock: c}
+	return &env{t: t, srv: srv, key: key, dir: dir, db: db, app: app, clock: c, auth: auth}
 }
 
 type tokenOpt func(map[string]any)
@@ -182,6 +184,31 @@ func (e *env) write(tok, method, path string, body any, headers ...string) resp 
 	return e.do(tok, method, path, body, append(headers, "If-Match", fmt.Sprintf(`"%d"`, version))...)
 }
 
+// membershipETag is the If-Match value for a write to one membership: its current version.
+func (e *env) membershipETag(id string) string {
+	e.t.Helper()
+	var version int64
+	if err := e.db.Pool.QueryRow(context.Background(), `SELECT version FROM project_members WHERE id::text=$1`,
+		id).Scan(&version); err != nil {
+		e.t.Fatalf("read version of membership %s: %v", id, err)
+	}
+	return fmt.Sprintf(`"%d"`, version)
+}
+
+// participationETag is the If-Match value for leaving a department: the version of its open participation.
+// A department that is not open has no version to compare; any value reaches the 404 that follows.
+func (e *env) participationETag(ref, dept string) string {
+	e.t.Helper()
+	var version int64
+	err := e.db.Pool.QueryRow(context.Background(), `SELECT p.version FROM project_department_participation p
+		JOIN projects j ON j.id = p.project_id WHERE (j.id::text=$1 OR j.code=$1) AND p.department_id=$2 AND p.valid_until IS NULL`,
+		ref, dept).Scan(&version)
+	if err != nil {
+		return `"1"`
+	}
+	return fmt.Sprintf(`"%d"`, version)
+}
+
 func (e *env) must(r resp, status int) resp {
 	e.t.Helper()
 	if r.status != status {
@@ -228,15 +255,15 @@ func TestProjectLifecycleThroughGovernance(t *testing.T) {
 	// clients can't patch protected fields
 	e.must(e.write(carol, "PATCH", "/v1/projects/"+id, map[string]any{"status": "ACTIVE"}), 422)
 	// approval cannot be shortcut by a lifecycle call
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/approve", nil), 409)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/approve", nil), 409)
 
 	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	// manager cannot approve (no approver role); initiator cannot approve (SoD)
-	if r := e.do(carol, "POST", "/v1/projects/"+id+"/approve", nil); r.status != 403 && r.status != 404 {
+	if r := e.write(carol, "POST", "/v1/projects/"+id+"/approve", nil); r.status != 403 && r.status != 404 {
 		t.Fatalf("non-approver approved: %d", r.status)
 	}
 	carolApprover := e.token("carol", []string{"plm-approver"})
-	r := e.do(carolApprover, "POST", "/v1/projects/"+id+"/approve", nil)
+	r := e.write(carolApprover, "POST", "/v1/projects/"+id+"/approve", nil)
 	if r.status != 403 { // carol submitted the proposal → requester
 		t.Fatalf("requester approved own request: %d %v", r.status, r.body)
 	}

@@ -86,6 +86,11 @@ api:
   # Public HTTP port (serve) and admin port (/livez, /readyz, /metrics).
   port: 8080
   adminPort: 9090
+  # Token bucket per subject (per client address for unauthenticated requests), SEC-15.
+  # perSecond is the refill rate; burst is the bucket size. perSecond 0 turns the limit off.
+  rateLimit:
+    perSecond: 10
+    burst: 60
   terminationGracePeriodSeconds: 30
   resources:
     requests:
@@ -160,8 +165,17 @@ web:
     enabled: false
     loadBalancerIP: ""              # pinned with the metallb.io/loadBalancerIPs annotation
     annotations: {}                 # extra Service annotations, e.g. metallb.io/address-pool
-    # NetworkPolicy sources allowed on the TLS port; empty = any source.
+    # NetworkPolicy peers allowed on the TLS port. Required when lan.enabled (values.schema.json):
+    # a chart with no peers would let any source reach the web pod. Example: [{ipBlock: {cidr: 10.20.20.0/24}}]
     allowFrom: []
+    # nginx rate limits for the TLS sidecar (SEC-15), per source address as nginx sees it. With the
+    # default Cluster traffic policy the address is often the node's, so these limits are shared by
+    # everyone behind that address: size them as a ceiling for the whole LAN.
+    rateLimit:
+      signinRate: 20r/m            # /signin, /api/auth/signin, /api/auth/callback (per address)
+      signinBurst: 10
+      writeRate: 120r/m            # every POST: server actions, form posts (per address)
+      writeBurst: 60
     tls:
       issuerRef:
         kind: ClusterIssuer

@@ -1,0 +1,30 @@
+{{- /*
+Egress of the migration Job (SEC-16): DNS and Postgres only, and no ingress. It is a hook with a
+lower weight than the Job (-5), so it exists before the Job's pods start on the first install.
+Argo CD: the PreSync annotations map to the same behaviour.
+*/ -}}
+{{- if and .Values.networkPolicy.enabled .Values.api.enabled .Values.migration.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "plm.fullname" . }}-migrate
+  labels:
+    {{- include "plm.componentLabels" (dict "root" . "component" "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "plm.selectorLabels" (dict "root" . "component" "migrate") | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    {{- include "plm.dnsEgressRule" . | nindent 4 }}
+    {{- include "plm.egressRule" .Values.networkPolicy.egress.postgres | nindent 4 }}
+{{- end }}

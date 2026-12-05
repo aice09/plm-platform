@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,6 +45,7 @@ var statusOf = map[kernel.Code]int{
 	kernel.CodePreconditionRequired: 428,
 	kernel.CodeForbidden:            403, kernel.CodeUnauthenticated: 401, kernel.CodeInvalidTransition: 409,
 	kernel.CodeApprovalRequired: 409, kernel.CodeGovernanceFrozen: 423, kernel.CodeDependency: 503,
+	kernel.CodeRateLimited: 429,
 }
 
 type errorBody struct {
@@ -89,10 +92,11 @@ func decode(r *http.Request, v any) error {
 }
 
 type Server struct {
-	Log  *slog.Logger
-	Auth Authenticator
-	DB   *database.DB // idempotency store
-	API  *Handlers
+	Log   *slog.Logger
+	Auth  Authenticator
+	DB    *database.DB // idempotency store
+	API   *Handlers
+	Limit *RateLimiter // nil: no rate limit
 }
 
 type statusWriter struct {
@@ -156,18 +160,30 @@ func (s *Server) observe(next http.Handler) http.Handler {
 
 type handlerFunc func(w http.ResponseWriter, r *http.Request, sub identity.Subject) error
 
-// authed authenticates the bearer token and applies idempotency to POSTs.
+// authed authenticates the bearer token, applies the rate limit (SEC-15) and idempotency to POSTs.
+// A request without a valid token is charged to its client address; an authenticated one to its subject.
+// The limit is checked before the idempotency key is reserved, so a refused request holds no key.
 func (s *Server) authed(h handlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		ip := clientAddr(r)
 		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || raw == "" {
+			if !s.limited(w, r, "ip:"+ip) {
+				return
+			}
 			w.Header().Set("WWW-Authenticate", `Bearer realm="plm"`)
 			s.fail(w, r, kernel.Errf(kernel.CodeUnauthenticated, "a bearer token is required"))
 			return
 		}
 		sub, err := s.Auth.Authenticate(r.Context(), raw)
 		if err != nil {
+			if !s.limited(w, r, "ip:"+ip) {
+				return
+			}
 			s.fail(w, r, err)
+			return
+		}
+		if !s.limited(w, r, "sub:"+string(sub.UserID)) {
 			return
 		}
 		ctx := identity.WithSubject(r.Context(), sub)
@@ -180,6 +196,27 @@ func (s *Server) authed(h handlerFunc) http.HandlerFunc {
 			s.fail(w, r, err)
 		}
 	}
+}
+
+// limited spends a token for key. When the key is over its limit it answers 429 with Retry-After
+// and returns false.
+func (s *Server) limited(w http.ResponseWriter, r *http.Request, key string) bool {
+	ok, wait := s.Limit.Allow(key)
+	if ok {
+		return true
+	}
+	secs := max(int(math.Ceil(wait.Seconds())), 1)
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	s.fail(w, r, kernel.Errf(kernel.CodeRateLimited, "too many requests; retry after %d seconds", secs))
+	return false
+}
+
+// clientAddr is the peer address. Forwarded headers are not trusted: anyone can set them.
+func clientAddr(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 // idempotent replays the stored response of a repeated request (acceptance 21).
