@@ -23,6 +23,20 @@ else
   fail "SEC-16 the LAN CI values no longer render"
 fi
 
+# SEC-44: web.lan.externalTrafficPolicy is rendered when set, absent by default, and limited to Cluster or Local.
+lansvc() { render --show-only templates/web-lan.yaml -f "$chart/ci/lan-values.yaml" "$@" 2>/dev/null || true; }
+if grep -q 'externalTrafficPolicy: Local' <<<"$(lansvc --set web.lan.externalTrafficPolicy=Local)" \
+  && ! grep -q 'externalTrafficPolicy' <<<"$(lansvc)"; then
+  pass "SEC-44 externalTrafficPolicy renders only when set"
+else
+  fail "SEC-44 externalTrafficPolicy rendering"
+fi
+if render -f "$chart/ci/lan-values.yaml" --set web.lan.externalTrafficPolicy=Bogus >/dev/null 2>&1; then
+  fail "SEC-44 an unknown externalTrafficPolicy rendered"
+else
+  pass "SEC-44 an unknown externalTrafficPolicy is refused"
+fi
+
 # SEC-16: the migration Job has its own NetworkPolicy: DNS and Postgres egress, no ingress.
 migrate="$(render --show-only templates/networkpolicy-migrate.yaml -f "$chart/ci/lan-values.yaml" 2>/dev/null || true)"
 if grep -q 'app.kubernetes.io/component: migrate' <<<"$migrate" && grep -q 'helm.sh/hook-weight: "-10"' <<<"$migrate" \
