@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-05
+
 ### Added
 
 - API: optional `PLM_OIDC_CA_FILE`, a PEM bundle trusted for OIDC discovery and JWKS instead of the system roots,
