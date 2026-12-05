@@ -263,7 +263,7 @@ func TestOpenAPIEnumsMatchCode(t *testing.T) {
 		sort.Strings(out)
 		return out
 	}
-	wantCodes := []string{"approval_required", "conflict", "dependency_unavailable", "forbidden", "governance_frozen", "internal", "invalid_transition", "not_found", "unauthenticated", "validation_failed", "version_mismatch"}
+	wantCodes := []string{"approval_required", "conflict", "dependency_unavailable", "forbidden", "governance_frozen", "internal", "invalid_transition", "not_found", "precondition_required", "unauthenticated", "validation_failed", "version_mismatch"}
 	if got := enum("ErrorCode"); !reflect.DeepEqual(got, wantCodes) {
 		t.Errorf("ErrorCode enum: %v", got)
 	}
@@ -296,7 +296,8 @@ func TestOpenAPIErrorStatusesMatchServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	constValue := map[string]kernel.Code{"CodeValidation": kernel.CodeValidation, "CodeNotFound": kernel.CodeNotFound,
-		"CodeConflict": kernel.CodeConflict, "CodeVersionMismatch": kernel.CodeVersionMismatch, "CodeForbidden": kernel.CodeForbidden,
+		"CodeConflict": kernel.CodeConflict, "CodeVersionMismatch": kernel.CodeVersionMismatch,
+		"CodePreconditionRequired": kernel.CodePreconditionRequired, "CodeForbidden": kernel.CodeForbidden,
 		"CodeUnauthenticated": kernel.CodeUnauthenticated, "CodeInvalidTransition": kernel.CodeInvalidTransition,
 		"CodeApprovalRequired": kernel.CodeApprovalRequired, "CodeGovernanceFrozen": kernel.CodeGovernanceFrozen,
 		"CodeDependency": kernel.CodeDependency}

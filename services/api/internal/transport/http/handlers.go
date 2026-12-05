@@ -102,13 +102,15 @@ func (h *Handlers) me(w http.ResponseWriter, _ *http.Request, sub identity.Subje
 	return nil
 }
 
+// ifMatch returns the project version a governed write was based on. It is required:
+// version 0 would skip the service's version check, so it is refused like any malformed value.
 func ifMatch(r *http.Request) (int64, error) {
 	v := r.Header.Get("If-Match")
 	if v == "" {
-		return 0, nil
+		return 0, kernel.Errf(kernel.CodePreconditionRequired, "If-Match with the project version is required")
 	}
 	n, err := strconv.ParseInt(trimQuotes(v), 10, 64)
-	if err != nil {
+	if err != nil || n < 1 {
 		return 0, kernel.Errf(kernel.CodeValidation, "If-Match must be the project version")
 	}
 	return n, nil
@@ -187,14 +189,14 @@ func (h *Handlers) getProject(w http.ResponseWriter, r *http.Request, sub identi
 }
 
 func (h *Handlers) updateProject(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	ver, err := ifMatch(r)
+	if err != nil {
+		return err
+	}
 	var b struct {
 		Name, Description, Objective, Type *string
 	}
 	if err := decode(r, &b); err != nil {
-		return err
-	}
-	ver, err := ifMatch(r)
-	if err != nil {
 		return err
 	}
 	v, err := h.Projects.UpdateDetails(r.Context(), sub, r.PathValue("ref"), ver,
@@ -223,11 +225,11 @@ func (h *Handlers) lifecycle(w http.ResponseWriter, r *http.Request, sub identit
 	if !ok {
 		return kernel.Errf(kernel.CodeNotFound, "unknown action %q", r.PathValue("action"))
 	}
-	reason, err := optionalReason(r)
+	ver, err := ifMatch(r)
 	if err != nil {
 		return err
 	}
-	ver, err := ifMatch(r)
+	reason, err := optionalReason(r)
 	if err != nil {
 		return err
 	}
@@ -271,16 +273,16 @@ func (h *Handlers) decideProposal(approve bool) handlerFunc {
 }
 
 func (h *Handlers) changeResponsibility(w http.ResponseWriter, r *http.Request, sub identity.Subject) error {
+	ver, err := ifMatch(r)
+	if err != nil {
+		return err
+	}
 	var b struct {
 		Responsibility string `json:"responsibility"`
 		UserID         string `json:"user_id"`
 		Reason         string `json:"reason"`
 	}
 	if err := decode(r, &b); err != nil {
-		return err
-	}
-	ver, err := ifMatch(r)
-	if err != nil {
 		return err
 	}
 	v, err := h.Projects.ChangeResponsibility(r.Context(), sub, r.PathValue("ref"), ver,

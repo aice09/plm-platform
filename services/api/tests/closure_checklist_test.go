@@ -49,7 +49,7 @@ func blockingOf(body map[string]any) []string {
 
 // startClosure moves an active project to CLOSING as its manager.
 func startClosure(e *env, id string) {
-	e.must(e.do(e.token("carol", nil), "POST", "/v1/projects/"+id+"/start_closure", map[string]any{"reason": "delivered"}), 200)
+	e.must(e.write(e.token("carol", nil), "POST", "/v1/projects/"+id+"/start_closure", map[string]any{"reason": "delivered"}), 200)
 }
 
 // requestClose opens the project.close approval as the manager.

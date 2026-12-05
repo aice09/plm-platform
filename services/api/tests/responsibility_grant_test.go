@@ -10,7 +10,7 @@ func TestResponsibilityHandoverFollowsTheGrantRules(t *testing.T) {
 	id := newProject(e, alice)
 	seedOwner(e, id, "dave")
 	handover := func(tok, responsibility, user string) resp {
-		return e.do(tok, "POST", "/v1/projects/"+id+"/responsibilities",
+		return e.write(tok, "POST", "/v1/projects/"+id+"/responsibilities",
 			map[string]any{"responsibility": responsibility, "user_id": "u-" + user, "reason": "handover"})
 	}
 

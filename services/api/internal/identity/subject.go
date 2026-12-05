@@ -24,7 +24,12 @@ const (
 	RolePlatformAdmin = "plm-admin"    // administration of catalogs and policies
 	RoleApprover      = "plm-approver" // may decide governance approvals
 	RoleAuditor       = "plm-auditor"  // read-only access to every project and its history
+	RoleSecurity      = "plm-security" // a decider in approval policy steps
 )
+
+// KnownPlatformRoles is the allowlist of realm roles the API honours. Any other realm role is ignored,
+// including a new plm-* role until it is added here.
+var KnownPlatformRoles = []string{RolePlatformAdmin, RoleApprover, RoleAuditor, RoleSecurity}
 
 // Subject is the caller, resolved to a stable Talaan identity.
 type Subject struct {

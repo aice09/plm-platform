@@ -98,7 +98,9 @@ Direct Helm (for a non-GitOps lab only): `helm upgrade --install plm oci://ghcr.
 | `<component>.image.tag` | `""` (appVersion) | Tag fallback; `latest` rejected |
 | `api/worker/web.replicas` | `1` | PDB rendered when `> 1` |
 | `talaan.mode` | `http` | `mock` only with `talaan.allowMocks: true` (local development) |
+| `talaan.url` | `""` | Must be `https://` (the API refuses `http://` unless `talaan.allowMocks: true`) |
 | `oidc.issuer`, `oidc.audience`, `oidc.talaanClaim` | `""` | JWT validation settings for the API |
+| `oidc.authorizedParties` | `""` | Client ids allowed as token `azp`; empty uses `web.keycloak.clientId`. The API refuses to start without one |
 | `outbox.webhookUrls` | `[]` | Joined with commas into `PLM_OUTBOX_WEBHOOK_URLS` |
 | `networkPolicy.egress.*.to` | `[]` | External destinations (the default blocks them) |
 | `monitoring.labels` | `release: kube-prometheus-stack` | Must match Prometheus selectors |

@@ -97,7 +97,7 @@ When a caller has no read permission on a project, the API returns `404` with `p
 | Body size | Limited to 1 MiB |
 | Identifiers | Parsed as UUIDs; invalid values return `404` or `422` |
 | Idempotency | `Idempotency-Key` (up to 128 characters) replays the stored response for the same subject, key and request. Reusing a key with a different body returns `422`. |
-| Concurrency | `If-Match` carries the project version. A mismatch returns `412`. |
+| Concurrency | `If-Match` carries the project version and is required on `PATCH`, lifecycle actions and responsibility changes. A missing header returns `428`, `0` returns `422`, a mismatch returns `412`. |
 | Response headers | `X-Correlation-ID`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` |
 | Server errors | Return `500` with the message `internal error; quote the correlation id when reporting it`. Details go to the log only. |
 

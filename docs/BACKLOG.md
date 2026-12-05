@@ -112,19 +112,19 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-11 | Decider-role allowlist for approval policy steps; refuse `plm-auditor` and `plm-admin` | GOV-2 | tested (`TestApprovalPolicyDefaultsAndValidation`, `tests/approval_matrix_test.go`) |
 | SEC-12 | Dual control for approval policy changes; hash-chain `admin_audit` (with AUD-2) | GOV-2 | todo |
 | SEC-13 | Permission allowlist for external-allowed custom roles | GOV-3 | tested (`TestRoleAdministration`, `tests/admin_catalog_test.go`) |
-| SEC-14 | Identity mapping: no username lookup after first link; platform-role allowlist; trusted-claim lock | — | todo |
+| SEC-14 | Identity mapping: no username lookup after first link; platform-role allowlist; trusted-claim lock | — | tested (`TestLinkedLoginIgnoresUsernameChanges`, `TestSecondLoginCannotInheritALinkedAccount`, `TestTrustedClaimCannotMoveALinkedLogin`, `TestTrustedClaimLinksAFirstLogin`, `TestPlatformRolesComeFromAnAllowlist`, `TestDecisionRolesAreKnownPlatformRoles`, `TestRelationshipIsLockedToTheDirectory`, `tests/identity_hardening_test.go`); residual risk in SEC-37 |
 | SEC-15 | Rate limits in nginx and the API | — | todo |
 | SEC-16 | `web.lan.allowFrom` required when LAN is enabled; NetworkPolicy for the migration Job | — | todo |
-| SEC-17 | Require `https://` for Talaan | — | todo |
+| SEC-17 | Require `https://` for Talaan | — | tested (`TestTalaanURLMustBeHTTPS`, `internal/platform/config/config_test.go`) |
 | SEC-18 | Directory hardening: minimum query length, size limit, no `mail` unless needed, audit; scope org and department lists | — | todo |
 | SEC-19 | Session: refresh-token rotation, cookie prefix and SameSite check, Keycloak `end_session` on sign-out | — | todo |
 | SEC-20 | Digest-only deploys, admission signature check, base images pinned by digest | — | todo |
 | SEC-21 | Webhook key id and dual-key rotation window | — | todo |
 | SEC-22 | Secret rotation: External Secrets, restart on checksum, runbooks | — | todo |
-| SEC-23 | Idempotency key cleanup on panic; `If-Match` required on governed writes | — | todo |
+| SEC-23 | Idempotency key cleanup on panic; `If-Match` required on governed writes | — | tested (`TestPanickingHandlerReleasesIdempotencyKey`, `internal/transport/http/idempotency_panic_test.go`; `TestIfMatchIsRequiredOnGovernedProjectWrites`, `tests/identity_hardening_test.go`); governed set is PATCH, lifecycle and responsibilities, see SEC-36 |
 | SEC-24 | Break-glass procedure (spec §20.16) | — | todo |
 | SEC-25 | Documentation corrections found by SEC-1 (`security.md`, ADR-0012 consequences) | — | todo |
-| SEC-26 | Token hygiene: `azp` check; audience mapper in the realm export | — | todo |
+| SEC-26 | Token hygiene: `azp` check; audience mapper in the realm export | — | partly tested: `azp` (`TestTokenAZPMustBeAnAuthorizedClient`); the audience mapper is in kubernetes-infra, open as SEC-34 |
 | SEC-27 | CI hygiene: `id-token` scope; read-only export token | — | todo |
 | SEC-28 | A role flipped from external-allowed to internal-only while external people hold it: refuse with 422, or document that their memberships stop being effective; test either way | GOV-3 | todo |
 | SEC-29 | Journal `seq` drawn under the per-project lock, so concurrent writers can't break the chain order | SEC-6 | tested (`TestJournalSeqFollowsLock`, migration 0007) |
@@ -132,3 +132,9 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | SEC-31 | Approval queue paging scans hidden rows with no cap per request; cap the rows scanned and return a cursor | SEC-3 | tested (`TestQueueScanIsCappedPerRequest`, `tests/approval_queue_test.go`) |
 | SEC-32 | `ExecuteApproval` returns 404 when the requester has left the directory; return 409 or 422 with a clear reason | SEC-2 | tested (`TestApprovalWhoseRequesterLeftIsConflictAndStaysPending`, `tests/authz_sec_test.go`) |
 | SEC-33 | Approval queue cursor can name a hidden approval (UUIDv7 reveals that it exists and its time); use an opaque or HMAC cursor, or require `?project=` for non-INTERNAL users | SEC-31 | todo |
+| SEC-34 | Realm export (kubernetes-infra, not this repo): add an audience mapper so `plm-web` access tokens carry `plm-api` in `aud`; confirm their `azp` is `plm-web`. Owner: infra. Required before SEC-26 is complete | SEC-26 | todo |
+| SEC-35 | n1 before this build ships: the Talaan URL must be `https://` (startup refuses `http://`); set `oidc.authorizedParties` (or confirm `web.keycloak.clientId` is `plm-web`); confirm `PLM_OIDC_TALAAN_CLAIM` is empty or admin-only | SEC-14, SEC-17, SEC-26 | todo |
+| SEC-36 | Governed writes without `If-Match` (freeze, members, departments, change-requests, approve/reject): decide whether they take a version; the web callers would need the header | SEC-23 | todo |
+| SEC-37 | Second-link refusal is logged only as a 403 and has no alert or admin procedure; add a metric or log alert and a runbook for removing a stale `identity_links` row. A first login by username can still link a new account if an admin creates it before the owner logs in | SEC-14 | todo |
+| SEC-38 | A panic after the business write commits frees the idempotency key, so a retry re-runs the write; make the write and the key record atomic | SEC-23 | todo |
+| SEC-39 | Web regression guard: `apps/web` `lifecycleAction` sends `If-Match` and must keep doing so; add a web test that fails when it is dropped (apps/web is owned by another agent) | SEC-23 | todo |

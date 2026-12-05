@@ -30,6 +30,9 @@ oidc:
   # Keycloak realm issuer URL and expected audience for API tokens.
   issuer: ""
   audience: ""
+  # Client ids allowed as the token azp (comma-separated). Empty = web.keycloak.clientId (the web client).
+  authorizedParties: ""
+  # Trusted claim with the Talaan entryUUID, read only for a first link. Keep empty unless the attribute is admin-only.
   talaanClaim: ""
 
 talaan:

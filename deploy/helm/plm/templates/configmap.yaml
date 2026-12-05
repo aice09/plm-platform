@@ -7,6 +7,7 @@ PLM_PROJECT_CODE_PREFIX: {{ .Values.app.projectCodePrefix | quote }}
 PLM_OIDC_ISSUER: {{ .Values.oidc.issuer | quote }}
 PLM_OIDC_AUDIENCE: {{ .Values.oidc.audience | quote }}
 PLM_OIDC_TALAAN_CLAIM: {{ .Values.oidc.talaanClaim | quote }}
+PLM_OIDC_AUTHORIZED_PARTIES: {{ .Values.oidc.authorizedParties | default .Values.web.keycloak.clientId | quote }}
 PLM_TALAAN_MODE: {{ .Values.talaan.mode | quote }}
 PLM_ALLOW_MOCKS: {{ .Values.talaan.allowMocks | toString | quote }}
 PLM_TALAAN_URL: {{ .Values.talaan.url | quote }}

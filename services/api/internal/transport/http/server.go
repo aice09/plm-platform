@@ -40,7 +40,8 @@ func init() { prometheus.MustRegister(reqTotal, reqDuration) }
 
 var statusOf = map[kernel.Code]int{
 	kernel.CodeValidation: 422, kernel.CodeNotFound: 404, kernel.CodeConflict: 409, kernel.CodeVersionMismatch: 412,
-	kernel.CodeForbidden: 403, kernel.CodeUnauthenticated: 401, kernel.CodeInvalidTransition: 409,
+	kernel.CodePreconditionRequired: 428,
+	kernel.CodeForbidden:            403, kernel.CodeUnauthenticated: 401, kernel.CodeInvalidTransition: 409,
 	kernel.CodeApprovalRequired: 409, kernel.CodeGovernanceFrozen: 423, kernel.CodeDependency: 503,
 }
 
@@ -224,9 +225,16 @@ func (s *Server) idempotent(w http.ResponseWriter, r *http.Request, sub identity
 		return
 	}
 	sw := &statusWriter{ResponseWriter: w, buf: &bytes.Buffer{}}
+	finished := false
+	defer func() {
+		if !finished { // the handler panicked: free the key so a retry is not stuck in progress
+			_, _ = s.DB.Pool.Exec(context.WithoutCancel(ctx), `DELETE FROM idempotency_keys WHERE subject=$1 AND key=$2`, sub.UserID, key)
+		}
+	}()
 	if err := h(sw, r, sub); err != nil {
 		s.fail(sw, r, err)
 	}
+	finished = true
 	bg := context.WithoutCancel(ctx)
 	if sw.status >= 500 { // let the client retry a server failure with the same key
 		_, _ = s.DB.Pool.Exec(bg, `DELETE FROM idempotency_keys WHERE subject=$1 AND key=$2`, sub.UserID, key)

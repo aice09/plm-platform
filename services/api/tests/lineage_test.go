@@ -38,14 +38,14 @@ func fresh(e *env, sponsor, manager string) string {
 func makeLive(t *testing.T, e *env, id, manager string) {
 	t.Helper()
 	mgr := e.token(manager, nil)
-	e.must(e.do(mgr, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+	e.must(e.write(mgr, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	for _, it := range e.must(e.do(e.token("approver", []string{"plm-approver"}), "GET", "/v1/approvals?status=PENDING", nil), 200).body["items"].([]any) {
 		a := it.(map[string]any)
 		if a["project_id"] == id {
 			e.must(lnDecide(e, a["id"].(string), "approve"), 200)
 		}
 	}
-	e.must(e.do(mgr, "POST", "/v1/projects/"+id+"/activate", nil), 200)
+	e.must(e.write(mgr, "POST", "/v1/projects/"+id+"/activate", nil), 200)
 }
 
 // liveProject is an ACTIVE project with the given sponsor and manager.
@@ -276,7 +276,7 @@ func TestLineageExecutionRechecksTheSource(t *testing.T) {
 	c1, c2 := fresh(e, "bob", "carol"), fresh(e, "bob", "carol")
 	carol := e.token("carol", nil)
 	id := e.must(lnRequest(e, carol, src, "project.split", map[string]any{"child_ids": []string{c1, c2}}), 201).body["id"].(string)
-	e.must(e.do(carol, "POST", "/v1/projects/"+src+"/start_closure", map[string]any{"reason": "delivered"}), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+src+"/start_closure", map[string]any{"reason": "delivered"}), 200)
 
 	if r := lnDecide(e, id, "approve"); errCode(r) != "invalid_transition" {
 		t.Fatalf("a split of a closing source must be refused at execution: %d %s", r.status, errCode(r))
@@ -294,7 +294,7 @@ func TestLineageExecutionRechecksTheChildren(t *testing.T) {
 	c1, c2 := fresh(e, "bob", "carol"), fresh(e, "bob", "carol")
 	carol := e.token("carol", nil)
 	id := e.must(lnRequest(e, carol, src, "project.split", map[string]any{"child_ids": []string{c1, c2}}), 201).body["id"].(string)
-	e.must(e.do(carol, "POST", "/v1/projects/"+c1+"/cancel", map[string]any{"reason": "dropped"}), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+c1+"/cancel", map[string]any{"reason": "dropped"}), 200)
 
 	if r := lnDecide(e, id, "approve"); errCode(r) != "invalid_transition" {
 		t.Fatalf("a split naming a cancelled child must be refused at execution: %d %s", r.status, errCode(r))

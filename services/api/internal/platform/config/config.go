@@ -4,6 +4,7 @@ package config
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -15,6 +16,8 @@ type Config struct {
 	DBMaxConns                    int32
 
 	OIDCIssuer, OIDCAudience, OIDCTalaanClaim string
+	// OIDCAuthorizedParties are the client ids allowed as a token's azp (the web client, plm-web in Keycloak).
+	OIDCAuthorizedParties []string
 
 	TalaanMode, TalaanURL, TalaanUsername, TalaanPassword, TalaanBaseDN, TalaanCAFile string
 	TalaanFixtures                                                                    string // mock mode only
@@ -61,6 +64,11 @@ func Load() (Config, error) {
 			c.OutboxURLs = append(c.OutboxURLs, u)
 		}
 	}
+	for _, p := range strings.Split(os.Getenv("PLM_OIDC_AUTHORIZED_PARTIES"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			c.OIDCAuthorizedParties = append(c.OIDCAuthorizedParties, p)
+		}
+	}
 	return c, nil
 }
 
@@ -97,8 +105,17 @@ func (c Config) Validate(cmd string) error {
 	if c.TalaanMode == "http" && (c.TalaanURL == "" || c.TalaanBaseDN == "" || c.TalaanUsername == "") {
 		errs = append(errs, errors.New("PLM_TALAAN_URL, PLM_TALAAN_BASE_DN and PLM_TALAAN_USERNAME are required"))
 	}
+	// The Talaan bind password travels in Basic auth: https unless mocks (local development and tests) are allowed.
+	if c.TalaanMode == "http" && c.TalaanURL != "" && !c.AllowMocks {
+		if u, err := url.Parse(c.TalaanURL); err != nil || u.Scheme != "https" || u.Host == "" {
+			errs = append(errs, errors.New("PLM_TALAAN_URL must be an https:// URL (http needs PLM_ALLOW_MOCKS=true)"))
+		}
+	}
 	if cmd == "serve" && c.OIDCIssuer == "" {
 		errs = append(errs, errors.New("PLM_OIDC_ISSUER is required (authentication cannot be disabled)"))
+	}
+	if cmd == "serve" && len(c.OIDCAuthorizedParties) == 0 {
+		errs = append(errs, errors.New("PLM_OIDC_AUTHORIZED_PARTIES is required (the web client id; Keycloak sets it as the token azp)"))
 	}
 	if cmd == "worker" && len(c.OutboxURLs) > 0 && len(c.OutboxSecret) < 32 {
 		errs = append(errs, errors.New("PLM_OUTBOX_SIGNING_SECRET must be at least 32 bytes when webhooks are configured"))

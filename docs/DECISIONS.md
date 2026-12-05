@@ -86,13 +86,16 @@ not federate users from Talaan, so no Talaan UUID is in the token by default.
 **Decision.** The API validates signature (JWKS), issuer, audience (`plm-api`) and expiry. It then
 resolves the caller to a Talaan `entryUUID`:
 
-1. a trusted claim if `PLM_OIDC_TALAAN_CLAIM` is configured (preferred once Keycloak carries it);
-2. otherwise the remembered link in `identity_links (issuer, subject) → talaan_user_id`;
-3. otherwise a one-time lookup of `preferred_username` as Talaan `uid`, stored as the link (first writer wins).
+1. the remembered link in `identity_links (issuer, subject) → talaan_user_id`, once it exists it is the identity;
+2. otherwise a first link: the trusted claim `PLM_OIDC_TALAAN_CLAIM` if the token carries it, else a one-time
+   lookup of `preferred_username` as Talaan `uid`. A directory account is linked to one login only.
+
+Amended by SEC-14: the trusted claim no longer overrides a stored link, and a second login for a linked
+directory account is refused.
 
 Organization, department, relationship and active status always come from the directory, never from
-token claims. Platform roles (`plm-admin`, `plm-approver`, `plm-auditor`) come from realm roles. Project
-roles never go into tokens.
+token claims. Platform roles come from realm roles, and only the allowlist (`plm-admin`, `plm-approver`,
+`plm-auditor`, `plm-security`) is honoured. Project roles never go into tokens.
 
 **Consequences.** Step 3 trusts that usernames in the `plm` realm cannot be self-chosen. The realm must
 have self-registration off and `editUsernameAllowed=false`. A renamed Keycloak user keeps their link.

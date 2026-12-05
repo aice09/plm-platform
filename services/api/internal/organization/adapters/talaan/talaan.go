@@ -26,7 +26,7 @@ import (
 )
 
 type Config struct {
-	URL      string // e.g. http://talaan.talaan:8080
+	URL      string // https only (config refuses http outside mock mode), e.g. https://talaan.example.internal
 	Username string // read-only service account (uid or DN)
 	Password string
 	BaseDN   string // e.g. dc=phlopentech,dc=org

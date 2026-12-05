@@ -54,7 +54,7 @@ func TestJournalHashV2(t *testing.T) {
 		t.Fatalf("upgrade: %d %v", n, err)
 	}
 	intact(true)
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	intact(true)
 	var v1, v2 int
 	if err := e.db.Pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE hash_version=1), count(*) FILTER (WHERE hash_version=2)

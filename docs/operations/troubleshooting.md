@@ -39,6 +39,9 @@ Start with the symptom. Each row names the likely cause, the check that confirms
 | `409` `approval_required` | The action is governed and needs an approval | Open a change request and decide it (see [Approvals](../workflows/approvals.md)) |
 | `409` `conflict` when requesting a change | A matching approval is already pending | See [Approval stuck](runbooks/approval-stuck.md) |
 | `412` `version_mismatch` | The project changed since the client read it | Reload the project, read the new `ETag`, and retry with `If-Match` |
+| `428` `precondition_required` | A `PATCH`, lifecycle action or responsibility change was sent without `If-Match` | Read the project and send its `ETag` as `If-Match` |
+| `403` `forbidden` "linked to another directory account" or "already linked to another login" | The Keycloak login and the directory account disagree (for example, an account was recreated) | An administrator removes the stale `identity_links` row for that directory account |
+| `401` `invalid token` for a token from the web client | The token's `azp` is not in `PLM_OIDC_AUTHORIZED_PARTIES` | Set the web client id in `PLM_OIDC_AUTHORIZED_PARTIES` (Helm: `oidc.authorizedParties`) |
 | `423` `governance_frozen` | A governance freeze is active | Read `freeze_reason` in the project response. Follow [Approvals](../workflows/approvals.md) to resolve the freeze. |
 | `422` `validation_failed` with `Idempotency-Key was already used for a different request` | The key is bound to the first request's body | Use a new key for a new request |
 | `409` `conflict` with `retry the request` on a repeated POST | An earlier attempt with the same key failed before it stored a response | Retry after a short wait |

@@ -23,6 +23,7 @@ The chart is in `deploy/helm/plm`. It is named `plm`, version `0.5.0`, with appl
 | `app.logLevel` | `info` | Rendered as `PLM_LOG_LEVEL` |
 | `app.projectCodePrefix` | `PRJ` | Rendered as `PLM_PROJECT_CODE_PREFIX` |
 | `oidc.issuer`, `oidc.audience`, `oidc.talaanClaim` | empty, empty, empty | Rendered as `PLM_OIDC_ISSUER`, `PLM_OIDC_AUDIENCE` (empty falls back to `plm-api` in the application), `PLM_OIDC_TALAAN_CLAIM` |
+| `oidc.authorizedParties` | empty | Rendered as `PLM_OIDC_AUTHORIZED_PARTIES`; empty falls back to `web.keycloak.clientId`. The token `azp` must be in this list |
 | `talaan.mode` | `http` | `http` or `mock`. The server refuses `mock` unless `talaan.allowMocks` is `true`. |
 | `talaan.allowMocks` | `false` | Rendered as `PLM_ALLOW_MOCKS` |
 | `talaan.url`, `talaan.username`, `talaan.baseDN` | empty | Rendered as `PLM_TALAAN_URL`, `PLM_TALAAN_USERNAME`, `PLM_TALAAN_BASE_DN` |
