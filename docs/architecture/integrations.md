@@ -47,7 +47,7 @@ An administrator chooses the source through `GET` and `PUT /v1/admin/directory/s
 - **Bind password.** Write-only. It is sealed with AES-256-GCM under `PLM_SECRETS_KEY` (see the configuration docs). No response, audit row or stored column holds it in clear. The audit view records `set` or `unchanged`.
 - **Start-up.** The server and the worker refuse to start when the stored source is `ldap` and its password cannot be opened with the configured keys. A missing `PLM_SECRETS_KEY` is accepted while no `ldap` source is stored.
 - **Not verified in CI.** No LDAP server runs in CI. The mapping and the error codes are unit tests. The connection to a live directory and the ID parity with the HTTP adapter are checked only on the target cluster. Until that check passes, do not store an `ldap` source there: once one is stored, runs read from LDAP, not from the HTTP adapter (ADR-0021, the removal of the HTTP adapter follows that check).
-- **Known limits.** The LDAP client reads everything through one connection per call, with no connection reuse. `POST /v1/admin/directory/sync` is accepted in `local` mode but records a request that no run serves until the mode changes. The stored bind DN, base DN and CA bundle are shown to auditors, and the bind password is shown to no one.
+- **Known limits.** The LDAP client opens one connection per call and reuses none: a run makes one connection for the organizations, one per organization for its departments, and one for the users. `POST /v1/admin/directory/sync` answers `409` in `local` mode. The stored bind DN, base DN and CA bundle are shown to auditors, and the bind password is shown to no one.
 
 ### Known limits
 

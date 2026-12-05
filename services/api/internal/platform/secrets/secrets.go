@@ -123,8 +123,7 @@ func (k *Keyring) Open(blob []byte) ([]byte, error) {
 		return nil, ErrMalformed
 	}
 	header := blob[:1+idLen]
-	id := string(blob[1 : 1+idLen])
-	aead, ok := k.opened[id]
+	aead, ok := k.opened[string(blob[1:1+idLen])]
 	if !ok {
 		return nil, ErrUnknownKey
 	}
