@@ -8,8 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { getMe, listApprovals } from "@/lib/api/endpoints";
 import { load } from "@/lib/api/load";
-import { PLATFORM_ROLE_APPROVER } from "@/lib/api/types";
 import { approvalKindLabel, summarizeFinancePayload } from "@/lib/domain/finance-approvals";
+import { canDecideApprovals } from "@/lib/domain/platform-roles";
 import { formatDateTime, orDash, statusLabel } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Approvals" };
@@ -35,7 +35,7 @@ export default async function ApprovalsPage({
     load(getMe),
     load(() => listApprovals({ status: status || undefined, cursor, limit: 25 })),
   ]);
-  const canDecide = me.ok && (me.data.platform_roles ?? []).includes(PLATFORM_ROLE_APPROVER);
+  const canDecide = me.ok && canDecideApprovals(me.data.platform_roles);
 
   return (
     <div className="grid gap-6">
@@ -62,7 +62,7 @@ export default async function ApprovalsPage({
       <Card>
         <CardHeader>
           <CardTitle>Queue</CardTitle>
-          <CardDescription>{canDecide ? "You can decide pending requests." : "You can view requests. Only approvers can decide them."}</CardDescription>
+          <CardDescription>{canDecide ? "You can decide pending requests." : "You can view requests. Only approvers and security reviewers can decide them."}</CardDescription>
         </CardHeader>
         <CardContent>
           {!page.ok ? (

@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
+import { ApiError } from "@/lib/api/client";
 import { plm } from "@/lib/api/server";
 import type {
+  OrganizationOwner,
   Approval,
   BudgetView,
   ClosureChecklist,
@@ -75,6 +77,16 @@ export const getRoles = async (): Promise<Role[]> => {
 
 export const listOrganizations = async (): Promise<Organization[]> =>
   orEmpty((await plm<{ items: Organization[] | null }>("/v1/directory/organizations")).items);
+
+/** The recorded owner, or null when the API answers 404 (no owner). Other failures still throw. */
+export const getOrganizationOwner = async (orgId: string): Promise<OrganizationOwner | null> => {
+  try {
+    return await plm<OrganizationOwner>(`/v1/admin/organizations/${encodeURIComponent(orgId)}/owner`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+};
 
 export const listDepartments = async (orgId: string): Promise<Department[]> =>
   orEmpty(

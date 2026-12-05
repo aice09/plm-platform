@@ -118,7 +118,7 @@ export default async function ProjectOverviewPage({
         </Card>
 
         {finance ? (
-          <>
+          <div id="finance" className="grid scroll-mt-6 gap-6">
             <BudgetSection
               projectRef={ref}
               budget={finance[0]}
@@ -137,7 +137,7 @@ export default async function ProjectOverviewPage({
               canRequest={canRequestFinance}
               blockedReason={blockedReason}
             />
-          </>
+          </div>
         ) : (
           <Card>
             <CardHeader>
@@ -200,7 +200,7 @@ export default async function ProjectOverviewPage({
         </Card>
       </div>
 
-      <Card className="h-fit">
+      <Card id="lifecycle" className="h-fit scroll-mt-6">
         <CardHeader>
           <CardTitle>Lifecycle</CardTitle>
           <CardDescription>

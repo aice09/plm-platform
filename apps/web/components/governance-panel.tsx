@@ -18,90 +18,100 @@ export interface GovernancePanelProps {
   primaryDepartmentId: string;
   departments: Department[];
   governanceFrozen: boolean;
+  /** governance.request: classification and department changes, and unfreeze, open approvals (the API requires it). */
+  canRequest: boolean;
+  /** project.lifecycle: the freeze control. The API also requires an approver or platform admin to freeze. */
   canLifecycle: boolean;
 }
 
 /**
  * Governed changes: each request opens an approval. Nothing changes until an approver
- * decides, so the UI only collects the payload and the reason.
+ * decides, so the UI only collects the payload and the reason. Each control is shown only
+ * when the permission the API checks for it is present.
  */
 export function GovernancePanel(props: GovernancePanelProps) {
-  const { projectRef, version, departments } = props;
+  const { projectRef, version, departments, canRequest, canLifecycle } = props;
   const id = useId();
   const [classification, setClassification] = useState<Classification>(props.classification);
   const [departmentId, setDepartmentId] = useState(props.primaryDepartmentId);
 
   return (
     <div className="grid gap-6">
-      <section aria-labelledby={`${id}-cls`} className="grid gap-3">
-        <h3 id={`${id}-cls`} className="font-medium">Classification</h3>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-classification`}>New classification</Label>
-            <select id={`${id}-classification`} value={classification} className={selectClass} onChange={(e) => setClassification(e.target.value as Classification)}>
-              {CLASSIFICATIONS.map((c) => (
-                <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>
-              ))}
-            </select>
-          </div>
-          <ActionDialog
-            triggerLabel="Request classification change"
-            title="Request classification change"
-            description={`Change the classification from ${props.classification} to ${classification}. An approver decides.`}
-            confirmLabel="Submit request"
-            successMessage="Classification change requested."
-            reasonRequired={false}
-            disabled={classification === props.classification}
-            disabledReason="Choose a different classification first."
-            onConfirm={(reason) => requestChangeAction(projectRef, "project.classification", { classification }, reason)}
-          />
-        </div>
-      </section>
-
-      <section aria-labelledby={`${id}-dept`} className="grid gap-3">
-        <h3 id={`${id}-dept`} className="font-medium">Primary department</h3>
-        {departments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No departments are available for the owner organization.</p>
-        ) : (
+      {canRequest ? (
+        <section aria-labelledby={`${id}-cls`} className="grid gap-3">
+          <h3 id={`${id}-cls`} className="font-medium">Classification</h3>
           <div className="flex flex-wrap items-end gap-3">
             <div className="grid gap-2">
-              <Label htmlFor={`${id}-dept-select`}>New primary department</Label>
-              <select id={`${id}-dept-select`} value={departmentId} className={selectClass} onChange={(e) => setDepartmentId(e.target.value)}>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}{d.active ? "" : " (inactive)"}</option>
+              <Label htmlFor={`${id}-classification`}>New classification</Label>
+              <select id={`${id}-classification`} value={classification} className={selectClass} onChange={(e) => setClassification(e.target.value as Classification)}>
+                {CLASSIFICATIONS.map((c) => (
+                  <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>
                 ))}
               </select>
             </div>
             <ActionDialog
-              triggerLabel="Request department change"
-              title="Request primary department change"
-              description="Moves the primary department after an approver decides. Participation history is kept."
+              triggerLabel="Request classification change"
+              title="Request classification change"
+              description={`Change the classification from ${props.classification} to ${classification}. An approver decides.`}
               confirmLabel="Submit request"
-              successMessage="Department change requested."
+              successMessage="Classification change requested."
               reasonRequired={false}
-              disabled={departmentId === props.primaryDepartmentId}
-              disabledReason="Choose a different department first."
-              onConfirm={(reason) => requestChangeAction(projectRef, "project.primary_department", { department_id: departmentId }, reason)}
+              disabled={classification === props.classification}
+              disabledReason="Choose a different classification first."
+              onConfirm={(reason) => requestChangeAction(projectRef, "project.classification", { classification }, reason)}
             />
           </div>
-        )}
-      </section>
+        </section>
+      ) : null}
 
-      {props.canLifecycle ? (
+      {canRequest ? (
+        <section aria-labelledby={`${id}-dept`} className="grid gap-3">
+          <h3 id={`${id}-dept`} className="font-medium">Primary department</h3>
+          {departments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No departments are available for the owner organization.</p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="grid gap-2">
+                <Label htmlFor={`${id}-dept-select`}>New primary department</Label>
+                <select id={`${id}-dept-select`} value={departmentId} className={selectClass} onChange={(e) => setDepartmentId(e.target.value)}>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}{d.active ? "" : " (inactive)"}</option>
+                  ))}
+                </select>
+              </div>
+              <ActionDialog
+                triggerLabel="Request department change"
+                title="Request primary department change"
+                description="Moves the primary department after an approver decides. Participation history is kept."
+                confirmLabel="Submit request"
+                successMessage="Department change requested."
+                reasonRequired={false}
+                disabled={departmentId === props.primaryDepartmentId}
+                disabledReason="Choose a different department first."
+                onConfirm={(reason) => requestChangeAction(projectRef, "project.primary_department", { department_id: departmentId }, reason)}
+              />
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {canLifecycle ? (
         <section aria-labelledby={`${id}-freeze`} className="grid gap-3">
           <h3 id={`${id}-freeze`} className="font-medium">Governance freeze</h3>
           {props.governanceFrozen ? (
-            <div className="flex flex-wrap gap-3">
-              <ActionDialog
-                triggerLabel="Request unfreeze"
-                title="Request unfreeze"
-                description="Lifts the governance freeze after an approver decides."
-                confirmLabel="Submit request"
-                successMessage="Unfreeze requested."
-                reasonRequired={false}
-                onConfirm={(reason) => requestChangeAction(projectRef, "project.unfreeze", {}, reason)}
-              />
-            </div>
+            canRequest ? (
+              <div className="flex flex-wrap gap-3">
+                <ActionDialog
+                  triggerLabel="Request unfreeze"
+                  title="Request unfreeze"
+                  description="Lifts the governance freeze after an approver decides."
+                  confirmLabel="Submit request"
+                  successMessage="Unfreeze requested."
+                  reasonRequired={false}
+                  onConfirm={(reason) => requestChangeAction(projectRef, "project.unfreeze", {}, reason)}
+                />
+              </div>
+            ) : null
           ) : (
             <ActionDialog
               triggerLabel="Freeze governance"

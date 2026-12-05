@@ -4,62 +4,103 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutAction } from "@/app/signin/actions";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type { NavSection } from "@/lib/domain/platform-roles";
 
-export interface NavItem {
-  href: string;
-  label: string;
+export interface AppShellProps {
+  displayName: string;
+  /** Platform roles from GET /v1/me, shown to the signed-in user. */
+  roles: string[];
+  sections: NavSection[];
+  children: React.ReactNode;
 }
 
 /**
- * Top navigation shared by all authenticated pages. It wraps on small screens and never
- * hides a link behind a hover-only menu, so keyboard and touch users reach every page.
+ * Sidebar layout for every authenticated page. Links come from the caller's platform roles
+ * (lib/domain/platform-roles.ts). On small screens the sidebar opens as a sheet from the trigger.
  */
-export function AppShell({ displayName, items, children }: { displayName: string; items: NavItem[]; children: React.ReactNode }) {
+export function AppShell({ displayName, roles, sections, children }: AppShellProps) {
   const pathname = usePathname();
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  const isActive = (href: string) => {
+    const path = href.split("?")[0];
+    return path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
+  };
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow"
-      >
-        Skip to content
-      </a>
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <Link href="/" className="text-base font-semibold tracking-tight">
-            PLM
-          </Link>
-          <nav aria-label="Primary" className="flex flex-1 flex-wrap items-center gap-1">
-            {items.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={isActive(item.href) ? "page" : undefined}
-                className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
-                  isActive(item.href) ? "bg-accent text-accent-foreground" : "text-muted-foreground",
-                )}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="flex items-center gap-3 text-sm">
-            <span className="max-w-[16rem] truncate text-muted-foreground" title={displayName}>
-              {displayName}
-            </span>
-            <form action={signOutAction}>
-              <Button type="submit" variant="outline" size="sm">
+    <TooltipProvider>
+      <SidebarProvider>
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow"
+        >
+          Skip to content
+        </a>
+        <Sidebar>
+          <SidebarHeader>
+            <Link href="/" className="px-2 text-base font-semibold tracking-tight">
+              PLM
+            </Link>
+          </SidebarHeader>
+          <SidebarContent>
+            <nav aria-label="Primary">
+              {sections.map((section) => (
+                <SidebarGroup key={section.title}>
+                  <SidebarGroupLabel>{section.title}</SidebarGroupLabel>
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {section.links.map((link) => (
+                        <SidebarMenuItem key={link.href}>
+                          <SidebarMenuButton asChild isActive={isActive(link.href)}>
+                            <Link href={link.href} aria-current={isActive(link.href) ? "page" : undefined}>
+                              {link.label}
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              ))}
+            </nav>
+          </SidebarContent>
+          <SidebarFooter>
+            <div className="grid gap-1 px-2 text-sm">
+              <span className="truncate font-medium" title={displayName}>
+                {displayName}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {roles.length > 0 ? `Roles: ${roles.join(", ")}` : "No platform roles"}
+              </span>
+            </div>
+            <form action={signOutAction} className="px-2">
+              <Button type="submit" variant="outline" size="sm" className="w-full">
                 Sign out
               </Button>
             </form>
-          </div>
-        </div>
-      </header>
-      {children}
-    </div>
+          </SidebarFooter>
+        </Sidebar>
+        <SidebarInset>
+          <header className="flex h-12 items-center gap-2 border-b px-4">
+            <SidebarTrigger aria-label="Toggle navigation" />
+          </header>
+          {children}
+        </SidebarInset>
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }

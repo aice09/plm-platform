@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ErrorState } from "@/components/error-state";
 import { StatusBadge } from "@/components/status-badge";
+import { ProjectManageMenu, type ManageLink } from "@/components/project-manage-menu";
 import { TabNav, type TabItem } from "@/components/tab-nav";
 import { Badge } from "@/components/ui/badge";
 import { getProject } from "@/lib/api/endpoints";
@@ -38,6 +39,17 @@ export default async function ProjectLayout({
     tabs.push({ href: `/projects/${ref}/governance`, label: "Governance" });
   }
 
+  // Owner and manager controls, each only when the API's permissions or allowed_actions allow it.
+  const manage: ManageLink[] = [];
+  if (perms.has("project.lifecycle") && orEmpty(p.allowed_actions).length > 0) {
+    manage.push({ href: `/projects/${ref}#lifecycle`, label: "Lifecycle actions" });
+  }
+  if (perms.has("governance.request") || perms.has("project.lifecycle")) {
+    manage.push({ href: `/projects/${ref}/governance`, label: "Governance requests" });
+  }
+  if (perms.has("finance.request")) manage.push({ href: `/projects/${ref}#finance`, label: "Budget and cost allocation" });
+  if (perms.has("members.manage")) manage.push({ href: `/projects/${ref}/members`, label: "Members" });
+
   return (
     <div className="grid gap-6">
       <div className="grid gap-2">
@@ -48,6 +60,9 @@ export default async function ProjectLayout({
           <h1 className="text-2xl font-semibold tracking-tight">{p.name}</h1>
           <StatusBadge status={p.status} />
           {p.governance_frozen ? <Badge variant="destructive">Governance frozen</Badge> : null}
+          <div className="ml-auto">
+            <ProjectManageMenu links={manage} />
+          </div>
         </div>
         <p className="font-mono text-sm text-muted-foreground">{p.code}</p>
       </div>
