@@ -28,7 +28,7 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 - Migrations 0012 (directory tables and sync runs) and 0013 (directory source) are additive. Take a database dump before upgrading, as for every migration. The migration job runs before the new pods start.
 - No new secret is needed: with no stored directory source, the worker syncs from the existing `PLM_TALAAN_*` adapter, and reads switch to PLM's tables after the first successful sync (within one `PLM_DIRECTORY_SYNC_INTERVAL`, default 10 minutes). `PLM_SECRETS_KEY` is needed only before storing an `ldap` source. Do not store an `ldap` source until the ID-parity check against the HTTP adapter has passed.
-- A sync that would deactivate, or strip of their organization, more than half of the active users fails with `too_many_removals` and changes nothing. Raise `worker.directorySyncMaxRemovedPercent` for one run to let an intended bulk change through.
+- A sync that would deactivate, or strip of their organization, more than 5 users and more than half of the active users fails with `too_many_removals` and changes nothing. To let an intended bulk change through, raise `worker.directorySyncMaxRemovedPercent` in the chart values, roll out the worker, wait for a successful sync, then revert the value.
 
 ## [0.10.0] - 2026-12-05
 
