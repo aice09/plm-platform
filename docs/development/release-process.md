@@ -33,7 +33,7 @@ Rules enforced by the workflow:
 - On a tag `vX.Y.Z`, the tag must equal `version` and `appVersion` in `deploy/helm/plm/Chart.yaml`. Otherwise the job fails.
 - On `main`, the chart version is `<version>-main.<first 12 characters of the commit>`.
 
-Current values in `Chart.yaml` are `version: 0.10.0` and `appVersion: "0.10.0"`.
+Current values in `Chart.yaml` are `version: 0.11.0` and `appVersion: "0.11.0"`.
 
 ## Release summary
 

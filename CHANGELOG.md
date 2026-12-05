@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-06
+
 ### Added
 
 - Local directory administration (ORG-5, ADR-0021): in `local` mode, `plm-admin` creates and edits organizations, departments and users through `/v1/admin/directory/*`, with a reason and an audit row per change. Deactivation replaces deletion, usernames are never reused, and the cutover gate reads the tables while the source is `local`. Lists of all rows (active or not) for administrators and auditors. Every write answers `409` in `ldap` mode. A switch to `local` answers `409` until the administrator is a row of the tables, so run a sync first. Web: the Directory page lists organizations, departments and users, with create and edit dialogs in local mode and read-only tables otherwise.
@@ -21,6 +23,12 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 ### Documentation
 
 - Approvals: `POST /v1/projects/{ref}/approve` and `/reject` need read access to the project; approvers who are not members decide through `POST /v1/approvals/{id}/decision` (GOV-7).
+
+### Upgrade
+
+- Migrations 0012 (directory tables and sync runs) and 0013 (directory source) are additive. Take a database dump before upgrading, as for every migration. The migration job runs before the new pods start.
+- No new secret is needed: with no stored directory source, the worker syncs from the existing `PLM_TALAAN_*` adapter, and reads switch to PLM's tables after the first successful sync (within one `PLM_DIRECTORY_SYNC_INTERVAL`, default 10 minutes). `PLM_SECRETS_KEY` is needed only before storing an `ldap` source. Do not store an `ldap` source until the ID-parity check against the HTTP adapter has passed.
+- A sync that would deactivate, or strip of their organization, more than 5 users and more than half of the active users fails with `too_many_removals` and changes nothing. To let an intended bulk change through, raise `worker.directorySyncMaxRemovedPercent` in the chart values, roll out the worker, wait for a successful sync, then revert the value.
 
 ## [0.10.0] - 2026-12-05
 
