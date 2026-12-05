@@ -13,7 +13,8 @@ info:
     - Errors use the `Error` envelope with a stable `code`. Unclassified server failures are
       HTTP 500 with code `internal`; quote the `correlation_id` when reporting them.
     - Optimistic concurrency: project responses carry `ETag: "<version>"`; send `If-Match` on
-      updates and transitions. A stale value yields 412 `version_mismatch`.
+      updates, lifecycle actions and responsibility changes. The header is required: a missing one
+      yields 428 `precondition_required`, `"0"` yields 422, and a stale value yields 412 `version_mismatch`.
     - Idempotency: every POST accepts an `Idempotency-Key` (max 128 characters). A repeated
       request with the same key and body replays the stored response with
       `Idempotent-Replayed: true`; the same key with a different body is rejected with 422.
@@ -196,6 +197,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         "422":
           $ref: '#/components/responses/ValidationFailed'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/projects/{ref}/approve:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -297,6 +300,8 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         "423":
           $ref: '#/components/responses/Locked'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
   /v1/projects/{ref}/freeze:
     parameters:
       - $ref: '#/components/parameters/ProjectRef'
@@ -1051,6 +1056,8 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         "423":
           $ref: '#/components/responses/Locked'
+        "428":
+          $ref: '#/components/responses/PreconditionRequired'
         "503":
           $ref: '#/components/responses/Unavailable'
   /v1/events/{id}:
@@ -1640,8 +1647,8 @@ components:
     IfMatch:
       name: If-Match
       in: header
-      required: false
-      description: The project version from the last ETag, quoted (for example `"3"`). Omit to skip the check.
+      required: true
+      description: The project version from the last ETag, quoted (for example `"3"`). Required on governed project writes (PATCH, lifecycle actions, responsibility changes); a missing header is 428. `"0"` is not a version and is refused with 422.
       schema:
         type: string
     ProjectRef:
@@ -1759,6 +1766,15 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    PreconditionRequired:
+      description: The write has no If-Match header (`precondition_required`). Read the project, send its ETag as If-Match, and retry.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationID'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     PreconditionFailed:
       description: The If-Match version is stale (`version_mismatch`). Reload and retry.
       headers:
@@ -1828,6 +1844,7 @@ components:
         - not_found: 404
         - conflict: 409
         - version_mismatch: 412
+        - precondition_required: 428
         - forbidden: 403
         - unauthenticated: 401
         - invalid_transition: 409
@@ -1841,6 +1858,7 @@ components:
         - not_found
         - conflict
         - version_mismatch
+        - precondition_required
         - forbidden
         - unauthenticated
         - invalid_transition

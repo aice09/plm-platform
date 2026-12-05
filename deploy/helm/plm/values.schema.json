@@ -280,6 +280,9 @@
         "audience": {
           "type": "string"
         },
+        "authorizedParties": {
+          "type": "string"
+        },
         "talaanClaim": {
           "type": "string"
         }
@@ -305,7 +308,8 @@
           ]
         },
         "url": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^(https://[^\\s]+)?$"
         },
         "username": {
           "type": "string"

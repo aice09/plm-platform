@@ -119,8 +119,8 @@ func TestClassificationAndProjectTypeCatalogs(t *testing.T) {
 		"primary_department_id": "dept-a1", "sponsor_id": "u-bob", "manager_id": "u-carol"}), 422)
 	id := created.body["id"].(string)
 	carol := e.token("carol", nil)
-	e.must(e.do(carol, "PATCH", "/v1/projects/"+id, map[string]any{"type": "UNKNOWN"}), 422)
-	e.must(e.do(carol, "PATCH", "/v1/projects/"+id, map[string]any{"type": "GENERAL"}), 200)
+	e.must(e.write(carol, "PATCH", "/v1/projects/"+id, map[string]any{"type": "UNKNOWN"}), 422)
+	e.must(e.write(carol, "PATCH", "/v1/projects/"+id, map[string]any{"type": "GENERAL"}), 200)
 
 	// non-administrators cannot change the catalogs
 	e.must(e.do(alice, "POST", "/v1/admin/classifications", map[string]any{"key": "OTHER", "name": "Other",

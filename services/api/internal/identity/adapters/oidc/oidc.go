@@ -6,7 +6,7 @@ package oidc
 import (
 	"context"
 	"errors"
-	"strings"
+	"slices"
 	"time"
 
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
@@ -20,8 +20,9 @@ import (
 
 type Config struct {
 	Issuer      string
-	Audience    string // the API's client id; tokens for other audiences are refused
-	TalaanClaim string // optional trusted claim carrying the Talaan entryUUID
+	Audience    string   // the API's client id; tokens for other audiences are refused
+	Authorized  []string // client ids allowed as azp (the web client); checked when the token carries an azp
+	TalaanClaim string   // optional trusted claim carrying the Talaan entryUUID; used only for a first link
 }
 
 type Authenticator struct {
@@ -51,10 +52,10 @@ func NewWithVerifier(cfg Config, v *gooidc.IDTokenVerifier, db *database.DB, dir
 }
 
 type claims struct {
-	PreferredUsername string `json:"preferred_username"`
-	Realm             struct {
+	Realm struct {
 		Roles []string `json:"roles"`
 	} `json:"realm_access"`
+	PreferredUsername string `json:"preferred_username"`
 }
 
 // Authenticate verifies a bearer token and returns the resolved subject.
@@ -69,7 +70,11 @@ func (a *Authenticator) Authenticate(ctx context.Context, raw string) (identity.
 		return identity.Subject{}, kernel.Errf(kernel.CodeUnauthenticated, "invalid token claims")
 	}
 	_ = tok.Claims(&all)
-	userID, err := a.resolve(ctx, tok.Issuer, tok.Subject, c.PreferredUsername, all)
+	if !a.authorizedParty(all) {
+		return identity.Subject{}, kernel.Errf(kernel.CodeUnauthenticated, "invalid token")
+	}
+	claim, _ := all[a.cfg.TalaanClaim].(string) // "" when TalaanClaim is unset or absent
+	userID, err := a.resolve(ctx, tok.Issuer, tok.Subject, c.PreferredUsername, claim)
 	if err != nil {
 		return identity.Subject{}, err
 	}
@@ -83,7 +88,7 @@ func (a *Authenticator) Authenticate(ctx context.Context, raw string) (identity.
 	}
 	var roles []string
 	for _, r := range c.Realm.Roles {
-		if strings.HasPrefix(r, "plm-") {
+		if slices.Contains(identity.KnownPlatformRoles, r) {
 			roles = append(roles, r)
 		}
 	}
@@ -92,22 +97,42 @@ func (a *Authenticator) Authenticate(ctx context.Context, raw string) (identity.
 		Active: u.Active, PlatformRoles: roles}, nil
 }
 
-// resolve maps (issuer, sub) to a Talaan entryUUID: trusted claim first, then
-// the remembered link, then a one-time lookup by username.
-func (a *Authenticator) resolve(ctx context.Context, iss, sub, username string, all map[string]any) (kernel.ExternalRef, error) {
-	if a.cfg.TalaanClaim != "" {
-		if v, ok := all[a.cfg.TalaanClaim].(string); ok && v != "" {
-			return kernel.ExternalRef(v), nil
-		}
+// authorizedParty accepts a token without azp, and one whose azp is an authorized client.
+func (a *Authenticator) authorizedParty(all map[string]any) bool {
+	v, present := all["azp"]
+	if !present {
+		return true
 	}
-	var id string
+	s, _ := v.(string)
+	return s != "" && slices.Contains(a.cfg.Authorized, s)
+}
+
+// resolve maps (issuer, sub) to a Talaan entryUUID. Once linked, the stored link is the only
+// source: the token's username and trusted claim cannot change it. A first link uses the trusted
+// claim or else one username lookup, and a directory account is linked to one login only.
+func (a *Authenticator) resolve(ctx context.Context, iss, sub, username, claim string) (kernel.ExternalRef, error) {
+	var linked string
 	err := a.db.Pool.QueryRow(ctx, `UPDATE identity_links SET last_seen_at=now() WHERE issuer=$1 AND subject=$2
-		RETURNING talaan_user_id`, iss, sub).Scan(&id)
+		RETURNING talaan_user_id`, iss, sub).Scan(&linked)
 	if err == nil {
-		return kernel.ExternalRef(id), nil
+		if claim != "" && claim != linked {
+			return "", kernel.Errf(kernel.CodeForbidden, "your login is linked to another directory account")
+		}
+		return kernel.ExternalRef(linked), nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
+	}
+	id, err := a.firstLinkTarget(ctx, username, claim)
+	if err != nil {
+		return "", err
+	}
+	return a.link(ctx, iss, sub, username, id)
+}
+
+func (a *Authenticator) firstLinkTarget(ctx context.Context, username, claim string) (kernel.ExternalRef, error) {
+	if claim != "" {
+		return kernel.ExternalRef(claim), nil // existence in the directory is checked by Authenticate
 	}
 	if username == "" {
 		return "", kernel.Errf(kernel.CodeForbidden, "token has no username to map to the directory")
@@ -119,9 +144,40 @@ func (a *Authenticator) resolve(ctx context.Context, iss, sub, username string, 
 		}
 		return "", err
 	}
-	// First writer wins; a later login of the same subject reuses the link even
-	// if the Keycloak username is renamed afterwards.
-	_, err = a.db.Pool.Exec(ctx, `INSERT INTO identity_links (issuer, subject, talaan_user_id, username, last_seen_at)
-		VALUES ($1,$2,$3,$4,$5) ON CONFLICT (issuer, subject) DO NOTHING`, iss, sub, u.ID, username, time.Now())
-	return u.ID, err
+	return u.ID, nil
+}
+
+// link records the first login of (iss, sub). A directory account already linked to another login is
+// refused, so a new Keycloak account reusing an old username or claim cannot inherit that identity.
+func (a *Authenticator) link(ctx context.Context, iss, sub, username string, id kernel.ExternalRef) (kernel.ExternalRef, error) {
+	tx, err := a.db.Pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, string(id)); err != nil {
+		return "", err
+	}
+	var others int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM identity_links WHERE talaan_user_id=$1 AND (issuer<>$2 OR subject<>$3)`,
+		string(id), iss, sub).Scan(&others); err != nil {
+		return "", err
+	}
+	if others > 0 {
+		return "", kernel.Errf(kernel.CodeForbidden, "this directory account is already linked to another login; an administrator must remove the old link")
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO identity_links (issuer, subject, talaan_user_id, username, last_seen_at)
+		VALUES ($1,$2,$3,$4,$5) ON CONFLICT (issuer, subject) DO NOTHING`, iss, sub, string(id), username, time.Now()); err != nil {
+		return "", err
+	}
+	// A concurrent first login may have linked (iss, sub) first; its stored link wins.
+	var linked string
+	if err := tx.QueryRow(ctx, `SELECT talaan_user_id FROM identity_links WHERE issuer=$1 AND subject=$2`,
+		iss, sub).Scan(&linked); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return kernel.ExternalRef(linked), nil
 }

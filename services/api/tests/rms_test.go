@@ -27,7 +27,7 @@ func activeProject(t *testing.T, e *env) string {
 	carol := e.token("carol", nil)
 	approver := e.token("approver", []string{"plm-approver"})
 	id := newProject(e, alice)
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	items := e.must(e.do(approver, "GET", "/v1/approvals?status=PENDING", nil), 200).body["items"].([]any)
 	for _, it := range items {
 		a := it.(map[string]any)
@@ -36,7 +36,7 @@ func activeProject(t *testing.T, e *env) string {
 				map[string]any{"decision": "approve", "reason": "fits strategy"}), 200)
 		}
 	}
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/activate", nil), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/activate", nil), 200)
 	return id
 }
 
@@ -278,7 +278,7 @@ func TestResourceRequestRefusedForInactiveProject(t *testing.T) {
 
 	id := activeProject(t, e)
 	grant(t, m, id, 10)
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/hold", map[string]any{"reason": "budget review"}), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/hold", map[string]any{"reason": "budget review"}), 200)
 	r := e.must(e.do(carol, "POST", requestPath(id), gpuRequest()), 409)
 	if errCode(r) != "invalid_transition" {
 		t.Fatalf("want invalid_transition, got %v", r.body)
@@ -286,7 +286,7 @@ func TestResourceRequestRefusedForInactiveProject(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM rms_resource_requests`); n != 0 || m.SubmitCalls() != 0 {
 		t.Fatalf("refused requests must leave no trace: %d rows, %d RMS calls", n, m.SubmitCalls())
 	}
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/resume", nil), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/resume", nil), 200)
 	e.must(e.do(carol, "POST", requestPath(id), gpuRequest()), 202)
 }
 

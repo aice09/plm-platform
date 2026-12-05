@@ -117,7 +117,8 @@ func setupOn(t *testing.T, db *database.DB) *env {
 	app := bootstrap.Wire(db, dir, c, "PRJ")
 	verifier := gooidc.NewVerifier(issuer, &gooidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}},
 		&gooidc.Config{ClientID: "plm-api", Now: c.Now})
-	auth := oidc.NewWithVerifier(oidc.Config{Issuer: issuer, Audience: "plm-api"}, verifier, db, dir)
+	auth := oidc.NewWithVerifier(oidc.Config{Issuer: issuer, Audience: "plm-api", Authorized: []string{"plm-web"},
+		TalaanClaim: "talaan_user"}, verifier, db, dir)
 	srv := httptest.NewServer(app.HTTPHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), auth))
 	t.Cleanup(srv.Close)
 	return &env{t: t, srv: srv, key: key, dir: dir, db: db, app: app, clock: c}
@@ -167,6 +168,20 @@ func (e *env) do(tok, method, path string, body any, headers ...string) resp {
 	return out
 }
 
+// write sends a governed project write (PATCH, lifecycle action, responsibility change) with the project's
+// current version as If-Match. The version is read from the database: approvers may decide a project they
+// cannot read, so a GET as the caller is not a reliable source.
+func (e *env) write(tok, method, path string, body any, headers ...string) resp {
+	e.t.Helper()
+	ref := strings.SplitN(strings.TrimPrefix(path, "/v1/projects/"), "/", 2)[0]
+	var version int64
+	if err := e.db.Pool.QueryRow(context.Background(), `SELECT version FROM projects WHERE id::text=$1 OR code=$1`,
+		ref).Scan(&version); err != nil {
+		e.t.Fatalf("read version of %s: %v", ref, err)
+	}
+	return e.do(tok, method, path, body, append(headers, "If-Match", fmt.Sprintf(`"%d"`, version))...)
+}
+
 func (e *env) must(r resp, status int) resp {
 	e.t.Helper()
 	if r.status != status {
@@ -211,11 +226,11 @@ func TestProjectLifecycleThroughGovernance(t *testing.T) {
 	e.clock.Advance(time.Second)
 
 	// clients can't patch protected fields
-	e.must(e.do(carol, "PATCH", "/v1/projects/"+id, map[string]any{"status": "ACTIVE"}), 422)
+	e.must(e.write(carol, "PATCH", "/v1/projects/"+id, map[string]any{"status": "ACTIVE"}), 422)
 	// approval cannot be shortcut by a lifecycle call
 	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/approve", nil), 409)
 
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 	// manager cannot approve (no approver role); initiator cannot approve (SoD)
 	if r := e.do(carol, "POST", "/v1/projects/"+id+"/approve", nil); r.status != 403 && r.status != 404 {
 		t.Fatalf("non-approver approved: %d", r.status)
@@ -240,10 +255,10 @@ func TestProjectLifecycleThroughGovernance(t *testing.T) {
 	if got.body["status"] != "APPROVED" || got.body["origin"].(map[string]any)["approval_ref"] != aid {
 		t.Fatalf("not approved via governance: %v", got.body)
 	}
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/activate", nil), 200)
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/activate", nil), 200)
 
 	// manager handover keeps the original manager in provenance (acceptance 6)
-	e.must(e.do(carol, "POST", "/v1/projects/"+id+"/responsibilities",
+	e.must(e.write(carol, "POST", "/v1/projects/"+id+"/responsibilities",
 		map[string]any{"responsibility": "manager", "user_id": "u-dave", "reason": "rotation"}), 200)
 	got = e.must(e.do(e.token("dave", nil), "GET", "/v1/projects/"+id, nil), 200)
 	if got.body["manager_id"] != "u-dave" || got.body["origin"].(map[string]any)["original_manager_id"] != "u-carol" {
@@ -253,8 +268,8 @@ func TestProjectLifecycleThroughGovernance(t *testing.T) {
 
 	// governed close: start closure, request, approve
 	dave := e.token("dave", nil)
-	e.must(e.do(dave, "POST", "/v1/projects/"+id+"/close", map[string]any{"reason": "done"}), 409)
-	e.must(e.do(dave, "POST", "/v1/projects/"+id+"/start_closure", map[string]any{"reason": "delivered"}), 200)
+	e.must(e.write(dave, "POST", "/v1/projects/"+id+"/close", map[string]any{"reason": "done"}), 409)
+	e.must(e.write(dave, "POST", "/v1/projects/"+id+"/start_closure", map[string]any{"reason": "delivered"}), 200)
 	cr := e.must(e.do(dave, "POST", "/v1/projects/"+id+"/change-requests", map[string]any{"kind": "project.close", "reason": "all accepted"}), 201)
 	e.must(e.do(approver, "POST", "/v1/approvals/"+cr.body["id"].(string)+"/decision", map[string]any{"decision": "approve"}), 200)
 	got = e.must(e.do(dave, "GET", "/v1/projects/"+id, nil), 200)
@@ -262,7 +277,7 @@ func TestProjectLifecycleThroughGovernance(t *testing.T) {
 		t.Fatalf("close: %v", got.body["status"])
 	}
 	// closed is read-only, nothing deleted (acceptance 16)
-	e.must(e.do(dave, "PATCH", "/v1/projects/"+id, map[string]any{"name": "x"}), 403)
+	e.must(e.write(dave, "PATCH", "/v1/projects/"+id, map[string]any{"name": "x"}), 403)
 
 	// point-in-time (acceptance 19)
 	at := e.must(e.do(dave, "GET", "/v1/projects/"+id+"/history/at?timestamp="+beforeSubmit.Format(time.RFC3339Nano), nil), 200)

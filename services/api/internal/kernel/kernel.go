@@ -34,16 +34,17 @@ type ExternalRef string
 type Code string
 
 const (
-	CodeValidation        Code = "validation_failed"
-	CodeNotFound          Code = "not_found"
-	CodeConflict          Code = "conflict"
-	CodeVersionMismatch   Code = "version_mismatch"
-	CodeForbidden         Code = "forbidden"
-	CodeUnauthenticated   Code = "unauthenticated"
-	CodeInvalidTransition Code = "invalid_transition"
-	CodeApprovalRequired  Code = "approval_required"
-	CodeGovernanceFrozen  Code = "governance_frozen"
-	CodeDependency        Code = "dependency_unavailable"
+	CodeValidation           Code = "validation_failed"
+	CodeNotFound             Code = "not_found"
+	CodeConflict             Code = "conflict"
+	CodeVersionMismatch      Code = "version_mismatch"
+	CodePreconditionRequired Code = "precondition_required"
+	CodeForbidden            Code = "forbidden"
+	CodeUnauthenticated      Code = "unauthenticated"
+	CodeInvalidTransition    Code = "invalid_transition"
+	CodeApprovalRequired     Code = "approval_required"
+	CodeGovernanceFrozen     Code = "governance_frozen"
+	CodeDependency           Code = "dependency_unavailable"
 )
 
 // Error is a domain or application error carrying a stable code.

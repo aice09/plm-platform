@@ -11,12 +11,12 @@ func TestWithdrawOrReturnCancelsPendingProposalApproval(t *testing.T) {
 		leave func(e *env, id string)
 	}{
 		{"withdraw", func(e *env, id string) {
-			e.must(e.do(e.token("carol", nil), "POST", "/v1/projects/"+id+"/withdraw", map[string]any{"reason": "rework scope"}), 200)
+			e.must(e.write(e.token("carol", nil), "POST", "/v1/projects/"+id+"/withdraw", map[string]any{"reason": "rework scope"}), 200)
 		}},
 		{"return", func(e *env, id string) {
 			approver := e.token("approver", []string{"plm-approver"})
-			e.must(e.do(approver, "POST", "/v1/projects/"+id+"/start_review", nil), 200)
-			e.must(e.do(approver, "POST", "/v1/projects/"+id+"/return", map[string]any{"reason": "missing budget"}), 200)
+			e.must(e.write(approver, "POST", "/v1/projects/"+id+"/start_review", nil), 200)
+			e.must(e.write(approver, "POST", "/v1/projects/"+id+"/return", map[string]any{"reason": "missing budget"}), 200)
 		}},
 	}
 	for _, tc := range cases {
@@ -26,7 +26,7 @@ func TestWithdrawOrReturnCancelsPendingProposalApproval(t *testing.T) {
 			carol := e.token("carol", nil)
 			approver := e.token("approver", []string{"plm-approver"})
 
-			e.must(e.do(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+			e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 			q := e.must(e.do(approver, "GET", "/v1/approvals?status=PENDING", nil), 200)
 			items := q.body["items"].([]any)
 			if len(items) != 1 {
@@ -43,7 +43,7 @@ func TestWithdrawOrReturnCancelsPendingProposalApproval(t *testing.T) {
 			if code := errCode(e.do(approver, "POST", "/v1/approvals/"+aid+"/decision", map[string]any{"decision": "approve", "reason": "ok"})); code == "" {
 				t.Fatal("deciding a cancelled approval must fail")
 			}
-			e.must(e.do(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+			e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 		})
 	}
 }
@@ -58,7 +58,7 @@ func TestCancelCancelsPendingProposalApproval(t *testing.T) {
 	}{
 		{"proposed", func(e *env, id string) {}},
 		{"under_review", func(e *env, id string) {
-			e.must(e.do(e.token("approver", []string{"plm-approver"}), "POST", "/v1/projects/"+id+"/start_review", nil), 200)
+			e.must(e.write(e.token("approver", []string{"plm-approver"}), "POST", "/v1/projects/"+id+"/start_review", nil), 200)
 		}},
 	}
 	for _, tc := range cases {
@@ -68,7 +68,7 @@ func TestCancelCancelsPendingProposalApproval(t *testing.T) {
 			carol := e.token("carol", nil)
 			approver := e.token("approver", []string{"plm-approver"})
 
-			e.must(e.do(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
+			e.must(e.write(carol, "POST", "/v1/projects/"+id+"/submit", nil), 200)
 			items := e.must(e.do(approver, "GET", "/v1/approvals?status=PENDING", nil), 200).body["items"].([]any)
 			if len(items) != 1 {
 				t.Fatalf("want 1 pending approval, got %d", len(items))
@@ -76,7 +76,7 @@ func TestCancelCancelsPendingProposalApproval(t *testing.T) {
 			aid := items[0].(map[string]any)["id"].(string)
 			tc.review(e, id)
 
-			e.must(e.do(carol, "POST", "/v1/projects/"+id+"/cancel", map[string]any{"reason": "no longer needed"}), 200)
+			e.must(e.write(carol, "POST", "/v1/projects/"+id+"/cancel", map[string]any{"reason": "no longer needed"}), 200)
 			if st := e.must(e.do(approver, "GET", "/v1/approvals/"+aid, nil), 200).body["status"]; st != "CANCELLED" {
 				t.Fatalf("pending proposal approval must be cancelled, got %v", st)
 			}

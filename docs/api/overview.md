@@ -11,7 +11,7 @@ Examples use `https://plm.example.org` as the base URL. The real base URL depend
 | `Authorization: Bearer <token>` | request | Required. Access token from the OIDC issuer. |
 | `X-Correlation-ID` | both | Optional request ID (up to 64 characters). Generated when missing or too long. Always echoed in the response and included in errors and logs. |
 | `Idempotency-Key` | request, `POST` only | Optional. Up to 128 characters. See below. |
-| `If-Match` | request | Optional on project updates and lifecycle actions. The project version as an integer, quoted or unquoted. |
+| `If-Match` | request | Required on project updates (`PATCH`), lifecycle actions and responsibility changes. The project version as an integer, quoted or unquoted. `0` is refused. |
 | `ETag` | response | Project responses carry the version as a quoted integer. |
 | `Location` | response | On `201` for project creation. |
 | `Idempotent-Replayed: true` | response | Set when a stored response is replayed. |
@@ -41,6 +41,7 @@ Errors use one envelope:
 | 409 | `invalid_transition` | The lifecycle action is not allowed from the current state |
 | 409 | `approval_required` | The action needs an approval; use the change request endpoint |
 | 412 | `version_mismatch` | `If-Match` does not match the current version, or the project changed concurrently |
+| 428 | `precondition_required` | A governed project write (`PATCH`, lifecycle action, responsibility change) has no `If-Match` header |
 | 422 | `validation_failed` | Invalid input, unknown field, or a rule was broken |
 | 404 | `not_found` | Also returned for an unknown lifecycle action name |
 | 423 | `governance_frozen` | The project is under a governance freeze |
@@ -84,8 +85,8 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `GET /v1/projects` | List visible projects. Filters: `status`, `owner_organization_id`, `department_id`, `classification`, `q` (name or code), `cursor`, `limit` |
 | `POST /v1/projects` | Create a project in `DRAFT` (`201`) |
 | `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller |
-| `PATCH /v1/projects/{ref}` | Update `name`, `description`, `objective` or `type`. Honors `If-Match`. |
-| `POST /v1/projects/{ref}/{action}` | Lifecycle action (see the list below). Optional body `{"reason": "..."}`. Honors `If-Match`. |
+| `PATCH /v1/projects/{ref}` | Update `name`, `description`, `objective` or `type`. Requires `If-Match`. |
+| `POST /v1/projects/{ref}/{action}` | Lifecycle action (see the list below). Optional body `{"reason": "..."}`. Requires `If-Match`. |
 | `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Optional `reason`. |
 | `POST /v1/projects/{ref}/reject` | Reject the pending proposal. Requires `reason`. |
 | `POST /v1/projects/{ref}/responsibilities` | Hand over `sponsor`, `manager` or `technical_lead`: body `{"responsibility", "user_id", "reason"}` |

@@ -109,7 +109,8 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	defer closeFn(context.WithoutCancel(ctx)) //nolint:errcheck
-	auth, err := oidc.New(ctx, oidc.Config{Issuer: cfg.OIDCIssuer, Audience: cfg.OIDCAudience, TalaanClaim: cfg.OIDCTalaanClaim}, app.DB, app.Directory)
+	auth, err := oidc.New(ctx, oidc.Config{Issuer: cfg.OIDCIssuer, Audience: cfg.OIDCAudience,
+		Authorized: cfg.OIDCAuthorizedParties, TalaanClaim: cfg.OIDCTalaanClaim}, app.DB, app.Directory)
 	if err != nil {
 		return fmt.Errorf("oidc discovery: %w", err)
 	}

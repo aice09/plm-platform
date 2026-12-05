@@ -12,7 +12,7 @@ The API and worker share the ConfigMap `<fullname>-api`, rendered from `values.y
 | `PLM_ADMIN_ADDR` | `api.adminPort` (rendered as `:<port>`) |
 | `PLM_LOG_LEVEL` | `app.logLevel` |
 | `PLM_PROJECT_CODE_PREFIX` | `app.projectCodePrefix` |
-| `PLM_OIDC_ISSUER`, `PLM_OIDC_AUDIENCE`, `PLM_OIDC_TALAAN_CLAIM` | `oidc.*` |
+| `PLM_OIDC_ISSUER`, `PLM_OIDC_AUDIENCE`, `PLM_OIDC_AUTHORIZED_PARTIES`, `PLM_OIDC_TALAAN_CLAIM` | `oidc.*` (`authorizedParties` falls back to `web.keycloak.clientId`) |
 | `PLM_TALAAN_MODE`, `PLM_ALLOW_MOCKS`, `PLM_TALAAN_URL`, `PLM_TALAAN_USERNAME`, `PLM_TALAAN_BASE_DN` | `talaan.*` |
 | `PLM_TALAAN_CA_FILE` | Set to `/etc/plm/talaan/ca.crt` when `talaan.caConfigMap` is set |
 | `PLM_OUTBOX_WEBHOOK_URLS` | `outbox.webhookUrls`, comma-separated |
