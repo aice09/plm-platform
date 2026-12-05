@@ -23,6 +23,9 @@ metadata:
     {{- end }}
 spec:
   type: LoadBalancer
+  {{- with $lan.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
   selector:
     {{- include "plm.selectorLabels" (dict "root" . "component" "web") | nindent 4 }}
   ports:

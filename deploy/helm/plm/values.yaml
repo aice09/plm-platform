@@ -168,12 +168,17 @@ web:
     enabled: false
     loadBalancerIP: ""              # pinned with the metallb.io/loadBalancerIPs annotation
     annotations: {}                 # extra Service annotations, e.g. metallb.io/address-pool
+    # Service externalTrafficPolicy (SEC-44). Empty keeps the Kubernetes default, Cluster: the node that receives the
+    # traffic may forward and SNAT it, so nginx, the NetworkPolicy and the API see a node or tunnel address, not the
+    # client. Local keeps the client address, but only nodes with a ready web pod answer: the web pod must run on a
+    # node the load balancer announces from (MetalLB skips nodes labelled exclude-from-external-load-balancers).
+    externalTrafficPolicy: ""
     # NetworkPolicy peers allowed on the TLS port. Required when lan.enabled (values.schema.json):
     # a chart with no peers would let any source reach the web pod. Example: [{ipBlock: {cidr: 10.20.20.0/24}}]
     allowFrom: []
     # nginx rate limits for the TLS sidecar (SEC-15), per source address as nginx sees it. With the
-    # default Cluster traffic policy the address is often the node's, so these limits are shared by
-    # everyone behind that address: size them as a ceiling for the whole LAN.
+    # default Cluster traffic policy the address is often a node's, so these limits are shared by
+    # everyone behind it: size them as a ceiling for the whole LAN, or use externalTrafficPolicy: Local.
     rateLimit:
       signinRate: 20r/m            # /signin, /api/auth/signin, /api/auth/callback (per address)
       signinBurst: 10

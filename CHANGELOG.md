@@ -9,6 +9,24 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 - Approvals: `POST /v1/projects/{ref}/approve` and `/reject` need read access to the project; approvers who are not members decide through `POST /v1/approvals/{id}/decision` (GOV-7).
 
+## [0.10.0] - 2026-12-05
+
+### Added
+
+- Organization owners (ADR-0020, step 1): migration 0011, and `GET`, `PUT` and `DELETE /v1/admin/organizations/{org_id}/owner` for `plm-admin`, with a required reason and an `admin_audit` row. Nothing enforces owners yet; SEC-9 will, in a later release.
+
+### Upgrade
+
+- Migration 0011 adds the table `organization_owners` and seeds nothing. Take a database dump before upgrading, as for every migration. Record owners before the release that enforces SEC-9: without an owner, cross-organization joins will be refused.
+
+## [0.9.1] - 2026-12-05
+
+### Added
+
+- Helm: `web.lan.externalTrafficPolicy` (`Cluster` or `Local`; unset keeps the Kubernetes default). `Local` keeps the
+  client address for the nginx rate limits, the web NetworkPolicy and the API (SEC-44). Unset, the rendered chart is
+  unchanged.
+
 ## [0.9.0] - 2026-12-05
 
 ### Changed

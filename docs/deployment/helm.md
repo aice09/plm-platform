@@ -1,6 +1,6 @@
 # Helm chart
 
-The chart is in `deploy/helm/plm`. It is named `plm`, version `0.9.0`, with application version `0.9.0`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
+The chart is in `deploy/helm/plm`. It is named `plm`, version `0.10.0`, with application version `0.10.0`. It deploys the API, the worker, the web frontend and the migration Job. It does not deploy PostgreSQL, Keycloak, Talaan, RMS, an ingress controller, Prometheus or any Secret. See [Kubernetes](kubernetes.md) for the resources.
 
 ## Files
 
@@ -47,6 +47,7 @@ The chart is in `deploy/helm/plm`. It is named `plm`, version `0.9.0`, with appl
 | `ingress.enabled` | `false` | Renders Emissary Mapping resources |
 | `web.lan.enabled` | `false` | LAN access: LoadBalancer Service on 443, TLS sidecar, Certificate |
 | `web.lan.loadBalancerIP` | `""` | Pinned with `metallb.io/loadBalancerIPs` |
+| `web.lan.externalTrafficPolicy` | `""` (Kubernetes default `Cluster`) | `Local` keeps the client address for nginx limits, the NetworkPolicy and the API (SEC-44). Only nodes with a ready web pod answer, so the pod must run on a node the load balancer announces from (MetalLB skips nodes labelled `node.kubernetes.io/exclude-from-external-load-balancers`). With `Cluster`, `allowFrom` sees the forwarding node's address, which can be a CNI tunnel address |
 | `web.lan.tls.issuerRef` | ClusterIssuer, name empty | Required when LAN access is on |
 | `web.lan.tls.ipAddresses` | `[]` | Certificate IP SANs; include the LoadBalancer IP |
 | `web.lan.allowFrom` | `[]` | Required when `web.lan.enabled` (SEC-16): the render fails with an empty list. NetworkPolicy peers for port 8443, e.g. `[{ipBlock: {cidr: 10.20.20.0/24}}]` |

@@ -1399,6 +1399,72 @@ paths:
           $ref: '#/components/responses/NotFound'
         "409":
           $ref: '#/components/responses/Conflict'
+  /v1/admin/organizations/{org_id}/owner:
+    parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Administration]
+      operationId: getOrganizationOwner
+      summary: Read the recorded owner of an organization. Platform administrators only.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        "200":
+          description: The owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationOwner'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Administration]
+      operationId: setOrganizationOwner
+      summary: Record a user as the owner of an organization, replacing any owner. The user must be an active member of the organization. Platform administrators only. Audited. Nothing enforces the owner yet (ADR-0020, step 1).
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationOwnerRequest'
+      responses:
+        "200":
+          description: The owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationOwner'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: [Administration]
+      operationId: clearOrganizationOwner
+      summary: Remove the recorded owner of an organization. The history stays in the audit log. Platform administrators only. Audited.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        $ref: '#/components/requestBodies/OptionalReason'
+      responses:
+        "204":
+          description: Cleared.
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/ValidationFailed'
   /v1/admin/classifications:
     get:
       tags: [Administration]
@@ -3047,6 +3113,39 @@ components:
         first_broken_event:
           type: ["string", "null"]
           format: uuid
+    OrganizationOwnerRequest:
+      type: object
+      required: [user_id, reason]
+      additionalProperties: false
+      properties:
+        user_id:
+          type: string
+          description: The Talaan user ID of the owner. Must be an active member of the organization.
+        reason:
+          type: string
+    OrganizationOwner:
+      type: object
+      required: [organization_id, user_id, set_by, set_at, reason]
+      properties:
+        organization_id:
+          type: string
+        user_id:
+          type: string
+        set_by:
+          type: object
+          description: The administrator who recorded the owner.
+          properties:
+            user_id:
+              type: string
+            org_id:
+              type: string
+            department_id:
+              type: string
+        set_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
     Role:
       type: object
       required: [key, name, permissions, external_allowed, system]

@@ -586,3 +586,50 @@ every other approval kind on that project with `409` (for example `membership.ex
 `participation.cross_org`, finance change requests, and the `project.approval` that `submit` opens). This is deliberate:
 a split or merge ends the source's life, so another change on it could not be applied after the decision. The
 membership and participation code is unchanged, but its flows see this refusal.
+
+## ADR-0020: Organization owners
+
+**Status.** Proposed, 2026-12-05. Adopted under the owner's delegated authority; the owner may change it.
+
+**Context.** SEC-9 needs the receiving organization's owner to decide cross-organization participation and transfer
+(threat T-30). SEC-5 needs the current and the receiving owners to decide a transfer. The approval matrix (spec 11.6) lists
+"Organization ownership transfer: current owner and receiving owner". Talaan (the directory) has no owner attribute for
+an organization, and PLM stores none today. A `participation.cross_org` approval is decided by any holder of the policy
+step's role, whatever their organization.
+
+**Decision.**
+
+- PLM stores organization owners in its own table `organization_owners` (migration 0011): the Talaan organization ID,
+  the owner's Talaan user ID, who set it, when, and the reason. An organization has at most one owner. Removing an owner
+  is a recorded change, not a deletion of history: every set and clear writes an `admin_audit` row
+  (`org_owner.set`, `org_owner.clear`) with before and after state.
+- Only `plm-admin` sets or clears an owner, through `PUT` and `DELETE /v1/admin/organizations/{org_id}/owner`, guarded by
+  `authz.CanAdminister`, with a required reason. `GET /v1/admin/organizations/{org_id}/owner` reads it. No new audit
+  path: `DB.Audit` in the same transaction.
+- The owner must be an active directory account in that organization when set. When checked, an owner whose account is
+  inactive, who has left the organization, or whose organization is dissolved (ORG-2) counts as **no owner**.
+- **No owner means refuse.** A check that needs an organization's owner refuses with `403` when there is none. Nothing
+  falls back to `plm-admin`.
+- **Staged rollout.** The first change ships the table, the admin endpoints and the audit, and enforces nothing.
+  Migration 0011 creates no owners. SEC-9 enforcement ships in a later release, after owners are recorded on n1. Its
+  release notes say so, because without owners every cross-organization join is refused.
+- SEC-9, when it ships: the decider of a `participation.cross_org` approval must also be the receiving organization's
+  owner. The check runs at decision time, so approvals already pending when SEC-9 deploys are checked too: a pending
+  approval whose decider is not the owner is refused, and the owner decides it instead.
+- SoD with the owner. A decider may not be the requester or the project's initiator. If the receiving organization's
+  owner is either, the approval could never be decided, so the request is refused at request time with `409`. The
+  check runs again at decision time, because the owner can change while the approval is pending.
+- Lock order. Owner rows are read without `FOR UPDATE` and take no place in the LIN-9/LIN-11 order. A change of owner
+  that races a decision is resolved by the decision's read: the decision sees the owner as committed when it reads.
+  The admin write locks only the owner row.
+
+**Sequence.** Owner model (this ADR) → SEC-9 → TRF-1 → SEC-4 and SEC-5. TRF-2 stays blocked on SEC-7, SEC-8 and SEC-10.
+
+**Alternatives.** An owner attribute in Talaan: rejected for now, because PLM would need a Talaan change and a release
+before any enforcement, and ORG-3 (change feed) is not done. An owner Keycloak role per organization: rejected; roles
+would be per organization and the API reads only realm roles from the token. Falling back to `plm-admin` when there is
+no owner: rejected; it would let the sole administrator decide every cross-organization change.
+
+**Consequences.** The sole `plm-admin` can make themselves the owner of every organization. This residual risk is
+accepted, with the same compensating control as ADR-0017: `plm-admin` is held by the owner only, and every owner change
+is in `admin_audit`. An owner cannot step down without an administrator; that is accepted until a request flow exists.
