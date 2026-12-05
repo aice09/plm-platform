@@ -2074,7 +2074,7 @@ components:
       type: string
       enum: [DRAFT, PROPOSED, UNDER_REVIEW, APPROVED, ACTIVE, ON_HOLD, SUSPENDED, CLOSING, CLOSED, ARCHIVED, REJECTED, CANCELLED, SPLIT, MERGED]
     LifecycleAction:
-      description: Lifecycle command names. `freeze` is not a transition; it is listed in a project's allowed_actions when the caller may place a governance freeze (active plm-approver or plm-admin) and the project is not terminal.
+      description: Lifecycle command names, the values of the `{action}` path parameter of `POST /v1/projects/{ref}/{action}`. A freeze is not one of them; see AllowedAction.
       type: string
       enum:
         - submit
@@ -2096,7 +2096,10 @@ components:
         - cancel
         - mark_split
         - mark_merged
-        - freeze
+    AllowedAction:
+      description: An entry of a project's allowed_actions. Every LifecycleAction, plus `freeze`, which is listed when the caller may place a governance freeze (active plm-approver or plm-admin), the project is not terminal and it is not already frozen. `freeze` has its own endpoint, `POST /v1/projects/{ref}/freeze`; freezing a frozen project is a no-op that answers 200.
+      type: string
+      enum: [submit, withdraw, start_review, return, approve, reject, activate, hold, resume, suspend, reinstate, start_closure, abort_closure, close, reopen, archive, cancel, mark_split, mark_merged, freeze]
     ProjectOrigin:
       description: Immutable provenance captured at initiation (spec section 5.4).
       type: object
@@ -2233,7 +2236,7 @@ components:
             allowed_actions:
               type: ["array", "null"]
               items:
-                $ref: '#/components/schemas/LifecycleAction'
+                $ref: '#/components/schemas/AllowedAction'
             permissions:
               type: ["array", "null"]
               items:
@@ -3258,10 +3261,11 @@ components:
             failed:
               type: integer
               minimum: 0
+              description: Undelivered rows whose last attempt failed. They are retried, not abandoned.
             oldest_pending_age_seconds:
               type: integer
               minimum: 0
-              description: Age of the oldest undelivered outbox row, 0 when none is pending.
+              description: Age of the oldest pending row (not counting failed ones), 0 when none is pending.
         rms_dispatch:
           type: object
           required: [pending, failed]

@@ -98,7 +98,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | AUD-2 | Anchor journal chain heads outside the database | AUD-1 | todo |
 | AUD-3 | Retention and legal-hold rules (owner decision), permission-controlled export | AUD-1 | todo |
 | ORG-3 | Event-driven directory sync when Talaan offers a scoped change feed | ORG-2 | todo |
-| ORG-4 | Directory read model in PLM tables; source `ldap` (sync) or `local` (admin-managed) chosen through the API; write-only encrypted bind password; sync runs (ADR-0021) | ORG-1, ORG-2 | todo |
+| ORG-4 | Directory read model in PLM tables; source `ldap` (sync) or `local` (admin-managed) chosen through the API; write-only encrypted bind password; sync runs (ADR-0021). Also: `GET /v1/directory/users` takes `organization_id` so the owner picker is not cut by the 20-result limit (found in the #68 review) | ORG-1, ORG-2 | todo |
 | ORG-5 | Local directory administration endpoints (organizations, departments, users; deactivate, never delete) for `local` mode (ADR-0021) | ORG-4 | todo |
 | UI-1 | Administration area and role-based navigation over existing admin endpoints: policies, roles, catalogs, organization owners; shadcn sidebar, tables, tabs (ADR-0022) | — | done (vitest: nav by role, admin gate, owner form, admin actions) |
 | UI-2 | Project controls driven by `permissions` and `allowed_actions` (project owners and managers) and a dashboard rebuilt with shadcn (ADR-0022) | UI-1 | done (dashboard, Manage menu; freeze gated on `allowed_actions` since UI-5) |

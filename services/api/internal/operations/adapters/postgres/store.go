@@ -15,14 +15,14 @@ type Store struct {
 }
 
 // Counts reads every figure in one statement. Outbox pending and failed are disjoint: a failed row has a
-// last_error and is not counted as pending. RMS counts are the PENDING and FAILED request statuses.
+// last_error and is not counted as pending, nor in the oldest pending age. A failed row is retried, not abandoned. RMS counts are the PENDING and FAILED request statuses.
 func (s *Store) Counts(ctx context.Context) (application.Counts, error) {
 	var c application.Counts
 	var oldest *time.Time
 	err := s.DB.Q(ctx).QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM outbox WHERE delivered_at IS NULL AND last_error = ''),
 		(SELECT count(*) FROM outbox WHERE delivered_at IS NULL AND last_error <> ''),
-		(SELECT min(created_at) FROM outbox WHERE delivered_at IS NULL),
+		(SELECT min(created_at) FROM outbox WHERE delivered_at IS NULL AND last_error = ''),
 		(SELECT count(*) FROM rms_resource_requests WHERE status = 'PENDING'),
 		(SELECT count(*) FROM rms_resource_requests WHERE status = 'FAILED'),
 		(SELECT count(*) FROM directory_drift WHERE resolved_at IS NULL),

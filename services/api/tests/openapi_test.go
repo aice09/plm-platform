@@ -4,6 +4,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -287,6 +288,21 @@ func TestOpenAPIEnumsMatchCode(t *testing.T) {
 	sort.Strings(want)
 	if got := enum("ProjectStatus"); !reflect.DeepEqual(got, want) {
 		t.Errorf("ProjectStatus enum %v must equal %v", got, want)
+	}
+	// The {action} path takes only real transitions; allowed_actions adds freeze, which has its own endpoint.
+	lifecycle := enum("LifecycleAction")
+	for _, a := range lifecycle {
+		if _, ok := pdomain.ParseAction(a); !ok {
+			t.Errorf("LifecycleAction %q is not accepted by ParseAction", a)
+		}
+	}
+	if _, ok := pdomain.ParseAction(string(pdomain.ActFreeze)); ok {
+		t.Error("freeze must not be a lifecycle action")
+	}
+	allowed := append(slices.Clone(lifecycle), string(pdomain.ActFreeze))
+	sort.Strings(allowed)
+	if got := enum("AllowedAction"); !reflect.DeepEqual(got, allowed) {
+		t.Errorf("AllowedAction enum %v must equal LifecycleAction plus freeze %v", got, allowed)
 	}
 }
 

@@ -85,13 +85,13 @@ Endpoints that take `{ref}` accept either the project UUID or the project code (
 | `GET /v1/me` | Current subject: user ID, username, relationship, organization, department, active flag, platform roles |
 | `GET /v1/projects` | List visible projects. Filters: `status`, `owner_organization_id`, `department_id`, `classification`, `q` (name or code), `cursor`, `limit` |
 | `POST /v1/projects` | Create a project in `DRAFT` (`201`) |
-| `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller. `allowed_actions` includes `freeze` exactly when the caller may place a governance freeze (active `plm-approver` or `plm-admin`) and the project is not terminal. Freeze is not a lifecycle transition: it has its own endpoint below. |
+| `GET /v1/projects/{ref}` | Project detail, with `allowed_actions` and `permissions` for the caller. `allowed_actions` includes `freeze` exactly when the caller may place a governance freeze (active `plm-approver` or `plm-admin`) the project is not terminal and it is not already frozen. Freeze is not a lifecycle transition: it has its own endpoint below. |
 | `PATCH /v1/projects/{ref}` | Update `name`, `description`, `objective` or `type`. Requires `If-Match`. |
 | `POST /v1/projects/{ref}/{action}` | Lifecycle action (see the list below). Optional body `{"reason": "..."}`. Requires `If-Match`. |
 | `POST /v1/projects/{ref}/approve` | Approve the pending proposal. Requires `If-Match` with the project's version. Optional `reason`. Needs read access to the project; other approvers use `POST /v1/approvals/{id}/decision` (GOV-7). |
 | `POST /v1/projects/{ref}/reject` | Reject the pending proposal. Requires `If-Match` with the project's version, and `reason`. Needs read access to the project; other approvers use `POST /v1/approvals/{id}/decision` (GOV-7). |
 | `POST /v1/projects/{ref}/responsibilities` | Hand over `sponsor`, `manager` or `technical_lead`: body `{"responsibility", "user_id", "reason"}` |
-| `POST /v1/projects/{ref}/freeze` | Place a governance freeze. Body `{"reason"}`. Approvers and admins only. |
+| `POST /v1/projects/{ref}/freeze` | Place a governance freeze. Body `{"reason"}`. Approvers and admins only. Freezing a frozen project is a no-op that answers `200`. |
 | `POST /v1/projects/{ref}/change-requests` | Open a governed change: body `{"kind", "payload", "reason"}`. Returns `201` with the approval. Lineage kinds `project.split`, `project.merge` and `project.spin_off` are described in [Lineage](../workflows/lineage.md). |
 | `GET /v1/projects/{ref}/lineage` | Lineage graph: ancestors and descendants. Query: `depth` (default 3, at most 10). Only projects the caller can read are included. |
 | `GET /v1/projects/{ref}/members` | Members. Query: `at` (effective at an instant), `include_ended=true`. |
