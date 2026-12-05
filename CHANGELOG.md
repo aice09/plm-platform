@@ -5,6 +5,32 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- Web: closure checklist on the project page, with the blocking items that would refuse a close request; a
+  Lineage tab with ancestors and descendants; a read-only Catalogs page for `plm-admin` with the approval
+  policy per kind and the role catalog (WEB-3).
+
+### Changed
+
+- API: `If-Match` is required on `PATCH /v1/projects/{ref}`, `POST /v1/projects/{ref}/{action}` and
+  `POST /v1/projects/{ref}/responsibilities`. A missing header returns 428; a stale version still returns 412
+  (SEC-23).
+- Configuration: `PLM_OIDC_AUTHORIZED_PARTIES` is required to serve. Helm renders it from
+  `oidc.authorizedParties`, falling back to `web.keycloak.clientId` (SEC-26). In `http` directory mode,
+  `PLM_TALAAN_URL` must be `https://`; the API refuses to start otherwise (SEC-17).
+
+### Security
+
+- API: a linked login maps only through its stored link; the token username and the trusted claim can't move
+  it. A directory account can be linked to one login only. Platform roles come from an allowlist
+  (`plm-admin`, `plm-approver`, `plm-auditor`, `plm-security`) instead of a `plm-` prefix (SEC-14).
+- API: a token whose `azp` is not an authorized client is refused with 401. Tokens without `azp` are still
+  accepted (SEC-26).
+- API: a handler that panics releases its idempotency key, so a retry isn't stuck (SEC-23).
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
