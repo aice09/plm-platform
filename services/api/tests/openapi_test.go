@@ -296,6 +296,14 @@ func TestOpenAPIEnumsMatchCode(t *testing.T) {
 			t.Errorf("LifecycleAction %q is not accepted by ParseAction", a)
 		}
 	}
+	// And the reverse: every action a status can take is in the enum, so a new transition cannot be missed.
+	for _, st := range statuses {
+		for _, a := range pdomain.AllowedActions(st) {
+			if !slices.Contains(lifecycle, string(a)) {
+				t.Errorf("action %q (from %s) is missing from the LifecycleAction enum", a, st)
+			}
+		}
+	}
 	if _, ok := pdomain.ParseAction(string(pdomain.ActFreeze)); ok {
 		t.Error("freeze must not be a lifecycle action")
 	}
