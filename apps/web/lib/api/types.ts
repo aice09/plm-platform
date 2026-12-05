@@ -423,6 +423,17 @@ export interface DirectorySyncRun {
   deactivated: number;
 }
 
+/** The stored directory source (ADR-0021). The password is never sent: only whether one is stored. */
+export interface DirectorySource {
+  mode: "ldap" | "local";
+  url: string;
+  bind_dn: string;
+  base_dn: string;
+  ca_pem: string;
+  password_set: boolean;
+  updated_at: string;
+}
+
 export interface OrganizationOwner {
   organization_id: string;
   user_id: string;

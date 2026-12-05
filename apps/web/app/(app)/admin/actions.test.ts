@@ -6,6 +6,7 @@ import {
   replaceApprovalPolicyAction,
   replaceRoleAction,
   requestDirectorySyncAction,
+  setDirectorySourceAction,
   setOrganizationOwnerAction,
 } from "@/app/(app)/admin/actions";
 
@@ -89,5 +90,29 @@ describe("replaceApprovalPolicyAction", () => {
       method: "PUT",
       body: { steps: [{ role: "plm-approver", quorum: 2 }], reason: "two approvers" },
     });
+  });
+});
+
+describe("setDirectorySourceAction", () => {
+  const base = {
+    mode: "ldap" as const,
+    url: "ldaps://directory.example.test",
+    bindDn: "cn=sync,dc=example,dc=test",
+    baseDn: "dc=example,dc=test",
+    caPem: "-----BEGIN CERTIFICATE-----",
+    reason: "connect the directory",
+  };
+
+  it("sends the password only when one was typed, so an empty field keeps the stored one", async () => {
+    await setDirectorySourceAction({ ...base, bindPassword: undefined });
+    const body = plm.mock.calls[0]?.[1] as { body: Record<string, unknown> };
+    expect(plm.mock.calls[0]?.[0]).toBe("/v1/admin/directory/source");
+    expect(body.body).not.toHaveProperty("bind_password");
+    expect(body.body).toMatchObject({ mode: "ldap", bind_dn: base.bindDn, base_dn: base.baseDn, reason: base.reason });
+
+    await setDirectorySourceAction({ ...base, bindPassword: "new-secret" });
+    const withPassword = plm.mock.calls[1]?.[1] as { method: string; body: Record<string, unknown> };
+    expect(withPassword.method).toBe("PUT");
+    expect(withPassword.body.bind_password).toBe("new-secret");
   });
 });

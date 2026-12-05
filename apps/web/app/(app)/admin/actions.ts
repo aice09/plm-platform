@@ -2,7 +2,7 @@
 
 import { runAction, type ActionResult } from "@/lib/api/action";
 import { plm } from "@/lib/api/server";
-import type { ApprovalKind, ApprovalStep, OrganizationOwner, PolicyView, Role } from "@/lib/api/types";
+import type { ApprovalKind, ApprovalStep, DirectorySource, OrganizationOwner, PolicyView, Role } from "@/lib/api/types";
 
 // Administration mutations. Each one calls a documented /v1/admin endpoint; the API checks
 // plm-admin and writes the audit row. None of these endpoints takes If-Match.
@@ -85,6 +85,34 @@ export async function setOrganizationOwnerAction(
 /** POST /v1/admin/directory/sync: asks the worker to sync now. No reason is required. Answers the run id. */
 export async function requestDirectorySyncAction(): Promise<ActionResult<{ id: string; status: string }>> {
   return runAction(() => plm<{ id: string; status: string }>("/v1/admin/directory/sync", { method: "POST" }));
+}
+
+export interface DirectorySourceInput {
+  mode: "ldap" | "local";
+  url: string;
+  bindDn: string;
+  baseDn: string;
+  caPem: string;
+  /** Omitted or empty keeps the stored password (the API refuses an empty value). */
+  bindPassword?: string;
+  reason: string;
+}
+
+/**
+ * PUT /v1/admin/directory/source. bind_password is sent only when a new one was typed, so the stored password is
+ * kept otherwise. The password is never returned: the result is the source view, with password_set.
+ */
+export async function setDirectorySourceAction(input: DirectorySourceInput): Promise<ActionResult<DirectorySource>> {
+  const body: Record<string, string> = {
+    mode: input.mode,
+    url: input.url,
+    bind_dn: input.bindDn,
+    base_dn: input.baseDn,
+    ca_pem: input.caPem,
+    reason: input.reason,
+  };
+  if (input.bindPassword) body.bind_password = input.bindPassword;
+  return runAction(() => plm<DirectorySource>("/v1/admin/directory/source", { method: "PUT", body }));
 }
 
 /** DELETE /v1/admin/organizations/{org_id}/owner. The reason travels in a JSON body. */

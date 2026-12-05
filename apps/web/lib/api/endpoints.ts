@@ -10,6 +10,7 @@ import type {
   CostAllocation,
   Department,
   DirectoryUser,
+  DirectorySource,
   DirectorySyncRun,
   LineageGraph,
   Me,
@@ -119,6 +120,9 @@ export const searchUsers = async (q: string, organizationId?: string): Promise<D
 /** The latest directory sync runs, newest first (administrators and auditors). */
 export const listDirectorySyncRuns = async (): Promise<DirectorySyncRun[]> =>
   orEmpty((await plm<{ items: DirectorySyncRun[] | null }>("/v1/admin/directory/sync-runs")).items);
+
+/** The stored directory source. Answers 404 (ApiError status 404) when none is stored. */
+export const getDirectorySource = () => plm<DirectorySource>("/v1/admin/directory/source");
 
 /** Pending budget and cost allocation approvals for one project (at most one pending per kind). */
 export const listPendingFinanceApprovals = async (ref: string): Promise<Approval[]> =>
