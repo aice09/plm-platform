@@ -18,7 +18,7 @@ type Build struct {
 }
 
 // Counts are the figures the store reads in one pass. OldestPending is the creation time of the oldest
-// undelivered outbox row, zero when none is pending.
+// pending (not failed) outbox row, zero when none is pending.
 type Counts struct {
 	OutboxPending      int64
 	OutboxFailed       int64

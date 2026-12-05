@@ -1403,7 +1403,7 @@ paths:
     get:
       tags: [Administration]
       operationId: getOperations
-      summary: Operations counts for the console. Counts only, never rows or identities. Auditors and platform administrators. Sent with Cache-Control no-store. Outbox pending and failed are disjoint (a failed row has a last error); pending counts undelivered rows without one, and the oldest pending age covers all undelivered rows. RMS counts are requests in status PENDING and FAILED. Directory drift counts unresolved findings. Sharing notices owed counts external grants whose notice is still due.
+      summary: Operations counts for the console. Counts only, never rows or identities. Auditors and platform administrators. Sent with Cache-Control no-store. Outbox pending and failed are disjoint (a failed row has a last error); pending counts undelivered rows without one, and the oldest pending age excludes failed rows (failed rows are retried). RMS counts are requests in status PENDING and FAILED. Directory drift counts unresolved findings. Sharing notices owed counts external grants whose notice is still due.
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
       responses:
