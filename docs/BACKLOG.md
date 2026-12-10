@@ -109,7 +109,7 @@ Acceptance criteria (AC) numbers refer to spec §22.2.
 | OPS-2 | CNPG backups to object storage and a tested restore (**needs owner approval** for a bucket and user) | OPS-3 | done (kubernetes-infra 2800d76, 2026-12-05): daily CronJob `plm-backup` 02:30 Manila, encrypted `pg_dump` to an RGW bucket, 30-day lifecycle, restore drill into a throwaway Postgres matched live. On-site only |
 | OPS-4 | SLOs, Grafana dashboard, load test | OPS-3 | implemented (SLO rules, burn-rate alerts, dashboard; load test todo) |
 | OPS-5 | Public exposure via the tunnel (**owner decision**) | OPS-3 | todo (owner) |
-| DOC-2 | Documentation hosting decision (private repo: Pages unavailable on the plan; Backstage TechDocs?) | DOC-1 | todo (owner) |
+| DOC-2 | Documentation hosting decision | DOC-1 | done | Owner asked for a documentation page (2026-12-11): GitHub Pages from the public repository (DOC-PAGES) |
 | SEC-1 | Threat model: transfer, ownership change, role escalation, cross-organization exposure | — | implemented ([threat model](architecture/threat-model.md)) |
 | SEC-2 | Membership role ceiling: grant only roles within your own permissions; only owners grant `owner`; no self-grant; checked at request and again when an approval executes the change (F-1) | — | tested |
 | SEC-3 | Approval eligibility: INTERNAL relationship and project readability, inside `CanDecideApproval` so every matrix step checks it, and the same filter in approval Get and List; SoD also excludes the change's subject (F-3) | GOV-2 | tested |

@@ -29,7 +29,7 @@ Assessment carried out on 2026-12-04, before implementation, against
 | RMS, Data Sharing, Data Storage API, MLP | **Not present** | Ports and contract-faithful test doubles only ([ADR-0010](DECISIONS.md#adr-0010-integrations-without-a-real-backend-are-ports-plus-test-doubles)) |
 | Temporal | Not present | PostgreSQL state machines ([ADR-0002](DECISIONS.md#adr-0002-postgresql-backed-workflows-instead-of-temporal-for-now)) |
 | Staging environment | None | Owner chose a non-production namespace on the existing cluster ([ADR-0011](DECISIONS.md#adr-0011-first-deployment-target)) |
-| Docs hosting | GitHub plan does not publish Pages from private repositories. Backstage runs in the cluster (TechDocs not verified) | MkDocs built and validated in CI. Hosting is an open decision (BACKLOG DOC-2) |
+| Docs hosting | The repository is public, so GitHub Pages is available | MkDocs built and validated in CI and published to GitHub Pages from `main` (DOC-PAGES) |
 
 ## 3. Open decisions from spec §28
 
