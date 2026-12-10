@@ -137,4 +137,4 @@ The chart enables a default-deny NetworkPolicy for each component. Ingress to th
 | The API sets no CORS or CSP configuration. The web frontend's headers and CSRF handling are not verified in these pages. | see BACKLOG |
 | No break-glass elevation, no time-bound roles and no audited exports. Reads are not audited (see Audit and integrity). The emergency procedure in [Break-glass access](../operations/runbooks/break-glass.md) uses only the existing `plm-admin` role | see BACKLOG (SEC-24) |
 | No policy engine; permissions are coded in `internal/authz` | see BACKLOG |
-| Threat model open items (for example T-43, break-glass) | see [Threat model](threat-model.md) and BACKLOG |
+| Threat model open items (for example T-43, break-glass) | see [Threat model](https://github.com/aice09/plm-platform/blob/main/docs/architecture/threat-model.md) and BACKLOG |

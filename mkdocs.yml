@@ -1,6 +1,7 @@
 site_name: PLM Platform Documentation
 site_description: Project Lifecycle Management platform - setup, architecture, API, deployment and operations
 docs_dir: docs
+site_url: https://aice09.github.io/plm-platform/
 theme:
   name: material
   features:
@@ -44,7 +45,6 @@ nav:
       - Integrations: architecture/integrations.md
       - Resource management: architecture/rms.md
       - Security: architecture/security.md
-      - Threat model: architecture/threat-model.md
       - Decisions: architecture/decisions/index.md
   - Workflows:
       - Project initiation: workflows/project-initiation.md
@@ -86,7 +86,11 @@ nav:
       - Project assessment: PROJECT_ASSESSMENT.md
       - Architecture notes: ARCHITECTURE.md
       - Implementation plan: IMPLEMENTATION_PLAN.md
-      - Backlog: BACKLOG.md
       - Decision log: DECISIONS.md
       - Testing status: TESTING.md
-      - Operations status: OPERATIONS.md
+# Kept in the repository but not published on the site: environment-specific
+# operations detail, the threat model and the backlog.
+exclude_docs: |
+  /OPERATIONS.md
+  /BACKLOG.md
+  /architecture/threat-model.md
