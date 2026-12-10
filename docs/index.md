@@ -4,6 +4,8 @@ The PLM platform is the system of record for **project identity, lifecycle, owne
 
 PLM does not own organizational identity (Talaan), authentication (Keycloak), resource provisioning (RMS) or storage. It references those systems through stable identifiers. See [Overview](architecture/overview.md).
 
+Documentation site: https://aice09.github.io/plm-platform/
+
 ## What works today
 
 The implementation covers the first vertical slices of the specification:

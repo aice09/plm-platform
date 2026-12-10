@@ -1,6 +1,6 @@
 # Implementation plan
 
-Vertical slices in the order of spec §23. Status per item is tracked in the [backlog](BACKLOG.md); this
+Vertical slices in the order of spec §23. Status per item is tracked in the [backlog](https://github.com/aice09/plm-platform/blob/main/docs/BACKLOG.md); this
 page states the plan and what each phase must prove before the next starts.
 
 | Phase | Scope | Exit criteria | State |

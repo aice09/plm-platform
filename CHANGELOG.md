@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/). The chart version al
 
 ## [Unreleased]
 
+### Added
+
+- Documentation site on GitHub Pages (DOC-PAGES): `.github/workflows/docs.yml` builds the MkDocs site with the CI docs toolchain (`requirements-docs.txt`, `mkdocs build --strict`) on pushes to `main` that touch `docs/**`, `mkdocs.yml`, `requirements-docs.txt` or the workflow itself, and on manual dispatch, then deploys it from `main` only. The operations status, threat model and backlog stay in the repository and are not published on the site. Site: https://aice09.github.io/plm-platform/
+
 ## [0.11.1] - 2026-12-06
 
 ### Fixed

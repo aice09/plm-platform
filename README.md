@@ -24,6 +24,7 @@ The project is pre-1.0. The API surface and the chart are still changing. The do
 
 ## Where to go next
 
+- Documentation site: https://aice09.github.io/plm-platform/
 - Architecture: [Overview](docs/architecture/overview.md), [Data model](docs/architecture/data-model.md), [Security](docs/architecture/security.md)
 - Product: [Requirements](docs/product/requirements.md), [Lifecycle](docs/product/lifecycle.md), [Glossary](docs/product/domain-glossary.md)
 - API: [Overview](docs/api/overview.md)

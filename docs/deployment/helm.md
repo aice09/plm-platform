@@ -50,7 +50,7 @@ The chart is in `deploy/helm/plm`. It is named `plm`, version `0.11.1`, with app
 | `web.lan.externalTrafficPolicy` | `""` (Kubernetes default `Cluster`) | `Local` keeps the client address for nginx limits, the NetworkPolicy and the API (SEC-44). Only nodes with a ready web pod answer, so the pod must run on a node the load balancer announces from (MetalLB skips nodes labelled `node.kubernetes.io/exclude-from-external-load-balancers`). With `Cluster`, `allowFrom` sees the forwarding node's address, which can be a CNI tunnel address |
 | `web.lan.tls.issuerRef` | ClusterIssuer, name empty | Required when LAN access is on |
 | `web.lan.tls.ipAddresses` | `[]` | Certificate IP SANs; include the LoadBalancer IP |
-| `web.lan.allowFrom` | `[]` | Required when `web.lan.enabled` (SEC-16): the render fails with an empty list. NetworkPolicy peers for port 8443, e.g. `[{ipBlock: {cidr: 10.20.20.0/24}}]` |
+| `web.lan.allowFrom` | `[]` | Required when `web.lan.enabled` (SEC-16): the render fails with an empty list. NetworkPolicy peers for port 8443, e.g. `[{ipBlock: {cidr: 192.168.1.0/24}}]` |
 | `web.lan.rateLimit.signinRate`, `signinBurst` | `20r/m`, `10` | nginx limit for `/signin`, `/api/auth/signin` and `/api/auth/callback`, per source address (SEC-15) |
 | `web.lan.rateLimit.writeRate`, `writeBurst` | `120r/m`, `60` | nginx limit for every POST (server actions, form posts), per source address. With the default `Cluster` traffic policy the address is often the node's, so size these as a ceiling for everyone behind it |
 | `api.rateLimit.perSecond`, `burst` | `10`, `60` | API token bucket per subject (per client address when unauthenticated), rendered as `PLM_RATE_LIMIT_PER_SECOND` and `PLM_RATE_LIMIT_BURST`. `perSecond: 0` turns it off |

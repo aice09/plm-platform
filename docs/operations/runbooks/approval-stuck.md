@@ -48,7 +48,7 @@ Verify: the new approval shows the corrected `steps`, and its `current_step` is 
 
 ## Known gap
 
-Withdrawing or returning a proposal cancels its pending `project.approval`, so that case does not get stuck. A `PENDING` approval that remains blocks a resubmission of the same kind. Only the requester can cancel it. There is no operator path in the API. Report this case to the owner of the workflow. See [Approvals](../../workflows/approvals.md) and the open items in [BACKLOG](../../BACKLOG.md).
+Withdrawing or returning a proposal cancels its pending `project.approval`, so that case does not get stuck. A `PENDING` approval that remains blocks a resubmission of the same kind. Only the requester can cancel it. There is no operator path in the API. Report this case to the owner of the workflow. See [Approvals](../../workflows/approvals.md) and the open items in [BACKLOG](https://github.com/aice09/plm-platform/blob/main/docs/BACKLOG.md).
 
 ## Mitigation
 

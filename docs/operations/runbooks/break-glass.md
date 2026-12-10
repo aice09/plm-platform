@@ -2,7 +2,7 @@
 
 **Purpose:** the procedure for an emergency use of platform administration. The specification (section 20, item 16) requires break-glass access to be time-bound, justified and audited.
 
-**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The values marked **Default (2026-12-05)** were adopted under the owner's delegated authority, and the owner may change any of them. They are procedural: the platform does not enforce them. Backlog: SEC-24. Threat: T-43 in the [Threat model](../../architecture/threat-model.md).
+**Status:** this procedure uses only the mechanisms that exist today. The platform has no break-glass elevation, no time-bound role and no emergency write path. The values marked **Default (2026-12-05)** were adopted under the owner's delegated authority, and the owner may change any of them. They are procedural: the platform does not enforce them. Backlog: SEC-24. Threat: T-43 in the [Threat model](https://github.com/aice09/plm-platform/blob/main/docs/architecture/threat-model.md).
 
 **Audience:** the owner (decides), holders of the `plm-admin` realm role (use), the on-call operator (records and verifies), and the reviewer of the after-review.
 
@@ -137,7 +137,7 @@ Expected result: every change in the window has an `admin_audit` or `project_eve
 
 - [Approvals](../../workflows/approvals.md)
 - [Security](../../architecture/security.md), platform roles and audit sections
-- [Threat model](../../architecture/threat-model.md), T-43
+- [Threat model](https://github.com/aice09/plm-platform/blob/main/docs/architecture/threat-model.md), T-43
 - [Decision log](../../DECISIONS.md), ADR-0017
 - [Specification](../../PLM_Project_Requirements_and_Architecture.md), section 20, item 16
 - [Identity link removal](identity-link-removal.md)
